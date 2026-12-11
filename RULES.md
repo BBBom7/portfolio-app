@@ -287,7 +287,7 @@ Code: [job/](job/). Tests: [job/test/](job/test/). Decided December 11, 2026. Th
 
 **Stored history.** About 400 calendar days of `[date, open, close, source]` for each fund and the index. Whole bars, `[date, open, high, low, close, volume, source]`, are also kept for each and never trimmed. When the source later gives a different value for a day, both rows are kept and the day is listed for review: in the run that sees the change, and for two weeks of newer days after that. A bar with no high or low is kept with blanks, and its close counts as usual.
 
-**Split adjustment.** Prices are adjusted for splits and not for dividends. The first source adjusts only a separate close column, for both, so a day-to-day step of at least one third in that column is read as a split and applied to the open, high, low and close; such rows are marked `eodhd+split`. When a split happens, the whole year is read again; days already stored are not judged again. Example: a two-for-one split turns an earlier close of 100 into 50.
+**Split adjustment.** Prices are adjusted for splits and not for dividends (confirmed December 11, 2026). The first source adjusts only a separate close column, for both, so a day-to-day step of at least one third in that column is read as a split and applied to the open, high, low and close; such rows are marked `eodhd+split`. When a split happens, the whole year is read again; days already stored are not judged again. Example: a two-for-one split turns an earlier close of 100 into 50.
 
 **Stale.** A fund keeps its last value and is stale when its request failed, when it isn't quoted in USD, or when the expected close is missing. Currency is checked when a fund is new and again after a week.
 
@@ -316,3 +316,4 @@ Rule changes since the carry-over, each with the date it was decided.
 | December 11, 2026 | 9. Performance math | **New rule.** One-month and three-month changes are computed from stored daily prices, with three readings of the day 30 or 90 days back. Before: read from an outside screener. |
 | December 11, 2026 | 10. Alert text | **New rule.** The full text and the short notification are built from one engine result, with the monthly no-repeat filter. The headline shows the drop that set the level. Before: written by a separate task with its own copy of the rules, always showing the one-month drop. |
 | December 11, 2026 | 11. Prices and validation | **New rule.** The jobs fetch, check and store prices from two sources, on London trading days. Before: read from an outside screener. |
+| December 11, 2026 | 11. Prices and validation | **Split adjustment only.** Confirmed: stored prices are adjusted for share splits and never for dividends, so the one-month and three-month changes are price changes. |
