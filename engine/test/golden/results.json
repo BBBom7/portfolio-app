@@ -1015,7 +1015,9 @@
         "cap_usd": 1116,
         "capped": false,
         "no_extra": false,
-        "on_orders": true
+        "on_orders": true,
+        "set_by": "1m",
+        "set_drop": 15.5
       },
       {
         "ticker": "DEME",
@@ -1042,7 +1044,9 @@
         "cap_usd": 453,
         "capped": true,
         "no_extra": false,
-        "on_orders": false
+        "on_orders": false,
+        "set_by": "3m",
+        "set_drop": 31
       },
       {
         "ticker": "DEMD",
@@ -1069,7 +1073,9 @@
         "cap_usd": 566,
         "capped": false,
         "no_extra": false,
-        "on_orders": false
+        "on_orders": false,
+        "set_by": "1m",
+        "set_drop": 13
       }
     ]
   },
@@ -1577,7 +1583,9 @@
         "cap_usd": 1116,
         "capped": false,
         "no_extra": false,
-        "on_orders": true
+        "on_orders": true,
+        "set_by": "1m",
+        "set_drop": 15.5
       },
       {
         "ticker": "DEME",
@@ -1604,7 +1612,9 @@
         "cap_usd": 453,
         "capped": true,
         "no_extra": false,
-        "on_orders": false
+        "on_orders": false,
+        "set_by": "3m",
+        "set_drop": 31
       },
       {
         "ticker": "DEMD",
@@ -1631,7 +1641,9 @@
         "cap_usd": 566,
         "capped": false,
         "no_extra": false,
-        "on_orders": false
+        "on_orders": false,
+        "set_by": "1m",
+        "set_drop": 13
       }
     ]
   },
@@ -2131,7 +2143,9 @@
         "cap_usd": 1280,
         "capped": false,
         "no_extra": false,
-        "on_orders": true
+        "on_orders": true,
+        "set_by": "1m",
+        "set_drop": 15.5
       },
       {
         "ticker": "DEME",
@@ -2158,7 +2172,9 @@
         "cap_usd": 525,
         "capped": true,
         "no_extra": false,
-        "on_orders": false
+        "on_orders": false,
+        "set_by": "3m",
+        "set_drop": 31
       },
       {
         "ticker": "DEMD",
@@ -2185,7 +2201,9 @@
         "cap_usd": 661,
         "capped": false,
         "no_extra": false,
-        "on_orders": false
+        "on_orders": false,
+        "set_by": "1m",
+        "set_drop": 13
       }
     ]
   },
@@ -2685,7 +2703,9 @@
         "cap_usd": 652,
         "capped": true,
         "no_extra": false,
-        "on_orders": false
+        "on_orders": false,
+        "set_by": "1m",
+        "set_drop": 31
       }
     ]
   },
@@ -3193,7 +3213,9 @@
         "cap_usd": 1116,
         "capped": false,
         "no_extra": false,
-        "on_orders": true
+        "on_orders": true,
+        "set_by": "1m",
+        "set_drop": 15.5
       },
       {
         "ticker": "DEME",
@@ -3220,7 +3242,9 @@
         "cap_usd": 453,
         "capped": true,
         "no_extra": false,
-        "on_orders": false
+        "on_orders": false,
+        "set_by": "3m",
+        "set_drop": 31
       },
       {
         "ticker": "DEMD",
@@ -3247,7 +3271,9 @@
         "cap_usd": 566,
         "capped": true,
         "no_extra": false,
-        "on_orders": false
+        "on_orders": false,
+        "set_by": "1m",
+        "set_drop": 13
       }
     ]
   },

@@ -44,7 +44,8 @@ export function extraCap(targetPct, total, value) {
 
 /**
  * Funds at or below their target that have dropped enough, graded by how unusual the drop is for that kind
- * of fund. A three-month drop of 1.5 times the one-month threshold also counts. The top of the suggested
+ * of fund. A three-month drop of 1.5 times the one-month threshold also counts; `set_by` records which drop
+ * reached the level (the one-month drop when both did) and `set_drop` is that drop. The top of the suggested
  * range is 100% of the monthly amount whenever the market is in a deep dip. One bonus a month, except that an
  * exceptional dip still shows after a bonus. A fund on this month's orders still shows, with `on_orders` true,
  * so the screen and the alert can say to add the extra to that order.
@@ -73,6 +74,7 @@ export function dips(positions, action, buy_plan) {
     let level = 0;
     for (let i = 0; i < 3; i++) if (d1 >= t[i] || d3 >= t[i] * QUARTER_MULTIPLIER) level = i + 1;
     if (!level || (a.bonus_used && level < 3)) continue;
+    const set_by = d1 >= t[level - 1] ? '1m' : '3m';
     const lo = EXTRA_PCT[level][0], hi = a.market === 'deep' ? 100 : EXTRA_PCT[level][1];
     const limit = Math.round(price * 100) / 100;
     const base_low = Math.round(monthly * lo / 100), base_high = Math.round(monthly * hi / 100);
@@ -86,7 +88,7 @@ export function dips(positions, action, buy_plan) {
       t1: t[0], t2: t[1], t3: t[2], weight: r.weight, target: r.target, status: r.status, limit,
       range_low, range_high, shares_low: Math.floor(range_low / limit), shares: Math.floor(range_high / limit), monthly,
       base_low, base_high, cap_usd: Number.isFinite(cap) ? Math.floor(cap) : null, capped: high < base_high, no_extra,
-      on_orders: planned.has(r.ticker),
+      on_orders: planned.has(r.ticker), set_by, set_drop: set_by === '1m' ? d1 : d3,
     });
   }
   return rows.sort((x, y) => y.level - x.level || (x.month ?? 0) - (y.month ?? 0));

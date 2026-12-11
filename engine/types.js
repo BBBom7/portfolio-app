@@ -266,6 +266,8 @@
  * @property {boolean} capped       the cap lowered the top of the range
  * @property {boolean} no_extra     the capped top is under $150, so nothing is suggested
  * @property {boolean} on_orders    the fund is also on this month's order list
+ * @property {'1m' | '3m'} set_by   which drop reached the level: one-month (also when both did) or three-month
+ * @property {number} set_drop      the drop that set the level, in percent, as a positive number
  */
 
 /**

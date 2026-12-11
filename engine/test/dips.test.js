@@ -197,3 +197,20 @@ test('extra-buy cap: nothing is suggested while the portfolio is empty, or when 
   const small = dips([pos('DEMA', { month: -12 })], act({ monthly_usd: 250 }), [])[0];
   assert.deepEqual([small.base_low, small.base_high, small.range_high, small.capped, small.no_extra], [63, 125, 0, false, true]);
 });
+
+// ---- Which drop set the level (decided December 11, 2026)
+
+test('set_by: the one-month drop when it reaches the level, otherwise the three-month drop', () => {
+  // A theme fund: 12 / 20 / 30 over one month, 18 / 30 / 45 over three.
+  /** @param {number | null} month @param {number | null} quarter */
+  const row = (month, quarter) => { const r = dips([pos('DEMA', { month, quarter })], act(), [])[0]; return [r.level, r.set_by, r.set_drop]; };
+  assert.deepEqual(row(-13, -5), [1, '1m', 13]);
+  assert.deepEqual(row(-5, -19), [1, '3m', 19]);
+  assert.deepEqual(row(-13, -19), [1, '1m', 13]);          // both reach the same level: the one-month drop
+  assert.deepEqual(row(-13, -31), [2, '3m', 31]);          // the three-month drop reaches a higher level
+  assert.deepEqual(row(-21, -19), [2, '1m', 21]);
+  assert.deepEqual(row(-12, -18), [1, '1m', 12]);          // both exactly on their thresholds
+  assert.deepEqual(row(-11.99, -18), [1, '3m', 18]);
+  assert.deepEqual(row(null, -45), [3, '3m', 45]);
+  assert.deepEqual(row(-30, null), [3, '1m', 30]);
+});
