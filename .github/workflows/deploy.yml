@@ -5,23 +5,22 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# The workflow as a whole may only read the repository. The right to publish is given to the last job alone.
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
   cancel-in-progress: false
 
 jobs:
-  # Check and package the site. The deploy runs as its own job once the package is stored.
-  #
-  # The site is assembled by copying, with no other build step (scripts/site-files.mjs says what goes where):
-  # app/ at the top, and exact copies of app/js/, engine/ and the job files the app shares, from this commit.
-  # The browser tests run against that same assembly before anything is published.
-  build:
+  # 1. Everything that runs code from outside this repo: the package install, the type-check, the browser
+  #    download and the tests. It can read the repository and nothing else, and nothing it leaves behind is
+  #    published.
+  test:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -31,17 +30,33 @@ jobs:
           node-version: 22
       - run: npm ci
       - run: npm run check
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps chromium webkit
       - run: npm run e2e
-      - run: npm run site
-      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+
+  # 2. The site, assembled on a fresh runner from a fresh checkout, by copying and nothing else: app/ at the
+  #    top, and exact copies of app/js/, engine/ and the job files the app shares (scripts/site-files.mjs).
+  #    No package is installed here. The two scripts use Node's own modules only, and a test keeps it so.
+  site:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: node scripts/build-site.mjs
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: site
 
+  # 3. The only job that may publish. It runs no code from the repository: it hands the stored package to Pages.
   deploy:
-    needs: build
+    needs: site
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
