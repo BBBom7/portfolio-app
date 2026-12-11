@@ -1,0 +1,7 @@
+{
+  "type": "array",
+  "items": {
+    "type": "object", "required": ["ticker"],
+    "properties": { "ticker": { "type": "string" }, "shares": { "type": ["number", "string", "null"] } }
+  }
+}

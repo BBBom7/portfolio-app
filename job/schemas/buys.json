@@ -1,0 +1,14 @@
+{
+  "type": "array",
+  "items": {
+    "type": "object", "required": ["ticker"],
+    "properties": {
+      "ticker": { "type": "string" },
+      "date": { "type": ["string", "null"] },
+      "shares": { "type": ["number", "string", "null"] },
+      "price": { "type": ["number", "string", "null"] },
+      "fee": { "type": ["number", "string", "null"] },
+      "how": { "type": ["string", "null"] }
+    }
+  }
+}

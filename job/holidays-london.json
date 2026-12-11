@@ -1,0 +1,10 @@
+{
+  "about": "Days the London Stock Exchange does not trade, apart from weekends. Half days are trading days and are not listed.",
+  "source": "https://www.londonstockexchange.com/equities-trading/business-days (December 24, 2026 onward), and https://www.gov.uk/bank-holidays.json, England and Wales, for earlier 2026 dates. Both read on December 11, 2026.",
+  "covers": { "from": "2026-01-01", "to": "2028-12-31" },
+  "holidays": [
+    "2026-01-01", "2026-04-03", "2026-04-06", "2026-05-04", "2026-05-25", "2026-08-31", "2026-12-25", "2026-12-28",
+    "2027-01-01", "2027-03-26", "2027-03-29", "2027-05-03", "2027-05-31", "2027-08-30", "2027-12-27", "2027-12-28",
+    "2028-01-03", "2028-04-14", "2028-04-17", "2028-05-01", "2028-05-29", "2028-08-28", "2028-12-25", "2028-12-26"
+  ]
+}

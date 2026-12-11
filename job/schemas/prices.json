@@ -1,0 +1,59 @@
+{
+  "type": "object",
+  "required": ["asOf", "currency", "funds", "spx", "crossCheck"],
+  "additionalProperties": false,
+  "properties": {
+    "asOf": { "type": ["string", "null"], "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+    "currency": { "const": "USD" },
+    "funds": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[A-Z0-9]{1,10}$" },
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "array", "minItems": 4, "items": false,
+          "prefixItems": [
+            { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+            { "type": ["number", "null"], "exclusiveMinimum": 0 },
+            { "type": "number", "exclusiveMinimum": 0 },
+            { "type": "string" }
+          ]
+        }
+      }
+    },
+    "spx": {
+      "type": "object",
+      "required": ["series", "record"],
+      "additionalProperties": false,
+      "properties": {
+        "series": {
+          "type": "array",
+          "items": {
+            "type": "array", "minItems": 4, "items": false,
+            "prefixItems": [
+              { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+              { "type": ["number", "null"], "exclusiveMinimum": 0 },
+              { "type": "number", "exclusiveMinimum": 0 },
+              { "type": "string" }
+            ]
+          }
+        },
+        "record": { "type": "number", "exclusiveMinimum": 0 }
+      }
+    },
+    "crossCheck": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[A-Z0-9]{1,10}$" },
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "array", "minItems": 2, "items": false,
+          "prefixItems": [
+            { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+            { "type": "number", "exclusiveMinimum": 0 }
+          ]
+        }
+      }
+    }
+  }
+}

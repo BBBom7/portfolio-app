@@ -1,0 +1,4 @@
+{
+  "type": "object",
+  "properties": { "monthly_usd": { "type": ["number", "string", "null"] } }
+}

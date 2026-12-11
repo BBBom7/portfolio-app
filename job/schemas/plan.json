@@ -1,0 +1,12 @@
+{
+  "type": "array", "minItems": 1,
+  "items": {
+    "type": "object",
+    "required": ["ticker", "sleeve", "target"],
+    "properties": {
+      "ticker": { "type": "string", "pattern": "^(?!SPX$)[A-Z0-9]{1,10}$" },
+      "sleeve": { "type": "string" },
+      "target": { "type": ["number", "string"] }
+    }
+  }
+}

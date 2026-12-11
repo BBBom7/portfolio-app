@@ -1,0 +1,10 @@
+{
+  "type": "object",
+  "properties": {
+    "first_buy_usd": { "type": ["number", "string", "null"] },
+    "monthly_usd": { "type": ["number", "string", "null"] },
+    "min_order_usd": { "type": ["number", "string", "null"] },
+    "fee_per_order_usd": { "type": ["number", "string", "null"] },
+    "buffer_pct": { "type": ["number", "string", "null"] }
+  }
+}

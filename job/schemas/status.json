@@ -1,0 +1,87 @@
+{
+  "type": "object",
+  "required": ["lastRun", "plannedStart", "actualStart", "providers", "callsUsed", "engineVersion", "appCommit", "stale", "held", "review"],
+  "additionalProperties": false,
+  "properties": {
+    "lastRun": { "type": "string" },
+    "plannedStart": { "type": ["string", "null"] },
+    "actualStart": { "type": "string" },
+    "providers": {
+      "type": "object",
+      "required": ["eodhd", "alphavantage"],
+      "additionalProperties": false,
+      "properties": {
+        "eodhd": {
+          "type": "object",
+          "required": ["failed", "currency"],
+          "additionalProperties": false,
+          "properties": {
+            "failed": { "type": "array", "items": { "type": "string" } },
+            "currency": {
+              "type": "object",
+              "propertyNames": { "pattern": "^[A-Z0-9]{1,10}$" },
+              "additionalProperties": {
+                "type": "object",
+                "required": ["currency", "checked"],
+                "additionalProperties": false,
+                "properties": { "currency": { "type": "string" }, "checked": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" } }
+              }
+            }
+          }
+        },
+        "alphavantage": {
+          "type": "object",
+          "required": ["ran", "failed", "missing"],
+          "additionalProperties": false,
+          "properties": {
+            "ran": { "type": "boolean" },
+            "failed": { "type": "array", "items": { "type": "string" } },
+            "missing": { "type": "array", "items": { "type": "string" } }
+          }
+        }
+      }
+    },
+    "callsUsed": {
+      "type": "object",
+      "required": ["date", "eodhd", "alphavantage"],
+      "additionalProperties": false,
+      "properties": {
+        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "eodhd": { "type": "integer", "minimum": 0 },
+        "alphavantage": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "engineVersion": { "type": "string" },
+    "appCommit": { "type": ["string", "null"] },
+    "stale": { "type": "array", "items": { "type": "string" } },
+    "held": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["symbol", "date", "close", "previousClose"],
+        "additionalProperties": false,
+        "properties": {
+          "symbol": { "type": "string" },
+          "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+          "close": { "type": "number", "exclusiveMinimum": 0 },
+          "previousClose": { "type": "number", "exclusiveMinimum": 0 }
+        }
+      }
+    },
+    "review": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["symbol", "date", "reason"],
+        "additionalProperties": false,
+        "properties": {
+          "symbol": { "type": "string" },
+          "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+          "reason": { "enum": ["cross-check", "bar-changed"] },
+          "close": { "type": "number" },
+          "closeB": { "type": "number" }
+        }
+      }
+    }
+  }
+}
