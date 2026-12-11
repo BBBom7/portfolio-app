@@ -9,9 +9,14 @@
     "test": "node --test --experimental-test-coverage --test-coverage-include=\"engine/**\" --test-coverage-exclude=\"engine/test/**\" --test-coverage-branches=95 \"**/*.test.js\" \"**/*.test.mjs\"",
     "typecheck": "tsc --noEmit",
     "privacy-check": "node scripts/privacy-check.mjs",
-    "check": "npm test && npm run typecheck && npm run privacy-check"
+    "check": "npm test && npm run typecheck && npm run privacy-check",
+    "precache": "node scripts/precache.mjs",
+    "site": "node scripts/build-site.mjs",
+    "serve": "node scripts/serve.mjs",
+    "e2e": "playwright test"
   },
   "devDependencies": {
+    "@playwright/test": "^1.60.0",
     "@types/node": "^22.20.8",
     "typescript": "^7.0.2"
   }

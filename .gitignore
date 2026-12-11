@@ -14,3 +14,4 @@ legacy/
 *.input.json
 *.expected.json
 PLAN.md
+site/

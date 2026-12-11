@@ -17,13 +17,18 @@ The public half of CapitalOS, a personal portfolio tracker: the installable iPho
 ## Layout
 
 ```
-app/        the installable app: screens, design system, service worker, manifest, demo mode
+app/        the installable app: the page, styles, service worker, manifest, icons; published at the top of the site
+  js/       the app's code: screens, unlock, encrypted offline copy, sync, demo mode; published at app/js/
+  test/     unit tests
 engine/     the rules: positions, month state, orders, dips, market mood, projection, performance, alert text
   test/     unit tests and golden fixtures on made-up funds
 job/        the scheduled jobs: price providers, validation, engine run, alerts; secrets from the environment only
-scripts/    privacy check, precache fingerprint
+e2e/        browser tests on the assembled site, with a stand-in for the GitHub API and made-up data
+scripts/    privacy check, site assembly, precache fingerprint, local server, placeholder icons
 RULES.md    every rule in plain English, linked to its tests
 ```
+
+The site is `app/` plus exact copies of `app/js/`, `engine/` and the job files the app shares (`scripts/site-files.mjs` lists them). Those keep their repo paths on the site, so `../../engine/index.js` is the same import in both. A shared job file must read no file, key or clock.
 
 ## Commands
 
@@ -32,4 +37,7 @@ npm test              # engine, job and app unit tests
 npm run typecheck     # tsc --noEmit over JSDoc types
 npm run privacy-check # fails on personal-data paths or secrets
 npm run check         # all of the above
+npm run precache      # after changing any published file: rewrites the worker's file list and fingerprint
+npm run e2e           # browser tests (Playwright, Chromium) on the assembled site
+npm run serve         # assembles site/ and serves it at http://localhost:4173/portfolio-app/
 ```

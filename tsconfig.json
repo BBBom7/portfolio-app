@@ -9,7 +9,8 @@
     "target": "ES2022",
     "lib": ["ES2022", "DOM", "DOM.Iterable", "WebWorker.ImportScripts"],
     "types": ["node"],
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    "resolveJsonModule": true
   },
   "include": ["engine/**/*", "job/**/*", "scripts/**/*", "app/**/*.js"]
 }

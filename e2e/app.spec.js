@@ -1,0 +1,512 @@
+// The app in a browser, on the assembled site, with the GitHub API replaced by a stand-in holding made-up data.
+import { execFileSync } from 'node:child_process';
+import { test, expect, app, setUp, unlock, enterToken, choosePassphrase, addPurchase, workerReady, setHidden, addPasskeyProvider, makeToken, demo, VALUE, TOKEN, NOW, SITE_HOST } from './helpers.js';
+import { REPO } from '../scripts/site-files.mjs';
+
+const unlockScreen = (/** @type {import('@playwright/test').Page} */ page) => page.locator('[data-screen="unlock"]');
+const notices = (/** @type {import('@playwright/test').Page} */ page) => page.getByRole('list', { name: 'Notices' });
+const fact = (/** @type {import('@playwright/test').Page} */ page, /** @type {string} */ id) => page.locator(`[data-fact="${id}"]`);
+
+test.describe('first load, and offline after unlock', () => {
+  test('a cold load sets up, shows the synced data, and opens again offline from the encrypted copy', async ({ page, context, github }) => {
+    const words = await setUp(page);
+    await expect(fact(page, 'state')).toHaveText('Monthly Purchase Late');
+    await expect(fact(page, 'prices-as-of')).toHaveText('09 Feb 2027');
+    await expect(page.locator('[data-dip]')).toHaveCount(2);
+    await expect(notices(page).getByRole('listitem')).toHaveCount(0);
+    await workerReady(page);
+
+    github.state.offline = true;
+    await context.setOffline(true);
+    await page.reload();
+    await unlock(page, words);
+    await expect(fact(page, 'value')).toHaveText(VALUE);
+    await expect(fact(page, 'state')).toHaveText('Monthly Purchase Late');
+    await expect(notices(page)).toContainText('Offline. Showing the copy from 10 Feb 2027');
+    await page.getByRole('link', { name: 'Holdings' }).click();
+    await expect(page.locator('[data-holding]')).toHaveCount(demo.plan.length);
+  });
+
+  test('the wrong passphrase opens nothing', async ({ page }) => {
+    await setUp(page);
+    await page.reload();
+    await unlock(page, 'these are not the right words');
+    await expect(page.getByRole('alert')).toHaveText('That passphrase does not open the offline copy.');
+    await expect(app(page)).toHaveCount(0);
+  });
+});
+
+test.describe('purchases', () => {
+  test('a purchase added offline waits, then syncs when the connection returns', async ({ page, context, github }) => {
+    await setUp(page);
+    github.state.offline = true;
+    await context.setOffline(true);
+    await addPurchase(page, { fund: 'DEMB', shares: '4', price: '41.5' });
+    await expect(page.locator('[data-purchase]')).toHaveCount(demo.buys.length + 1);
+    await expect(page.locator('[data-purchase]').filter({ hasText: 'Waiting to sync' })).toHaveCount(1);
+    await expect(notices(page)).toContainText('1 purchase change is waiting to sync.');
+    expect(github.file('data/buys.json')).toHaveLength(demo.buys.length);
+
+    github.state.offline = false;
+    await context.setOffline(false);
+    await expect(notices(page).getByRole('listitem')).toHaveCount(0);
+    await expect(page.locator('[data-purchase]').filter({ hasText: 'Waiting to sync' })).toHaveCount(0);
+    const stored = github.file('data/buys.json');
+    expect(stored).toHaveLength(demo.buys.length + 1);
+    expect(stored.at(-1)).toMatchObject({ ticker: 'DEMB', shares: 4, price: 41.5, fee: 2, how: 'manual', date: '2027-02-10' });
+    expect(stored.at(-1).id).toMatch(/^[a-z0-9]{20}$/);
+  });
+
+  test('a purchase added offline survives closing the app, and syncs when it next opens online', async ({ page, context, github }) => {
+    const words = await setUp(page);
+    await workerReady(page);
+    github.state.offline = true;
+    await context.setOffline(true);
+    await addPurchase(page);
+    await page.reload(); // closed and opened again, still offline
+    await expect(page.locator('[data-screen="unlock"]')).toBeVisible();
+    github.state.offline = false;
+    await context.setOffline(false);
+    expect(github.file('data/buys.json')).toHaveLength(demo.buys.length); // locked: nothing is sent
+    await unlock(page, words);
+    await expect.poll(() => github.file('data/buys.json').length).toBe(demo.buys.length + 1);
+    await expect(notices(page).getByRole('listitem')).toHaveCount(0);
+  });
+
+  test('a purchase can be edited and deleted, and each change reaches GitHub by its id', async ({ page, github }) => {
+    await setUp(page);
+    await addPurchase(page, { fund: 'DEMF', shares: '2', price: '60' });
+    await expect.poll(() => github.file('data/buys.json').length).toBe(demo.buys.length + 1);
+    const id = github.file('data/buys.json').at(-1).id;
+
+    await page.locator(`[data-purchase="${id}"]`).getByRole('link', { name: 'Edit' }).click();
+    await page.getByLabel('Shares').fill('3');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect.poll(() => github.file('data/buys.json').at(-1).shares).toBe(3);
+    expect(github.file('data/buys.json')).toHaveLength(demo.buys.length + 1);
+
+    await page.locator(`[data-purchase="${id}"]`).getByRole('link', { name: 'Edit' }).click();
+    page.once('dialog', (d) => d.accept());
+    await page.getByRole('button', { name: 'Delete' }).click();
+    await expect(page.locator(`[data-purchase="${id}"]`)).toHaveCount(0);
+    await expect.poll(() => github.file('data/buys.json')).toEqual(JSON.parse(JSON.stringify(demo.buys)));
+  });
+
+  test('a double tap on Save records one purchase, not two', async ({ page, github }) => {
+    await setUp(page);
+    await page.getByRole('link', { name: 'Purchases' }).click();
+    await page.getByRole('link', { name: 'Add Purchase' }).click();
+    await page.getByLabel('Shares').fill('2');
+    await page.getByLabel('Price').fill('10');
+    await page.evaluate(() => { const form = /** @type {HTMLFormElement} */ (document.querySelector('form')); form.requestSubmit(); form.requestSubmit(); });
+    await expect(page.locator('[data-purchase]')).toHaveCount(demo.buys.length + 1);
+    await expect.poll(() => github.file('data/buys.json').length).toBe(demo.buys.length + 1);
+    await expect(notices(page).getByRole('listitem')).toHaveCount(0);
+    expect(github.file('data/buys.json')).toHaveLength(demo.buys.length + 1);
+  });
+
+  test('when the purchases cannot be sent, the prices and the status still refresh', async ({ page, github }) => {
+    await setUp(page);
+    github.state.alwaysConflict = true;
+    await addPurchase(page);
+    await expect(notices(page)).toContainText('Nothing was overwritten.');
+    github.setFile('data/status.json', { ...demo.status, stale: ['DEMD'] });
+    await page.getByRole('link', { name: 'Status' }).click();
+    await page.getByRole('button', { name: 'Sync Now' }).click();
+    await expect(fact(page, 'stale')).toHaveText('1: DEMD');
+    await expect(notices(page)).toContainText('Nothing was overwritten.');
+  });
+
+  test('a purchase that cannot be right is not saved', async ({ page, github }) => {
+    await setUp(page);
+    await page.getByRole('link', { name: 'Purchases' }).click();
+    await page.getByRole('link', { name: 'Add Purchase' }).click();
+    await page.getByLabel('Shares').fill('0');
+    await page.getByLabel('Price').fill('10');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByRole('alert')).toHaveText('Shares: enter a number above zero.');
+    await page.getByLabel('Shares').fill('2');
+    await page.getByLabel('Date').fill('2027-02-11');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByRole('alert')).toHaveText('Date: a purchase cannot be dated after today.');
+    expect(github.log.some((r) => r.method === 'PUT')).toBe(false);
+  });
+});
+
+test.describe('conflicts', () => {
+  test('when another device wrote first, the file is read again and merged, and both purchases are kept', async ({ page, github }) => {
+    await setUp(page);
+    const other = { id: 'fromanotherdevice001', date: '2027-02-09', ticker: 'DEMC', shares: 1, price: 200, fee: 2, how: 'filled' };
+    github.setFile('data/buys.json', [...demo.buys, other]);
+    await addPurchase(page, { fund: 'DEMB', shares: '4', price: '41.5' });
+    await expect.poll(() => github.file('data/buys.json').length).toBe(demo.buys.length + 2);
+    const stored = github.file('data/buys.json');
+    expect(stored.at(-2)).toEqual(other);
+    expect(stored.at(-1)).toMatchObject({ ticker: 'DEMB', shares: 4 });
+    expect(github.log.filter((r) => r.method === 'PUT').map((r) => r.status)).toEqual([409, 200]);
+    await expect(page.locator('[data-purchase]')).toHaveCount(demo.buys.length + 2);
+    await expect(notices(page).getByRole('listitem')).toHaveCount(0);
+  });
+
+  test('after a second conflict the app says so, overwrites nothing, and keeps the purchase for the next sync', async ({ page, github }) => {
+    await setUp(page);
+    const before = github.text('data/buys.json');
+    github.state.alwaysConflict = true;
+    await addPurchase(page);
+    await expect(notices(page)).toContainText('Nothing was overwritten.');
+    await expect(notices(page)).toContainText('1 purchase change is waiting to sync.');
+    expect(github.text('data/buys.json')).toBe(before);
+    expect(github.log.filter((r) => r.method === 'PUT')).toHaveLength(2);
+
+    github.state.alwaysConflict = false;
+    await page.getByRole('link', { name: 'Status' }).click();
+    await page.getByRole('button', { name: 'Sync Now' }).click();
+    await expect(notices(page).getByRole('listitem')).toHaveCount(0);
+    expect(github.file('data/buys.json')).toHaveLength(demo.buys.length + 1);
+  });
+});
+
+test.describe('the token', () => {
+  test('a wrong token is turned away in plain words, and the right one is then accepted', async ({ page, github }) => {
+    await page.goto('./');
+    await choosePassphrase(page);
+
+    await enterToken(page, 'gh' + 'p_' + 'a'.repeat(36));
+    await expect(page.getByRole('alert')).toHaveText('This is not a fine-grained token. A fine-grained token starts with github_pat_.');
+    expect(github.log).toHaveLength(0);
+
+    await enterToken(page, makeToken('unknown'));
+    await expect(page.getByRole('alert')).toHaveText('GitHub did not accept the token. It may have expired or been revoked.');
+
+    const wide = makeToken('wide');
+    github.allow(wide, ['portfolio-data', 'tax-papers', 'photos']);
+    await enterToken(page, wide);
+    await expect(page.getByRole('alert')).toHaveText('This token reaches 3 private repositories. It must reach portfolio-data only. Create a new token with only that repository selected.');
+
+    const elsewhere = makeToken('elsewhere');
+    github.allow(elsewhere, ['something-else']);
+    await enterToken(page, elsewhere);
+    await expect(page.getByRole('alert')).toContainText('This token cannot reach portfolio-data.');
+    await expect(page.locator('[data-screen="token"]')).toBeVisible();
+    expect(github.log.some((r) => r.path.includes('/contents/'))).toBe(false);
+
+    await enterToken(page, TOKEN);
+    await expect(fact(page, 'value')).toHaveText(VALUE);
+  });
+
+  test('a token GitHub stops accepting is reported, and a new one can be entered', async ({ page, github }) => {
+    await setUp(page);
+    github.revoke(TOKEN);
+    await page.getByRole('link', { name: 'Status' }).click();
+    await page.getByRole('button', { name: 'Sync Now' }).click();
+    await expect(notices(page)).toHaveText('GitHub did not accept the token. It may have expired or been revoked.');
+    await expect(fact(page, 'prices-as-of')).toHaveText('09 Feb 2027'); // the stored copy is still shown
+    const next = makeToken('renewed');
+    github.allow(next);
+    await page.getByRole('button', { name: 'Replace Token' }).click();
+    await enterToken(page, next);
+    await expect(notices(page).getByRole('listitem')).toHaveCount(0);
+    await expect(fact(page, 'token-age')).toHaveText('0 days. Expires about 11 May 2027.');
+  });
+
+  test('the token\'s age is shown, with a reminder from 30 days before it ends', async ({ page }) => {
+    await setUp(page);
+    await page.getByRole('link', { name: 'Status' }).click();
+    await expect(fact(page, 'token-age')).toHaveText('0 days. Expires about 11 May 2027.');
+    await expect(notices(page).getByRole('listitem')).toHaveCount(0);
+    await page.clock.setSystemTime(new Date(Date.parse(NOW) + 60 * 86400000 - 60000));
+    await page.getByRole('link', { name: 'Today' }).click();
+    await expect(notices(page)).not.toContainText('GitHub token'); // 59 days old: 31 days left
+    await page.clock.setSystemTime(new Date(Date.parse(NOW) + 61 * 86400000 + 60000));
+    await page.getByRole('link', { name: 'Holdings' }).click();
+    await expect(notices(page)).toContainText('The GitHub token expires in 29 days, on 11 May 2027.');
+  });
+});
+
+test.describe('the lock', () => {
+  test('five minutes in the background drops the key and the data; less does not', async ({ page }) => {
+    const words = await setUp(page);
+    await setHidden(page, true);
+    await page.clock.fastForward('04:59');
+    await setHidden(page, false);
+    await expect(fact(page, 'value')).toHaveText(VALUE);
+
+    await setHidden(page, true);
+    await page.clock.fastForward('05:00');
+    await expect(unlockScreen(page)).toBeVisible();
+    await expect(app(page)).toHaveCount(0);
+    await expect(page.getByText(VALUE)).toHaveCount(0);
+    await setHidden(page, false);
+    await unlock(page, words);
+    await expect(fact(page, 'value')).toHaveText(VALUE);
+  });
+
+  test('Lock on the Status screen locks at once', async ({ page }) => {
+    await setUp(page);
+    await page.getByRole('link', { name: 'Status' }).click();
+    await page.getByRole('button', { name: 'Lock' }).click();
+    await expect(unlockScreen(page)).toBeVisible();
+    await expect(app(page)).toHaveCount(0);
+  });
+
+  test('Start Over erases the offline copy on the phone and leaves GitHub alone', async ({ page, github }) => {
+    await setUp(page);
+    await page.reload();
+    page.once('dialog', (d) => d.accept());
+    await page.getByRole('button', { name: 'Start Over' }).click();
+    await expect(page.locator('[data-screen="setup"]')).toBeVisible();
+    expect(await page.evaluate(async () => (await indexedDB.databases()).length)).toBe(0);
+    expect(github.file('data/buys.json')).toHaveLength(demo.buys.length);
+  });
+});
+
+test.describe('unlock with a passkey', () => {
+  test('a passkey with PRF unlocks the app, and unlocks it again after a reload', async ({ page }) => {
+    await addPasskeyProvider(page, { prf: true, largeBlob: true });
+    await page.goto('./');
+    await page.getByRole('button', { name: 'Set Up Face ID' }).click();
+    await expect(page.locator('[data-setup-status]')).toContainText('The passkey is saved in');
+    await page.getByRole('button', { name: 'Confirm with Face ID' }).click();
+    await enterToken(page, TOKEN);
+    await expect(fact(page, 'value')).toHaveText(VALUE);
+    await page.getByRole('link', { name: 'Status' }).click();
+    await expect(fact(page, 'token-age')).toHaveText('0 days. Expires about 10 Feb 2028.');
+
+    // closed on Status, it opens on Today after the next unlock
+    await page.reload();
+    await expect(unlockScreen(page)).toBeVisible();
+    await expect(page.getByLabel('Passphrase')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Unlock' }).click();
+    await expect(fact(page, 'value')).toHaveText(VALUE);
+    await expect(page.getByRole('link', { name: 'Today' })).toHaveAttribute('aria-current', 'page');
+  });
+
+  test('without PRF, the key is stored inside the passkey and read back', async ({ page }) => {
+    await addPasskeyProvider(page, { prf: false, largeBlob: true });
+    await page.goto('./');
+    await page.getByRole('button', { name: 'Set Up Face ID' }).click();
+    await page.getByRole('button', { name: 'Confirm with Face ID' }).click();
+    await page.getByRole('button', { name: 'Store the Key' }).click();
+    await page.getByRole('button', { name: 'Read the Key Back' }).click();
+    await enterToken(page, TOKEN);
+    await expect(fact(page, 'value')).toHaveText(VALUE);
+
+    await page.reload();
+    await page.getByRole('button', { name: 'Unlock' }).click();
+    await expect(fact(page, 'value')).toHaveText(VALUE);
+  });
+
+  test('a passkey that returns no key: the app explains Apple Passwords, offers another try, then the passphrase', async ({ page }) => {
+    await addPasskeyProvider(page, { prf: false, largeBlob: false });
+    await page.goto('./');
+    await page.getByRole('button', { name: 'Set Up Face ID' }).click();
+    await page.getByRole('button', { name: 'Confirm with Face ID' }).click();
+    const status = page.locator('[data-setup-status]');
+    await expect(status).toContainText('This passkey did not return an unlock key. On an iPhone the passkey must be saved in Apple Passwords.');
+    await page.getByRole('button', { name: 'Try Again' }).click();
+    await page.getByRole('button', { name: 'Confirm with Face ID' }).click();
+    await expect(status).toContainText('must be saved in Apple Passwords');
+    await expect(page.locator('[data-screen="token"]')).toHaveCount(0);
+
+    const words = await choosePassphrase(page);
+    await enterToken(page, TOKEN);
+    await expect(fact(page, 'value')).toHaveText(VALUE);
+    await page.reload();
+    await unlock(page, words);
+    await expect(fact(page, 'value')).toHaveText(VALUE);
+  });
+});
+
+test.describe('what leaves the phone, and what stays readable on it', () => {
+  test('a whole session asks only the site and api.github.com', async ({ page, github, seen }) => {
+    const words = await setUp(page);
+    await workerReady(page);
+    await addPurchase(page);
+    for (const name of ['Holdings', 'Purchases', 'Status', 'Today']) await page.getByRole('link', { name }).click();
+    await page.getByRole('link', { name: 'Status' }).click();
+    await page.getByRole('button', { name: 'Sync Now' }).click();
+    await page.reload();
+    await unlock(page, words);
+    await expect(fact(page, 'value')).not.toHaveText(VALUE); // the new purchase counts
+    await expect.poll(() => github.log.filter((r) => r.method === 'PUT').length).toBe(1);
+    expect([...seen.hosts].sort()).toEqual(['api.github.com', SITE_HOST]);
+  });
+
+  test('a page on the same origin that reads everything finds only ciphertext', async ({ page, context, github }) => {
+    // data with marks that appear nowhere in the app's own code
+    const token = makeToken('markertokenvalue9471');
+    github.allow(token);
+    github.setFile('data/plan.json', demo.plan.map((/** @type {any} */ p) => ({ ...p, label: `Marker ${p.ticker} Zeta` })));
+    github.setFile('data/settings.json', { ...demo.settings, monthly_usd: 7654321 });
+    github.setFile('data/buys.json', [...demo.buys, { id: 'uniquemarkerid000001', date: '2027-02-09', ticker: 'DEMA', shares: 31337, price: 9876.54321, fee: 2, how: 'manual' }]);
+    await page.goto('./');
+    await choosePassphrase(page);
+    await enterToken(page, token);
+    await expect(page.locator('[data-holding], [data-fact="value"]').first()).toBeVisible();
+    await workerReady(page);
+    await addPurchase(page, { shares: '424242', price: '11.5' });
+
+    const reader = await context.newPage();
+    await reader.goto('/dump.html');
+    const dump = await reader.evaluate(() => /** @type {any} */ (window).dump);
+
+    const boxes = dump.databases.find((/** @type {any} */ d) => d.db === 'capitalos' && d.store === 'boxes');
+    const meta = dump.databases.find((/** @type {any} */ d) => d.db === 'capitalos' && d.store === 'meta');
+    expect(dump.databases).toHaveLength(2);
+    expect(boxes.entries.map((/** @type {any} */ e) => e[0]).sort()).toEqual(['check', 'file:buys', 'file:holdings', 'file:plan', 'file:prefs', 'file:prices', 'file:settings', 'file:sleeves', 'file:status', 'queue', 'sync', 'token'].sort());
+    for (const [, value] of boxes.entries) expect(Object.keys(JSON.parse(value)).sort()).toEqual(['data', 'iv']);
+    expect(meta.entries.map((/** @type {any} */ e) => e[0])).toEqual(['unlock']);
+    expect(Object.keys(JSON.parse(meta.entries[0][1])).sort()).toEqual(['createdAt', 'iterations', 'method', 'salt']);
+    expect(dump.caches.length).toBeGreaterThan(40);
+
+    const everything = JSON.stringify(dump);
+    const marks = [token, 'markertokenvalue9471', github.owner, 'Marker DEMA Zeta', 'Zeta', '7654321', 'uniquemarkerid000001', '31337', '9876.54321', '424242', 'Wide and home', 'demopurchase00000001'];
+    for (const mark of marks.slice(0, 10)) expect(everything, `"${mark}" is readable`).not.toContain(mark);
+    // the demo's own words are in the app's code, which the cache holds; they must not be in the stored data
+    const stored = JSON.stringify(dump.databases) + dump.local + dump.session;
+    for (const mark of [...marks, 'DEMA', '"ticker"', 'monthly_usd', 'portfolio-data', 'asOf']) expect(stored, `"${mark}" is readable in the offline copy`).not.toContain(mark);
+  });
+
+  test('the published engine files are identical to engine/ at the commit the site was made from', async ({ request }) => {
+    const stamp = await (await request.get('app/js/build.js')).text();
+    const commit = /export const COMMIT = '([0-9a-f]{40})';/.exec(stamp)?.[1];
+    expect(commit, 'the site does not name its commit').toBeTruthy();
+    const git = (/** @type {string[]} */ ...args) => execFileSync('git', ['-C', REPO, ...args], { maxBuffer: 16 * 1024 * 1024 });
+    const tracked = git('ls-tree', '--name-only', `${commit}`, 'engine/').toString().split('\n').filter((p) => /^engine\/[^/]+\.js$/.test(p));
+    expect(tracked.length).toBeGreaterThanOrEqual(12);
+    for (const path of tracked) {
+      const res = await request.get(path);
+      expect(res.status(), path).toBe(200);
+      expect((await res.body()).equals(git('show', `${commit}:${path}`)), `${path} differs from the commit`).toBe(true);
+    }
+    // nothing else under engine/ is published, tests least of all
+    const worker = await (await request.get('sw.js')).text();
+    const listed = [...worker.matchAll(/'(engine\/[^']+)'/g)].map((m) => m[1]).sort();
+    expect(listed).toEqual([...tracked].sort());
+    expect((await request.get('engine/test/run.test.js')).status()).toBe(404);
+    expect((await request.get('job/run.mjs')).status()).toBe(404);
+  });
+});
+
+test.describe('what the jobs reported', () => {
+  test('the status screen shows the prices\' date, the last sync, and the stale, held and review funds', async ({ page, github }) => {
+    github.setFile('data/status.json', {
+      ...demo.status, stale: ['DEMD'], held: [{ symbol: 'DEME', date: '2027-02-09', close: 8.1, previousClose: 10.4 }],
+      review: [{ symbol: 'DEMF', date: '2027-02-09', reason: 'cross-check', close: 60, closeB: 61 }, { symbol: 'DEMF', date: '2027-02-08', reason: 'bar-changed' }],
+    });
+    await setUp(page);
+    await page.getByRole('link', { name: 'Status' }).click();
+    await expect(fact(page, 'prices-as-of')).toHaveText('09 Feb 2027');
+    await expect(fact(page, 'last-sync')).toContainText('10 Feb 2027');
+    await expect(fact(page, 'waiting')).toHaveText('0');
+    await expect(fact(page, 'stale')).toHaveText('1: DEMD');
+    await expect(fact(page, 'held')).toHaveText('1: DEME');
+    await expect(fact(page, 'review')).toHaveText('1: DEMF');
+    await expect(fact(page, 'rules-version')).toHaveText(demo.status.engineVersion);
+    await expect(page.getByText('General information, not financial advice.')).toBeVisible();
+  });
+
+  test('a job that ran other rules or other code is called out', async ({ page, github }) => {
+    github.setFile('data/status.json', { ...demo.status, engineVersion: '2020-01-01', appCommit: 'f'.repeat(40) });
+    await setUp(page);
+    await expect(notices(page)).toContainText(`Rules differ: the price job ran rules version 2020-01-01, and this app runs ${demo.status.engineVersion}.`);
+    await expect(notices(page)).toContainText('Code differs: the price job ran commit fffffff');
+  });
+
+  test('a data file that fails its schema is reported and the good copy stays', async ({ page, github }) => {
+    await setUp(page);
+    github.setFile('data/prices.json', { asOf: 'yesterday', currency: 'EUR' });
+    await page.getByRole('link', { name: 'Status' }).click();
+    await page.getByRole('button', { name: 'Sync Now' }).click();
+    await expect(notices(page)).toContainText('data/prices.json does not match its schema');
+    await page.getByRole('link', { name: 'Today' }).click();
+    await expect(fact(page, 'value')).toHaveText(VALUE);
+  });
+
+  test('prices more than one trading day old are called out', async ({ page }) => {
+    await setUp(page);
+    await page.clock.setSystemTime(new Date('2027-02-12T09:00:00Z'));
+    await page.getByRole('link', { name: 'Holdings' }).click();
+    await expect(notices(page)).toContainText('Prices are more than one trading day old: the last close is 09 Feb 2027.');
+  });
+});
+
+test.describe('demo mode', () => {
+  test('the address flag opens made-up data with no token, no unlock and no request to GitHub', async ({ page, github, seen }) => {
+    await page.goto('./?demo=1');
+    await expect(page.locator('[data-demo]')).toHaveText('Demo Data');
+    await expect(fact(page, 'value')).toHaveText(VALUE);
+    await addPurchase(page);
+    await expect(page.locator('[data-purchase]')).toHaveCount(demo.buys.length + 1);
+    await expect(page.getByText('Waiting to sync')).toHaveCount(0);
+    for (const name of ['Holdings', 'Status', 'Today']) await page.getByRole('link', { name }).click();
+    expect(github.log).toHaveLength(0);
+    expect([...seen.hosts]).toEqual([SITE_HOST]);
+    expect(await page.evaluate(async () => (await indexedDB.databases()).length)).toBe(0);
+
+    await page.reload();
+    await page.getByRole('link', { name: 'Purchases' }).click();
+    await expect(page.locator('[data-purchase]')).toHaveCount(demo.buys.length);
+  });
+
+  test('the setting opens the demo, keeps it on the next visit, and leaves it again', async ({ page }) => {
+    await page.goto('./');
+    await page.getByRole('button', { name: 'Open the Demo' }).click();
+    await expect(page.locator('[data-demo]')).toBeVisible();
+    await page.reload();
+    await expect(page.locator('[data-demo]')).toBeVisible();
+    await page.getByRole('link', { name: 'Status' }).click();
+    await page.getByRole('button', { name: 'Leave the Demo' }).click();
+    await expect(page.locator('[data-screen="setup"]')).toBeVisible();
+    await page.reload();
+    await expect(page.locator('[data-screen="setup"]')).toBeVisible();
+  });
+
+  test('the demo never touches a real offline copy', async ({ page }) => {
+    const words = await setUp(page);
+    await page.goto('./?demo=1');
+    await expect(page.locator('[data-demo]')).toBeVisible();
+    await addPurchase(page);
+    await page.goto('./');
+    await unlock(page, words);
+    await expect(fact(page, 'value')).toHaveText(VALUE);
+    await expect(page.locator('[data-demo]')).toHaveCount(0);
+  });
+});
+
+test.describe('install', () => {
+  test('the page carries the manifest, the worker controls it, and every address works under /portfolio-app/', async ({ page, request }) => {
+    await page.goto('./?demo=1');
+    await workerReady(page);
+    const manifest = await (await request.get(await page.locator('link[rel="manifest"]').getAttribute('href') ?? '')).json();
+    expect(manifest).toMatchObject({ name: 'CapitalOS', short_name: 'CapitalOS', display: 'standalone', start_url: './', scope: './', theme_color: '#0A0D13', background_color: '#0A0D13' });
+    for (const icon of manifest.icons) expect((await request.get(icon.src)).headers()['content-type']).toBe('image/png');
+    expect(await page.evaluate(() => navigator.serviceWorker.controller?.scriptURL)).toBe(`http://${SITE_HOST}/portfolio-app/sw.js`);
+    expect(await page.evaluate(async () => (await caches.keys()).every((k) => /^capitalos-[0-9a-f]{12}$/.test(k)))).toBe(true);
+    // the probe keeps its own address and its own worker
+    expect((await request.get('probe/')).status()).toBe(200);
+  });
+
+  test('on an iPhone in Safari the Home Screen steps open once, and again when asked for', async ({ browser, baseURL }) => {
+    const context = await browser.newContext({
+      baseURL, viewport: { width: 393, height: 852 },
+      userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1',
+    });
+    const page = await context.newPage();
+    await page.goto('./?demo=1');
+    const steps = page.getByRole('status').filter({ hasText: 'Add to Home Screen' });
+    await expect(steps).toBeVisible({ timeout: 8000 });
+    await expect(steps).toContainText('Open CapitalOS from the Home Screen and set it up there.');
+    await steps.getByRole('button', { name: 'Close' }).click();
+    await page.getByRole('link', { name: 'Status' }).click();
+    await page.getByRole('button', { name: 'Leave the Demo' }).click();
+    await expect(page.locator('[data-install-first]')).toContainText('add CapitalOS to the Home Screen first');
+    await page.goto('./?demo=1');
+    await page.waitForTimeout(4000);
+    await expect(page.locator('.install')).toHaveCount(0);
+    await page.getByRole('link', { name: 'Status' }).click();
+    await page.getByRole('button', { name: 'Add to Home Screen' }).click();
+    await expect(page.getByRole('dialog', { name: 'Add to Home Screen' })).toBeVisible();
+    await context.close();
+  });
+});

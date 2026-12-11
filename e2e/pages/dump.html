@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Same-origin reader</title>
+</head>
+<body>
+  <p>This page is not part of the app. It sits on the same origin and reads everything a page there can read.</p>
+  <script>
+    // Bytes are shown as text too, so anything readable inside them would be found.
+    const show = (value) => JSON.stringify(value, (key, v) => {
+      if (v instanceof ArrayBuffer) v = new Uint8Array(v);
+      if (ArrayBuffer.isView(v)) return { bytes: v.byteLength, text: Array.from(new Uint8Array(v.buffer, v.byteOffset, v.byteLength), (b) => String.fromCharCode(b)).join('') };
+      return v;
+    });
+    const done = (req) => new Promise((resolve, reject) => { req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error); });
+
+    window.dump = (async () => {
+      const out = { databases: [], local: show({ ...localStorage }), session: show({ ...sessionStorage }), caches: [] };
+      for (const { name } of await indexedDB.databases()) {
+        const db = await done(indexedDB.open(name));
+        for (const storeName of db.objectStoreNames) {
+          const store = db.transaction(storeName).objectStore(storeName);
+          const [keys, values] = await Promise.all([done(store.getAllKeys()), done(store.getAll())]);
+          out.databases.push({ db: name, store: storeName, entries: keys.map((k, i) => [String(k), show(values[i])]) });
+        }
+        db.close();
+      }
+      for (const name of await caches.keys()) {
+        const cache = await caches.open(name);
+        for (const req of await cache.keys()) out.caches.push({ cache: name, url: req.url, text: await (await cache.match(req)).text() });
+      }
+      return out;
+    })();
+  </script>
+</body>
+</html>

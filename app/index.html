@@ -3,15 +3,25 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://api.github.com; img-src 'self' data:; object-src 'none'; base-uri 'none'">
-  <meta name="color-scheme" content="dark light">
+  <!-- connect-src names this site too: browsers load the data schemas (JSON files shared with the jobs) under that rule. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.github.com; img-src 'self' data:; object-src 'none'; base-uri 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0A0D13">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="CapitalOS">
   <title>CapitalOS</title>
-  <link rel="stylesheet" href="./placeholder.css">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon-180.png">
+  <link rel="stylesheet" href="css/app.css">
+  <!-- This page is published at the top of the site, and the app's code at app/js/, as in the repo: see scripts/site-files.mjs. -->
+  <script type="module" src="app/js/main.js"></script>
 </head>
 <body>
-  <main>
-    <h1>CapitalOS</h1>
-    <p>Coming soon.</p>
-  </main>
+  <div id="app"><main class="gate"><h1>CapitalOS</h1></main></div>
+  <noscript><p>CapitalOS needs JavaScript.</p></noscript>
 </body>
 </html>
