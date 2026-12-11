@@ -73,10 +73,12 @@ function fromBase64(base64) {
  */
 export function createGitHub({ token, fetch: send = (url, init) => fetch(url, init) }) {
   /**
+   * One request, answered or not: only "no connection" and "token not accepted" are errors here.
    * @param {string} path
-   * @param {{ method?: string, headers?: Record<string, string>, body?: string, what?: string }} [o]
+   * @param {{ method?: string, headers?: Record<string, string>, body?: string }} [o]
+   * @returns {Promise<Response>}
    */
-  async function call(path, { method = 'GET', headers = {}, body, what = 'The request' } = {}) {
+  async function ask(path, { method = 'GET', headers = {}, body } = {}) {
     /** @type {Response} */
     let res;
     try {
@@ -84,8 +86,32 @@ export function createGitHub({ token, fetch: send = (url, init) => fetch(url, in
     } catch {
       throw new GitHubError('offline', 'No connection to GitHub.');
     }
-    if (res.ok || res.status === 304) return res;
     if (res.status === 401) throw new GitHubError('auth', 'GitHub did not accept the token. It may have expired or been revoked.');
+    return res;
+  }
+
+  /**
+   * A yes-or-no question put to GitHub while the token is checked. "No" is 403 or 404. A 403 or 429 that is
+   * GitHub limiting requests is neither yes nor no, so the check stops instead of reading it as a refusal.
+   * @param {Response} res
+   * @returns {Promise<boolean>} whether GitHub refused
+   */
+  async function refused(res) {
+    if (res.status !== 403 && res.status !== 404 && res.status !== 429) return false;
+    const message = res.status === 404 ? '' : String((await res.json().catch(() => null))?.message ?? '');
+    if (res.status === 429 || /rate limit/i.test(message) || res.headers.get('retry-after')) {
+      throw new GitHubError('refused', 'GitHub is limiting requests just now, so the token could not be checked. Try again in a few minutes.');
+    }
+    return true;
+  }
+
+  /**
+   * @param {string} path
+   * @param {{ method?: string, headers?: Record<string, string>, body?: string, what?: string }} [o]
+   */
+  async function call(path, { method = 'GET', headers = {}, body, what = 'The request' } = {}) {
+    const res = await ask(path, { method, headers, body });
+    if (res.ok || res.status === 304) return res;
     if (res.status === 403 || res.status === 429) throw new GitHubError('refused', 'GitHub refused the request. The token may lack permission, or too many requests were made.');
     if (res.status === 404) throw new GitHubError('missing', `${what} was not found on GitHub.`);
     // GitHub answers a write whose sha is out of date with 409; 422 is treated the same, so a stale write is always merged, never forced.
@@ -95,19 +121,49 @@ export function createGitHub({ token, fetch: send = (url, init) => fetch(url, in
 
   return {
     /**
-     * Every private repository the token reaches.
-     * @returns {Promise<Array<{ name: string, full_name: string }>>}
+     * Every repository GitHub lists for this token, read to the end of the list. GitHub's documentation does not
+     * say whether a token limited to selected repositories is shown only those or all of the account's, so the
+     * list is taken as "what to ask about", never as proof of what the token can do.
+     * @returns {Promise<Array<{ name: string, full_name: string, private: boolean, push: boolean }>>}
+     *   `push` is false only when the list itself says the account cannot write there
      */
-    async privateRepos() {
-      /** @type {Array<{ name: string, full_name: string }>} */
+    async listedRepos() {
+      /** @type {Array<{ name: string, full_name: string, private: boolean, push: boolean }>} */
       const out = [];
       for (let page = 1; page <= 50; page++) {
-        const list = await (await call(`/user/repos?visibility=private&per_page=100&page=${page}`)).json();
+        const list = await (await call(`/user/repos?per_page=100&page=${page}`)).json();
         if (!Array.isArray(list)) throw new GitHubError('failed', 'GitHub sent a repository list the app cannot read.');
-        for (const r of list) if (r && r.private === true) out.push({ name: String(r.name), full_name: String(r.full_name) });
+        for (const r of list) {
+          if (r) out.push({ name: String(r.name), full_name: String(r.full_name), private: r.private === true, push: r.permissions?.push !== false });
+        }
         if (list.length < 100) break;
       }
       return out;
+    },
+
+    /**
+     * @param {string} repo  owner/name of a private repository
+     * @returns {Promise<boolean>} whether the token can read it
+     */
+    async reaches(repo) {
+      const res = await ask(`/repos/${repo}`);
+      if (res.ok) return true;
+      if (await refused(res)) return false;
+      throw new GitHubError('failed', `GitHub answered with an error (${res.status}).`);
+    },
+
+    /**
+     * Whether the token can write to a repository, found out without writing: GitHub is sent a write with nothing
+     * in it. A token that may not write there is refused (403 or 404). A token that may is told the request is
+     * incomplete (422). Nothing can be stored either way, because the request names no content.
+     * Any answer but a refusal counts as "can write", so a doubt turns the token away instead of letting it in.
+     * @param {string} repo  owner/name
+     * @returns {Promise<boolean>}
+     */
+    async canWrite(repo) {
+      const res = await ask(`/repos/${repo}/contents/capitalos-write-check`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      if (res.status >= 500) throw new GitHubError('failed', `GitHub answered with an error (${res.status}).`);
+      return !await refused(res);
     },
 
     /**
@@ -148,18 +204,42 @@ export function createGitHub({ token, fetch: send = (url, init) => fetch(url, in
 }
 
 /**
- * The data repository a token reaches, by its full name. The token must reach that private repository and no
- * other, so a token made too wide is turned away at setup.
+ * Runs the checks a few at a time.
+ * @template T
+ * @param {T[]} items
+ * @param {(item: T) => Promise<boolean>} test
+ * @returns {Promise<T[]>} the items the test said yes to, in their order
+ */
+async function keep(items, test) {
+  /** @type {boolean[]} */
+  const yes = [];
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(6, items.length) }, async () => {
+    while (next < items.length) { const i = next++; yes[i] = await test(items[i]); }
+  }));
+  return items.filter((_, i) => yes[i]);
+}
+
+/**
+ * The data repository a token reaches, by its full name. A token made too wide is turned away at setup:
+ *   - it must read portfolio-data and no other private repository;
+ *   - it must not be able to write to any other repository, public ones included.
+ * The repository list only says which repositories to ask about. What the token can do is asked of each one.
  * @param {GitHub} github
  * @returns {Promise<string>} owner/portfolio-data
  */
 export async function findDataRepo(github) {
-  const repos = await github.privateRepos();
-  if (repos.length > 1) {
-    throw new GitHubError('scope', `This token reaches ${repos.length} private repositories. It must reach ${DATA_REPO} only. Create a new token with only that repository selected.`);
+  const listed = await github.listedRepos();
+  const reached = await keep(listed.filter((r) => r.private), (r) => github.reaches(r.full_name));
+  if (reached.length > 1) {
+    throw new GitHubError('scope', `This token reaches ${reached.length} private repositories. It must reach ${DATA_REPO} only. Create a new token with only that repository selected.`);
   }
-  if (repos.length !== 1 || repos[0].name !== DATA_REPO) {
+  if (reached.length !== 1 || reached[0].name !== DATA_REPO) {
     throw new GitHubError('scope', `This token cannot reach ${DATA_REPO}. Create it with only that repository selected, and Contents set to read and write.`);
   }
-  return repos[0].full_name;
+  const writable = await keep(listed.filter((r) => !r.private && r.push), (r) => github.canWrite(r.full_name));
+  if (writable.length) {
+    throw new GitHubError('scope', `This token can also write to ${writable.map((r) => r.name).join(', ')}. It must be able to write to ${DATA_REPO} only. Create a new token with only that repository selected.`);
+  }
+  return reached[0].full_name;
 }

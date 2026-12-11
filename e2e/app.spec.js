@@ -190,8 +190,30 @@ test.describe('the token', () => {
     await expect(page.locator('[data-screen="token"]')).toBeVisible();
     expect(github.log.some((r) => r.path.includes('/contents/'))).toBe(false);
 
+    // a token that can also write to a public repository, which every token can read
+    const publicToo = makeToken('publictoo');
+    github.allow(publicToo, ['portfolio-data', 'a-public-repo']);
+    await enterToken(page, publicToo);
+    await expect(page.getByRole('alert')).toHaveText('This token can also write to a-public-repo. It must be able to write to portfolio-data only. Create a new token with only that repository selected.');
+    expect(github.log.some((r) => r.path.includes('/contents/data/'))).toBe(false);
+
     await enterToken(page, TOKEN);
     await expect(fact(page, 'value')).toHaveText(VALUE);
+  });
+
+  // GitHub's documentation does not say whether the repository list of a limited token holds only its own
+  // repositories or all of the account's. The other tests run with the first answer; this one with the second.
+  test('a token for portfolio-data alone is accepted even when GitHub lists every repository of the account', async ({ page, github }) => {
+    github.state.listing = 'all';
+    github.addRepo('tax-papers', { private: true });
+    github.addRepo('recipe-site', { private: false });
+    await setUp(page);
+    const wide = makeToken('wideagain');
+    github.allow(wide, ['portfolio-data', 'recipe-site']);
+    await page.getByRole('link', { name: 'Status' }).click();
+    await page.getByRole('button', { name: 'Replace Token' }).click();
+    await enterToken(page, wide);
+    await expect(page.getByRole('alert')).toContainText('This token can also write to recipe-site.');
   });
 
   test('a token GitHub stops accepting is reported, and a new one can be entered', async ({ page, github }) => {

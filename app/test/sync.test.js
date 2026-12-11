@@ -80,7 +80,7 @@ test('a file is read with its sha, accents intact; unchanged, it costs no downlo
   assert.ok(first.etag);
   const again = await github.readFile(repo, 'data/plan.json', first.etag);
   assert.deepEqual(again, { unchanged: true });
-  assert.deepEqual(fake.log.at(-1), { method: 'GET', path: `/repos/${repo}/contents/data/plan.json`, status: 304, conditional: true, sentBody: false });
+  assert.deepEqual(fake.log.at(-1), { method: 'GET', path: `/repos/${repo}/contents/data/plan.json`, status: 304, conditional: true, sentBody: false, body: null });
 });
 
 test('errors are told apart: no connection, a missing file, a refused request, a server error', async () => {
@@ -325,4 +325,95 @@ test('a stale sha answered with 422 is handled as the conflict it is', async () 
   fake.setFile('data/buys.json', [...demo.buys, buy('fromanotherdevice001', { ticker: 'DEMB' })]);
   assert.deepEqual(await push({ github, repo, store }), { sent: 1 });
   assert.deepEqual(fake.file('data/buys.json').slice(-2).map((/** @type {any} */ b) => b.id), ['fromanotherdevice001', 'fromthisphone0000001']);
+});
+
+// Decided 11 Dec 2026: a token that can write to any repository but portfolio-data is turned away, public ones
+// included. GitHub's documentation does not say which repositories the list holds for a token limited to
+// selected ones, so every rule is tested against both possible answers.
+for (const listing of /** @type {const} */ (['selected', 'all'])) {
+  const account = () => {
+    const s = setup();
+    s.fake.state.listing = listing;
+    s.fake.addRepo('tax-papers', { private: true });
+    s.fake.addRepo('family-photos', { private: true });
+    s.fake.addRepo('recipe-site', { private: false });
+    s.fake.addRepo('borrowed-library', { private: false, push: false });
+    return s;
+  };
+  const probes = (/** @type {ReturnType<typeof createFakeGitHub>} */ fake) => fake.log.filter((r) => r.method === 'PUT');
+
+  test(`[list holds ${listing}] a token for portfolio-data alone is accepted, whatever else the account holds`, async () => {
+    const { fake, github } = account();
+    assert.equal(await findDataRepo(github), fake.repo);
+    assert.deepEqual(fake.otherWrites, []);
+  });
+
+  test(`[list holds ${listing}] a token that also reaches another private repository is turned away`, async () => {
+    const { fake } = account();
+    const wide = 'github_' + 'pat_' + 'alsoprivate0123456789abc';
+    fake.allow(wide, ['portfolio-data', 'tax-papers']);
+    await assert.rejects(findDataRepo(createGitHub({ token: wide, fetch: fake.fetch })), (e) => {
+      assert.ok(e instanceof GitHubError);
+      assert.equal(e.kind, 'scope');
+      assert.match(e.message, /2 private repositories/);
+      return true;
+    });
+    assert.deepEqual(fake.otherWrites, []);
+  });
+
+  test(`[list holds ${listing}] a token that can also write to a public repository is turned away, by name`, async () => {
+    const { fake } = account();
+    const wide = 'github_' + 'pat_' + 'alsopublic0123456789abcd';
+    fake.allow(wide, ['portfolio-data', 'recipe-site']);
+    await assert.rejects(findDataRepo(createGitHub({ token: wide, fetch: fake.fetch })), (e) => {
+      assert.ok(e instanceof GitHubError);
+      assert.equal(e.kind, 'scope');
+      assert.match(e.message, /can also write to recipe-site\./);
+      assert.match(e.message, /portfolio-data only/);
+      return true;
+    });
+    assert.deepEqual(fake.otherWrites, [], 'the check itself wrote to a repository');
+  });
+
+  test(`[list holds ${listing}] a token selected for a repository the account cannot write to is still accepted`, async () => {
+    const { fake } = account();
+    const token = 'github_' + 'pat_' + 'readonlyextra0123456789a';
+    fake.allow(token, ['portfolio-data', 'borrowed-library']);
+    assert.equal(await findDataRepo(createGitHub({ token, fetch: fake.fetch })), fake.repo);
+    assert.ok(!probes(fake).some((r) => r.path.includes('borrowed-library')), 'a repository the account cannot write to was asked');
+  });
+}
+
+test('the write check asks GitHub to refuse an empty request: it can never store anything', async () => {
+  const { fake, github } = setup();
+  fake.state.listing = 'all';
+  fake.addRepo('recipe-site', { private: false });
+  await findDataRepo(github);
+  const asked = fake.log.filter((r) => r.method === 'PUT');
+  assert.deepEqual(asked.map((r) => [r.path, r.status, r.body]).sort(), [
+    [`/repos/${fake.owner}/a-public-repo/contents/capitalos-write-check`, 403, '{}'],
+    [`/repos/${fake.owner}/recipe-site/contents/capitalos-write-check`, 403, '{}'],
+  ]);
+  assert.deepEqual(fake.otherWrites, []);
+});
+
+test('when GitHub is limiting requests the check stops: a limit is never taken for a refusal', async () => {
+  const { fake } = setup();
+  const wide = 'github_' + 'pat_' + 'limited0123456789abcdefg';
+  fake.allow(wide, ['portfolio-data', 'a-public-repo']);
+  fake.state.limitWrites = true;
+  await assert.rejects(findDataRepo(createGitHub({ token: wide, fetch: fake.fetch })), (e) => {
+    assert.ok(e instanceof GitHubError);
+    assert.equal(e.kind, 'refused');
+    assert.match(e.message, /could not be checked/);
+    return true;
+  });
+});
+
+test('a server error during the write check stops the check; it is not read as an answer', async () => {
+  const { fake } = setup();
+  fake.state.listing = 'all'; // the account's public repository is listed, so it is asked about
+  /** @type {typeof fake.fetch} */
+  const flaky = async (url, init) => (init?.method === 'PUT' ? new Response('bad gateway', { status: 502 }) : fake.fetch(url, init));
+  await assert.rejects(findDataRepo(createGitHub({ token: TOKEN, fetch: flaky })), (e) => e instanceof GitHubError && e.kind === 'failed' && /502/.test(e.message));
 });
