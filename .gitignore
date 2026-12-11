@@ -1,0 +1,16 @@
+node_modules/
+coverage/
+playwright-report/
+test-results/
+.env
+.env.*
+*.local
+.DS_Store
+
+# Personal data belongs in the private portfolio-data repo, never here.
+data/
+test-fixtures/
+legacy/
+*.input.json
+*.expected.json
+PLAN.md

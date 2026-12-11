@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'">
+  <meta name="color-scheme" content="dark light">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="CapitalOS probe">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="stylesheet" href="./probe.css">
+  <title>CapitalOS probe</title>
+  <script type="module" src="./probe.js"></script>
+</head>
+<body>
+  <main>
+    <h1>CapitalOS probe</h1>
+    <p class="mode" id="mode"></p>
+
+    <section>
+      <h2>Passkey</h2>
+      <div class="buttons">
+        <button id="create" type="button">1. Create passkey</button>
+        <button id="prf" type="button">2. Unlock with PRF</button>
+        <button id="blob-write" type="button">3. Write largeBlob</button>
+        <button id="blob-read" type="button">4. Read largeBlob</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>Push</h2>
+      <div class="buttons">
+        <button id="push" type="button">5. Allow and test notification</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>Results</h2>
+      <dl id="results"></dl>
+    </section>
+
+    <section>
+      <h2>Device</h2>
+      <p class="ua" id="ua"></p>
+    </section>
+  </main>
+</body>
+</html>

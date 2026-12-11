@@ -1,0 +1,9 @@
+{
+  "name": "CapitalOS probe",
+  "short_name": "CapitalOS probe",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0e0f12",
+  "theme_color": "#0e0f12"
+}
