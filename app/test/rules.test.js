@@ -55,24 +55,23 @@ test('a purchase needs a past or present date, a plan fund, shares and a price a
   assert.match(String(check({ how: 'other' })), /type/i);
 });
 
-test('versions: silent when the jobs and the app match, a plain line for each difference', () => {
+// Decided 11 Dec 2026: the notice is for the rules version alone. The jobs run a pinned commit and the app is
+// published on every push, so the two commits differ most days; both are shown on Data Status as plain facts.
+test('versions: a notice only when the job ran another rules version', () => {
   const status = { engineVersion: '2027-01-05', appCommit: 'a'.repeat(40) };
-  assert.deepEqual(versionWarnings({ status, rulesVersion: '2027-01-05', commit: 'a'.repeat(40) }), []);
-  const rules = versionWarnings({ status, rulesVersion: '2027-02-01', commit: 'a'.repeat(40) });
+  assert.deepEqual(versionWarnings({ status, rulesVersion: '2027-01-05' }), []);
+  const rules = versionWarnings({ status, rulesVersion: '2027-02-01' });
   assert.equal(rules.length, 1);
   assert.match(rules[0], /2027-01-05/);
   assert.match(rules[0], /2027-02-01/);
-  const code = versionWarnings({ status, rulesVersion: '2027-01-05', commit: 'b'.repeat(40) });
-  assert.equal(code.length, 1);
-  assert.match(code[0], /aaaaaaa\b/);
-  assert.match(code[0], /bbbbbbb\b/);
-  assert.equal(versionWarnings({ status, rulesVersion: '2027-02-01', commit: 'b'.repeat(40) }).length, 2);
+  assert.doesNotMatch(rules[0], /commit/i);
+  // a differing commit is not a notice, even when the caller knows its own
+  assert.deepEqual(versionWarnings(/** @type {any} */ ({ status, rulesVersion: '2027-01-05', commit: 'b'.repeat(40) })), []);
 });
 
-test('versions: nothing to compare when no job has run, or when a side does not know its commit', () => {
-  assert.deepEqual(versionWarnings({ status: null, rulesVersion: '2027-01-05', commit: 'a'.repeat(40) }), []);
-  assert.deepEqual(versionWarnings({ status: { engineVersion: '2027-01-05', appCommit: null }, rulesVersion: '2027-01-05', commit: 'a'.repeat(40) }), []);
-  assert.deepEqual(versionWarnings({ status: { engineVersion: '2027-01-05', appCommit: 'a'.repeat(40) }, rulesVersion: '2027-01-05', commit: '' }), []);
+test('versions: nothing to compare when no job has run or the job recorded no rules version', () => {
+  assert.deepEqual(versionWarnings({ status: null, rulesVersion: '2027-01-05' }), []);
+  assert.deepEqual(versionWarnings({ status: { appCommit: 'a'.repeat(40) }, rulesVersion: '2027-01-05' }), []);
 });
 
 test('the token lasts a year behind a passkey and 90 days behind a passphrase, with a reminder 30 days before', () => {

@@ -9,25 +9,19 @@ import { expectedCloseDate, previousTradingDay } from '../../job/calendar.js';
 const DAY_MS = 86400000;
 
 /**
- * The jobs record the rules version and the commit they ran. A difference from the app's own is worth knowing:
- * the alert and the screen may then come from different rules.
+ * The jobs record the rules version they ran. A difference from the app's own is worth a notice: the alert and
+ * the screen would then come from different rules.
+ *
+ * The commit is not compared (decided 11 Dec 2026). The jobs run a pinned commit and the app is published on
+ * every push, so the two differ most days without anything being wrong. Data Status shows both as plain facts.
  * @param {object} o
  * @param {{ engineVersion?: string, appCommit?: string | null } | null | undefined} o.status  the jobs' status file
  * @param {string} o.rulesVersion  the app's own
- * @param {string} o.commit        the app's own; empty when unknown
- * @returns {string[]} one line per difference
+ * @returns {string[]} one line when the rules versions differ; empty otherwise
  */
-export function versionWarnings({ status, rulesVersion, commit }) {
-  /** @type {string[]} */
-  const out = [];
-  if (!status) return out;
-  if (status.engineVersion && status.engineVersion !== rulesVersion) {
-    out.push(`Rules differ: the price job ran rules version ${status.engineVersion}, and this app runs ${rulesVersion}.`);
-  }
-  if (status.appCommit && commit && status.appCommit !== commit) {
-    out.push(`Code differs: the price job ran commit ${status.appCommit.slice(0, 7)}, and this app is commit ${commit.slice(0, 7)}.`);
-  }
-  return out;
+export function versionWarnings({ status, rulesVersion }) {
+  if (!status?.engineVersion || status.engineVersion === rulesVersion) return [];
+  return [`Rules differ: the price job ran rules version ${status.engineVersion}, and this app runs ${rulesVersion}.`];
 }
 
 /** How long a token is given, by how the app is unlocked. */

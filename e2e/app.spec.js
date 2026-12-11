@@ -406,11 +406,22 @@ test.describe('what the jobs reported', () => {
     await expect(page.getByText('General information, not financial advice.')).toBeVisible();
   });
 
-  test('a job that ran other rules or other code is called out', async ({ page, github }) => {
-    github.setFile('data/status.json', { ...demo.status, engineVersion: '2020-01-01', appCommit: 'f'.repeat(40) });
+  test('a job that ran other rules is called out', async ({ page, github }) => {
+    github.setFile('data/status.json', { ...demo.status, engineVersion: '2020-01-01' });
     await setUp(page);
-    await expect(notices(page)).toContainText(`Rules differ: the price job ran rules version 2020-01-01, and this app runs ${demo.status.engineVersion}.`);
-    await expect(notices(page)).toContainText('Code differs: the price job ran commit fffffff');
+    await expect(notices(page).getByRole('listitem')).toHaveText([`Rules differ: the price job ran rules version 2020-01-01, and this app runs ${demo.status.engineVersion}.`]);
+  });
+
+  test('a job that ran another commit raises no notice; both commits are on Data Status as plain facts', async ({ page, github, request }) => {
+    github.setFile('data/status.json', { ...demo.status, appCommit: 'f'.repeat(40) });
+    await setUp(page);
+    await expect(notices(page).getByRole('listitem')).toHaveCount(0);
+    await page.getByRole('link', { name: 'Status' }).click();
+    const own = /COMMIT = '([0-9a-f]{40})'/.exec(await (await request.get('app/js/build.js')).text())?.[1] ?? '';
+    await expect(fact(page, 'job-commit')).toHaveText('fffffff');
+    await expect(fact(page, 'app-commit')).toHaveText(own.slice(0, 7));
+    expect(own.slice(0, 7)).not.toBe('fffffff');
+    await expect(notices(page).getByRole('listitem')).toHaveCount(0);
   });
 
   test('a data file that fails its schema is reported and the good copy stays', async ({ page, github }) => {

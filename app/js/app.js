@@ -101,7 +101,7 @@ export function createApp(root) {
     if (s.sync.error) out.push(s.sync.error);
     out.push(...s.sync.problems);
     if (s.problem) out.push(s.problem);
-    out.push(...versionWarnings({ status: s.files.status, rulesVersion: RULES_VERSION, commit: COMMIT }));
+    out.push(...versionWarnings({ status: s.files.status, rulesVersion: RULES_VERSION }));
     if (s.files.prices && pricesAge(s.files.prices.asOf, now(), HOLIDAYS).old) {
       out.push(`Prices are more than one trading day old: the last close is ${day(s.files.prices.asOf)}.`);
     }
