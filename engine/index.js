@@ -21,6 +21,7 @@ import { dips } from './dips.js';
 import { projection, projFacts } from './projection.js';
 
 export { positions, summary, sleeves, temp, action, buyPlan, orderTotal, dips, projection, projFacts };
+export { periodChange, isTradingDay } from './performance.js';
 
 /**
  * The date the rules were last decided. Every result carries it, and the scheduled jobs record it with each

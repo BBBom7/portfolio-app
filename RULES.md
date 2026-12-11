@@ -200,6 +200,25 @@ Example: $10,000 today and $500 a month for 20 years reaches about $300,900 on t
 
 Tests: "twenty years by default"; "grows at 4%, 7% and 10% a year, compounded monthly"; "put in adds twelve monthly amounts a year; real removes 2.5% inflation a year"; "money still to invest this month is counted from the start, unless the month is done"; "the yearly step-up raises the monthly amount each year"; "only 10, 20 or 30 years and step-ups of 0, 3 or 5% are accepted"; "growth, income, milestones, crash check, fee drag and the value of an extra $100 a month".
 
+## 9. Performance math
+
+Module: [performance.js](engine/performance.js). Tests: [performance.test.js](engine/test/performance.test.js). Decided December 11, 2026.
+
+The one-month and three-month changes that Dip watch reads are worked out from stored daily prices:
+
+- **Change** = (latest close − open of the trading day 30 calendar days back) ÷ that open × 100. Three months uses 90 calendar days. Negative means down.
+- **Trading days** are weekdays that aren't on the holiday list. The list is passed in.
+- The day 30 (or 90) days back can be a weekend or a holiday, so the rule returns three readings of it:
+  - **nearest:** the trading day nearest that date; when two are equally near, the earlier one;
+  - **on or before:** the last trading day on or before it;
+  - **on or after:** the first trading day on or after it.
+- A reading whose day has no stored open has no change. With no close at all there are no readings.
+- Which reading the price job uses isn't chosen yet. It will be the one that matches the reference figures, and it will be recorded here.
+
+Example: the latest close is 90 on Wednesday, March 31, 2027. Thirty days back is Monday, March 1, which opened at 100: a change of −10%. From Tuesday, March 30, thirty days back is Sunday, February 28: "on or before" is Friday, February 26, while "nearest" and "on or after" are Monday, March 1.
+
+Tests: "trading days are weekdays that are not on the holiday list"; "the latest close against the open of the trading day 30 calendar days back"; "when the day 30 back is in a weekend, the three readings differ"; "holidays come from the list passed in"; "90 calendar days back, across a holiday and a weekend"; "a missing bar or open gives a reading with its date and no change"; "the latest close is the newest bar with a close"; "no close, no readings"; "a reading is empty when no trading day can be found on that side".
+
 ## Change log
 
 Rule changes since the carry-over, each with the date it was decided.
@@ -210,3 +229,4 @@ Rule changes since the carry-over, each with the date it was decided.
 | December 11, 2026 | 7. Dip watch | **Merge with this month's orders.** A fund on this month's order list is no longer hidden; its dip is marked as on the orders. Before: hidden on the screen, shown in the alert. |
 | December 11, 2026 | 5. What to do now | **One sizing rule.** The separate market-wide extra is gone; the S&P 500 reading stays as context. Before: an extra of 50% of the monthly amount in a dip and 100% in a deep dip. |
 | December 11, 2026 | 7. Dip watch | **Which drop set the level.** Each dip records whether the one-month or the three-month drop set its level, and the drop itself. The 1.5 multiplier is unchanged and is reviewed in March 2027. Before: not recorded. |
+| December 11, 2026 | 9. Performance math | **New rule.** One-month and three-month changes are computed from stored daily prices, with three readings of the day 30 or 90 days back. Before: read from an outside screener. |
