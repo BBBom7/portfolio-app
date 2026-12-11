@@ -219,6 +219,58 @@ Example: the latest close is 90 on Wednesday, March 31, 2027. Thirty days back i
 
 Tests: "trading days are weekdays that are not on the holiday list"; "the latest close against the open of the trading day 30 calendar days back"; "when the day 30 back is in a weekend, the three readings differ"; "holidays come from the list passed in"; "90 calendar days back, across a holiday and a weekend"; "a missing bar or open gives a reading with its date and no change"; "the latest close is the newest bar with a close"; "no close, no readings"; "a reading is empty when no trading day can be found on that side".
 
+## 10. Alert text
+
+Module: [alert-text.js](engine/alert-text.js). Tests: [alert-text.test.js](engine/test/alert-text.test.js). Decided December 11, 2026.
+
+One engine result gives both texts of a dip alert: the full text shown in the app, and the short notification. The Dips screen reads the same result.
+
+**Which funds are named**
+
+- **New or deeper only.** The alert state stores the month, each fund's highest alerted level and the deepest market level alerted. Within that month a fund is named again only at a higher level. A new month in Muscat starts fresh.
+- A fund with no extra to suggest (rule 7, the $150 floor) is skipped.
+- **At most two funds,** strongest level first, then the larger one-month drop. Funds held back by this limit are still new, so the next alert names them.
+- Nothing new means nothing is sent.
+
+**The S&P 500 line** is context only. It is added when the market mood is a dip or a deep dip and this month's alerts haven't reported that level yet. It never sends an alert without a fund.
+
+**Full text**
+
+- The drop is the one that set the level (rule 7), to one decimal: "13.0% in a month" or "31.0% over 3 months".
+- Headline by level:
+  - Exceptional: `EXCEPTIONAL PRICE: DEMA (label) is down {drop}, a rare drop for a {kind} fund. If you have spare cash, consider acting this week.`
+  - Very good: `VERY GOOD PRICE: DEMA (label) is down {drop}, an unusually big drop for a {kind} fund.`
+  - Good: `Good price: DEMA (label) is down {drop}.`
+- The kind is "broad" for Core, "tech" for Growth and "theme" for Theme or any other sleeve.
+- Under each headline: `It's below its target, so new money buys more of it cheaply. Optional extra: {amount} at a limit price of {limit}, on top of your monthly buy.`
+- For a fund on this month's orders, instead: `It's also on today's orders: consider adding {amount} to that order.`
+- The amount is `$453 (48 shares)` when the low end and the top are equal after the cap, otherwise `$500–$750 (2–3 shares)`.
+- Then one closing paragraph: `Pick one of the two, not both.` with two funds; always `Spare cash only, never borrowed. After it fills, open CapitalOS, tap "I bought some" under Dips and enter what you paid.`; and the S&P 500 line when it is new: `The S&P 500 is 12.0% below its record.`
+- Last, the app's address and `General information, not financial advice.`
+
+**Short text** (the notification): title `CapitalOS`; body `{Level}: DEMA down {drop}. Extra {money} at {limit}.`, then ` Also {good, very good or exceptional}: DEMB.` for a second fund, then ` General information, not financial advice.`
+
+**State stored after sending:** the month, every fund alerted this month at its highest level, the deepest market level alerted, and the rules version.
+
+Example, from the golden case "later month, buy due, three dips":
+
+```
+VERY GOOD PRICE: DEMC (Software) is down 15.5% in a month, an unusually big drop for a tech fund.
+It's also on today's orders: consider adding $500–$750 (2–3 shares) to that order.
+
+VERY GOOD PRICE: DEME (Timber) is down 31.0% over 3 months, an unusually big drop for a theme fund.
+It's below its target, so new money buys more of it cheaply. Optional extra: $453 (48 shares) at a limit price of $9.40, on top of your monthly buy.
+
+Pick one of the two, not both. Spare cash only, never borrowed. After it fills, open CapitalOS, tap "I bought some" under Dips and enter what you paid.
+
+https://example.test/app/
+General information, not financial advice.
+```
+
+Short: `Very good price: DEMC down 15.5% in a month. Extra $500–$750 at $212.40. Also very good: DEME. General information, not financial advice.`
+
+Tests: "a good price, in full and short"; "the headline shows the drop that set the level"; "headline wording by level and by kind of fund"; "one amount when the capped low and top are equal"; "a fund on this month's orders says to add to that order"; "amounts and prices use thousands separators and two decimals"; "at most two funds, strongest first, and it says to pick one"; "a fund with no extra to suggest is skipped"; "nothing to send gives no text and no state to store"; "no-repeat: in the same month a fund is sent again only at a higher level"; "no-repeat: a new month starts fresh"; "no-repeat: funds held back by the two-fund limit are sent by the next alert"; "market line: added once when the market is in a dip or deep dip, and again only when it deepens"; "market line: context only, so it never sends an alert by itself"; "state after sending"; "built from a real engine result on the made-up portfolio".
+
 ## Change log
 
 Rule changes since the carry-over, each with the date it was decided.
@@ -230,3 +282,4 @@ Rule changes since the carry-over, each with the date it was decided.
 | December 11, 2026 | 5. What to do now | **One sizing rule.** The separate market-wide extra is gone; the S&P 500 reading stays as context. Before: an extra of 50% of the monthly amount in a dip and 100% in a deep dip. |
 | December 11, 2026 | 7. Dip watch | **Which drop set the level.** Each dip records whether the one-month or the three-month drop set its level, and the drop itself. The 1.5 multiplier is unchanged and is reviewed in March 2027. Before: not recorded. |
 | December 11, 2026 | 9. Performance math | **New rule.** One-month and three-month changes are computed from stored daily prices, with three readings of the day 30 or 90 days back. Before: read from an outside screener. |
+| December 11, 2026 | 10. Alert text | **New rule.** The full text and the short notification are built from one engine result, with the monthly no-repeat filter. The headline shows the drop that set the level. Before: written by a separate task with its own copy of the rules, always showing the one-month drop. |
