@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { run } from '../index.js';
+import { run, RULES_VERSION } from '../index.js';
 import { cases } from './golden/cases.js';
 import { assertClose, deepFreeze } from './helpers.js';
 
@@ -21,8 +21,13 @@ test('golden: every expected result belongs to a case', () => {
 
 test('run: returns the tables under the old tracker\'s ids, in order', () => {
   const out = run(cases[0].inputs, { now: cases[0].now });
-  assert.deepEqual(Object.keys(out), ['positions', 'summary', 'sleeves', 'temp', 'action', 'buy_plan', 'order_total', 'projection', 'proj_facts', 'dips']);
-  for (const table of Object.values(out)) assert.ok(Array.isArray(table));
+  assert.deepEqual(Object.keys(out), ['rules_version', 'positions', 'summary', 'sleeves', 'temp', 'action', 'buy_plan', 'order_total', 'projection', 'proj_facts', 'dips']);
+  for (const [id, table] of Object.entries(out)) if (id !== 'rules_version') assert.ok(Array.isArray(table), id);
+});
+
+test('run: every result carries the rules version, the date the rules were last decided', () => {
+  assert.equal(RULES_VERSION, '2026-12-11');
+  assert.equal(run(cases[0].inputs, { now: cases[0].now }).rules_version, '2026-12-11');
 });
 
 test('run: the same inputs and clock always give the same result, and inputs are never changed', () => {

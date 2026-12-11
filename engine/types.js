@@ -266,6 +266,7 @@
 /**
  * One engine run. Every table is a list of rows, as in the old tracker.
  * @typedef {object} Result
+ * @property {string} rules_version  the date the rules were last decided
  * @property {Position[]} positions
  * @property {Summary[]} summary
  * @property {Sleeve[]} sleeves

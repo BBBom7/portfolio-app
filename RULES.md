@@ -5,7 +5,8 @@ Every rule the engine applies, in plain English. The code is in `engine/`, one m
 - Every example uses made-up funds (DEMA, DEMB and so on) and made-up amounts.
 - Each rule names the test that proves it. Run them all with `npm test`.
 - The engine reads no clock, network or storage. The current time and any typed amount are passed in. See "the clock is an input" in [month.test.js](engine/test/month.test.js) and "purity" in [run.test.js](engine/test/run.test.js).
-- The rules were carried over from the earlier tracker and checked against it field by field. Whole-engine cases are in [engine/test/golden/](engine/test/golden/) and run in [run.test.js](engine/test/run.test.js).
+- **Rules version: 2026-12-11.** Every engine result carries it as `rules_version`. Test: "every result carries the rules version" in [run.test.js](engine/test/run.test.js).
+- The rules were carried over from the earlier tracker and checked against it field by field. The changes decided since then are dated in the change log at the end. Whole-engine cases are in [engine/test/golden/](engine/test/golden/) and run in [run.test.js](engine/test/run.test.js).
 
 General information, not financial advice.
 
@@ -189,3 +190,10 @@ An illustration of steady investing, not a forecast.
 Example: $10,000 today and $500 a month for 20 years reaches about $300,900 on the 7% path. It passes $100,000 in year 10 and $250,000 in year 18.
 
 Tests: "twenty years by default"; "grows at 4%, 7% and 10% a year, compounded monthly"; "put in adds twelve monthly amounts a year; real removes 2.5% inflation a year"; "money still to invest this month is counted from the start, unless the month is done"; "the yearly step-up raises the monthly amount each year"; "only 10, 20 or 30 years and step-ups of 0, 3 or 5% are accepted"; "growth, income, milestones, crash check, fee drag and the value of an extra $100 a month".
+
+## Change log
+
+Rule changes since the carry-over, each with the date it was decided.
+
+| Decided | Rule | Change |
+| --- | --- | --- |

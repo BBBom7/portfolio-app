@@ -23,7 +23,13 @@ import { projection, projFacts } from './projection.js';
 export { positions, summary, sleeves, temp, action, buyPlan, orderTotal, dips, projection, projFacts };
 
 /**
- * Runs every rule once and returns the tables, keyed by the old tracker's ids.
+ * The date the rules were last decided. Every result carries it, and the scheduled jobs record it with each
+ * alert, so the app can tell when a job ran different rules from its own.
+ */
+export const RULES_VERSION = '2026-12-11';
+
+/**
+ * Runs every rule once and returns the rules version and the tables, keyed by the old tracker's ids.
  *
  * @param {Inputs} inputs
  * @param {RunOptions} options  `now` is required; `params` holds any typed amounts
@@ -42,6 +48,7 @@ export function run(inputs, options) {
   const facts = projFacts(proj);
   const dip = dips(pos, act, plan);
   return {
+    rules_version: RULES_VERSION,
     positions: pos, summary: sum, sleeves: slv, temp: tmp, action: act, buy_plan: plan, order_total: tot,
     projection: proj, proj_facts: facts, dips: dip,
   };

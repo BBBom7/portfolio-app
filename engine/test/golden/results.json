@@ -1,5 +1,6 @@
 {
   "first month, nothing owned": {
+    "rules_version": "2026-12-11",
     "positions": [
       {
         "ticker": "DEMA",
@@ -512,6 +513,7 @@
     "dips": []
   },
   "later month, buy due, three dips": {
+    "rules_version": "2026-12-11",
     "positions": [
       {
         "ticker": "DEMA",
@@ -1035,6 +1037,7 @@
     ]
   },
   "late in the month with a typed amount": {
+    "rules_version": "2026-12-11",
     "positions": [
       {
         "ticker": "DEMA",
@@ -1558,6 +1561,7 @@
     ]
   },
   "part done": {
+    "rules_version": "2026-12-11",
     "positions": [
       {
         "ticker": "DEMA",
@@ -2073,6 +2077,7 @@
     ]
   },
   "done, bonus used, market dip, one exceptional dip": {
+    "rules_version": "2026-12-11",
     "positions": [
       {
         "ticker": "DEMA",
@@ -2567,6 +2572,7 @@
     ]
   },
   "deep market lifts the top of the range": {
+    "rules_version": "2026-12-11",
     "positions": [
       {
         "ticker": "DEMA",
@@ -3090,6 +3096,7 @@
     ]
   },
   "half past midnight in Muscat on the first of the month": {
+    "rules_version": "2026-12-11",
     "positions": [
       {
         "ticker": "DEMA",
@@ -3570,6 +3577,7 @@
     "dips": []
   },
   "missing prices, own monthly amount, longer projection": {
+    "rules_version": "2026-12-11",
     "positions": [
       {
         "ticker": "DEMA",
