@@ -2,6 +2,7 @@
 // taps that set the app up and unlock it.
 import { test as base, expect } from '@playwright/test';
 import { createFakeGitHub } from './fake-github.js';
+import { notFromStandIn, forStandIn } from './guard.js';
 import { demoFiles } from '../app/js/demo.js';
 import { compute } from '../app/js/model.js';
 import { FILES } from '../app/js/sync.js';
@@ -25,17 +26,23 @@ export const VALUE = usd(compute(demo, demo.buys, NOW).result.summary[0].total);
 /**
  * @typedef {object} Fixtures
  * @property {ReturnType<typeof createFakeGitHub>} github  the stand-in, already answering for this test's pages
- * @property {{ hosts: Set<string>, problems: string[] }} seen  every host asked, and every page error
+ * @property {{ hosts: Set<string>, problems: string[], answers: Array<{ method: string, url: string, status: number }> }} seen
+ *   every host asked, every page error, and every answer received
  */
 
+/** Whether this project lets the app register its service worker. WebKit runs without it: see playwright.config.js. */
+export const hasWorker = () => base.info().project.use.serviceWorkers !== 'block';
+
 export const test = base.extend(/** @type {any} */ ({
-  github: async ({ context }, use) => {
+  github: async ({ context, browserName }, use) => {
     const fake = createFakeGitHub({ files: Object.fromEntries(FILES.map((f) => [f.path, demo[f.name]])) });
     fake.allow(TOKEN);
     await context.route('https://api.github.com/**', async (route) => {
       const req = route.request();
-      const res = fake.handle({ method: req.method(), url: req.url(), headers: await req.allHeaders(), body: req.postData() });
+      const sent = { method: req.method(), url: req.url(), headers: await req.allHeaders(), body: req.postData() };
+      const res = fake.handle(forStandIn(sent, { takesUnchanged: browserName !== 'webkit' }));
       if (!res) { await route.abort('internetdisconnected'); return; }
+      if (res === 'stall') return; // a connection that hangs: the request is never answered
       await route.fulfill({ status: res.status, body: res.body, headers: { ...res.headers, 'access-control-allow-origin': '*', 'access-control-expose-headers': 'ETag' } });
     });
     await use(fake);
@@ -51,14 +58,18 @@ export const test = base.extend(/** @type {any} */ ({
     expect(fake.otherWrites, 'something was written outside the data repository').toEqual([]);
   },
 
-  seen: async ({ context }, use) => {
-    const seen = { hosts: new Set(), problems: /** @type {string[]} */ ([]) };
+  seen: async ({ context, github }, use) => {
+    const seen = { hosts: new Set(), problems: /** @type {string[]} */ ([]), answers: /** @type {Array<{ method: string, url: string, status: number }>} */ ([]) };
     context.on('request', (r) => { const u = new URL(r.url()); if (u.protocol.startsWith('http')) seen.hosts.add(u.host); });
+    context.on('response', (r) => { if (r.url().startsWith('http')) seen.answers.push({ method: r.request().method(), url: r.url(), status: r.status() }); });
     context.on('weberror', (e) => seen.problems.push(String(e.error())));
     context.on('console', (m) => { if (/Content Security Policy|Refused to /.test(m.text())) seen.problems.push(m.text()); });
     await use(seen);
     expect(seen.problems, 'page errors or blocked content').toEqual([]);
     for (const host of seen.hosts) expect(['api.github.com', SITE_HOST], `a request went to ${host}`).toContain(host);
+    // The host's name is not proof: the stand-in and the real GitHub share it. Every answer received from
+    // api.github.com must be one the stand-in gave, in every browser.
+    expect(notFromStandIn(seen.answers, github.log), 'answers from api.github.com that the stand-in did not give: a request left the test').toEqual([]);
   },
 
   page: async ({ page, github, seen }, use) => {
@@ -132,8 +143,13 @@ export async function addPurchase(page, { fund = 'DEMB', shares = '4', price = '
   await expect(page.getByRole('heading', { name: 'Purchases' })).toBeVisible();
 }
 
-/** Waits until the service worker has stored the app and controls the page. @param {import('@playwright/test').Page} page */
+/**
+ * Waits until the service worker has stored the app and controls the page. Nothing to wait for where the project
+ * runs without the worker.
+ * @param {import('@playwright/test').Page} page
+ */
 export async function workerReady(page) {
+  if (!hasWorker()) return;
   await page.waitForFunction(async () => (await navigator.serviceWorker.ready) && navigator.serviceWorker.controller !== null);
 }
 

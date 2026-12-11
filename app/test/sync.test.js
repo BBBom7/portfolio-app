@@ -417,3 +417,100 @@ test('a server error during the write check stops the check; it is not read as a
   const flaky = async (url, init) => (init?.method === 'PUT' ? new Response('bad gateway', { status: 502 }) : fake.fetch(url, init));
   await assert.rejects(findDataRepo(createGitHub({ token: TOKEN, fetch: flaky })), (e) => e instanceof GitHubError && e.kind === 'failed' && /502/.test(e.message));
 });
+
+// Security review, 11 Dec 2026 (S4): the lock stops requests in flight, and no request waits forever.
+/** A connection that never answers, and gives up only when it is told to. */
+const stalled = (/** @type {any} */ _url, /** @type {RequestInit} */ init = {}) => new Promise((_, reject) => {
+  init.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+});
+
+/**
+ * Node does not stay awake for a time limit alone, as a browser with a request in flight does. This keeps the
+ * test running until the limit has had its chance.
+ * @template T
+ * @param {() => Promise<T>} work
+ */
+async function awake(work) {
+  const hold = setTimeout(() => {}, 10000);
+  try { return await work(); } finally { clearTimeout(hold); }
+}
+
+test('a request GitHub never answers gives up at its time limit, as no connection', () => awake(async () => {
+  const github = createGitHub({ token: TOKEN, fetch: /** @type {any} */ (stalled), timeoutMs: 30 });
+  const started = Date.now();
+  await assert.rejects(github.readFile('demo-owner/portfolio-data', 'data/plan.json'), (e) => {
+    assert.ok(e instanceof GitHubError);
+    assert.equal(e.kind, 'offline');
+    assert.match(e.message, /did not answer in time/);
+    return true;
+  });
+  assert.ok(Date.now() - started < 2000, 'the request waited far past its limit');
+}));
+
+test('every request has a time limit unless one is given: 20 seconds', async () => {
+  /** @type {AbortSignal | null | undefined} */
+  let signal;
+  const { fake } = setup();
+  const github = createGitHub({ token: TOKEN, fetch: async (url, init) => { signal = init?.signal; return fake.fetch(url, init); } });
+  await github.readFile(fake.repo, 'data/plan.json');
+  assert.ok(signal instanceof AbortSignal, 'the request cannot be stopped');
+  assert.equal(signal.aborted, false);
+});
+
+test('locking stops a request in flight at once, and says why', async () => {
+  const lock = new AbortController();
+  const github = createGitHub({ token: TOKEN, fetch: /** @type {any} */ (stalled), signal: lock.signal });
+  const reading = github.readFile('demo-owner/portfolio-data', 'data/plan.json');
+  lock.abort();
+  await assert.rejects(reading, (e) => e instanceof GitHubError && e.kind === 'stopped');
+  // a client whose session is already over sends nothing
+  let sent = 0;
+  const late = createGitHub({ token: TOKEN, fetch: /** @type {any} */ (async () => { sent++; return new Response('[]'); }), signal: lock.signal });
+  await assert.rejects(late.listedRepos(), (e) => e instanceof GitHubError && e.kind === 'stopped');
+  assert.equal(sent, 0);
+});
+
+test('a purchase whose write was cut off after GitHub accepted it is neither lost nor written twice', async () => {
+  const { demo, fake, repo, store } = setup();
+  const first = new AbortController();
+  let cut = true;
+  /** GitHub stores the write; the phone locks before the answer arrives. @type {typeof fake.fetch} */
+  const cutAfterAccept = async (url, init) => {
+    const res = await fake.fetch(url, init);
+    if (cut && init?.method === 'PUT') { cut = false; first.abort(); throw first.signal.reason; }
+    return res;
+  };
+  const github = createGitHub({ token: TOKEN, fetch: cutAfterAccept, signal: first.signal });
+  await pull({ github, repo, store });
+  await queueOp(store, { type: 'put', buy: buy('cutoffpurchase000001') });
+  await assert.rejects(push({ github, repo, store }), (e) => e instanceof GitHubError && e.kind === 'stopped');
+  assert.equal(fake.file('data/buys.json').length, demo.buys.length + 1, 'GitHub was meant to have accepted the write');
+  assert.equal((await readQueue(store)).length, 1, 'the purchase left the queue though the phone never heard it was stored');
+
+  // unlocked again: a new session with the same stored queue
+  const again = createGitHub({ token: TOKEN, fetch: fake.fetch, signal: new AbortController().signal });
+  assert.deepEqual(await syncAll({ github: again, repo, store }), { sent: 1, changed: ['buys'], problems: [], pushError: null });
+  const ids = fake.file('data/buys.json').map((/** @type {any} */ b) => b.id);
+  assert.deepEqual(ids, [...demo.buys.map((/** @type {any} */ b) => b.id), 'cutoffpurchase000001']);
+  assert.deepEqual(await readQueue(store), []);
+  assert.deepEqual((await readFiles(store)).buys.map((/** @type {any} */ b) => b.id), ids);
+});
+
+test('the same holds when the time limit cuts the write off instead of the lock', () => awake(async () => {
+  const { demo, fake, repo, store } = setup();
+  let slow = true;
+  /** @type {typeof fake.fetch} */
+  const slowAnswer = async (url, init) => {
+    const res = await fake.fetch(url, init);
+    if (slow && init?.method === 'PUT') { slow = false; await new Promise((_, reject) => init.signal?.addEventListener('abort', () => reject(init.signal?.reason))); }
+    return res;
+  };
+  const github = createGitHub({ token: TOKEN, fetch: slowAnswer, timeoutMs: 40 });
+  await pull({ github, repo, store });
+  await queueOp(store, { type: 'put', buy: buy('slowpurchase00000001') });
+  await assert.rejects(push({ github, repo, store }), (e) => e instanceof GitHubError && e.kind === 'offline');
+  assert.equal((await readQueue(store)).length, 1);
+  await syncAll({ github, repo, store });
+  assert.deepEqual(fake.file('data/buys.json').map((/** @type {any} */ b) => b.id), [...demo.buys.map((/** @type {any} */ b) => b.id), 'slowpurchase00000001']);
+  assert.deepEqual(await readQueue(store), []);
+}));

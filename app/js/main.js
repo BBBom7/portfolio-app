@@ -6,12 +6,25 @@
 import { createApp } from './app.js';
 import { h, fill } from './dom.js';
 
-const root = /** @type {HTMLElement} */ (document.getElementById('app'));
+/**
+ * Whether another page is showing this one inside a frame. GitHub Pages cannot send the header that forbids
+ * framing, and a policy in the page cannot either, so the app refuses for itself.
+ * @returns {boolean}
+ */
+function framed() {
+  try { return window.top !== window.self; } catch { return true; }
+}
 
-createApp(root).start().catch((e) => {
-  fill(root, h('main', { class: 'gate', 'data-screen': 'error' },
-    h('h1', { text: 'CapitalOS' }),
-    h('h2', { text: 'Not Started' }),
-    h('p', { role: 'alert', text: `The app could not start in this browser: ${e instanceof Error ? e.message : String(e)}` }),
-    h('p', { text: 'Private browsing blocks the storage the offline copy needs.' })));
-});
+if (framed()) {
+  // Show nothing and start nothing: no screen, no worker, no storage.
+  document.documentElement.replaceChildren();
+} else {
+  const root = /** @type {HTMLElement} */ (document.getElementById('app'));
+  createApp(root).start().catch((e) => {
+    fill(root, h('main', { class: 'gate', 'data-screen': 'error' },
+      h('h1', { text: 'CapitalOS' }),
+      h('h2', { text: 'Not Started' }),
+      h('p', { role: 'alert', text: `The app could not start in this browser: ${e instanceof Error ? e.message : String(e)}` }),
+      h('p', { text: 'Private browsing blocks the storage the offline copy needs.' })));
+  });
+}

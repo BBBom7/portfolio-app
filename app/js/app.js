@@ -40,6 +40,7 @@ const TABS = [['today', 'Today'], ['holdings', 'Holdings'], ['purchases', 'Purch
  * @typedef {object} Session
  * @property {boolean} demo
  * @property {Store} store
+ * @property {AbortController} stop     stops every GitHub request of this session; used when the app locks
  * @property {GitHub | null} github
  * @property {{ repo: string, savedAt: string } | null} token
  * @property {Record<string, any>} files
@@ -172,9 +173,10 @@ export function createApp(root) {
   async function open(store, demo) {
     const saved = demo ? null : await store.get('token');
     const last = demo ? null : await store.get('sync');
+    const stop = new AbortController();
     /** @type {Session} */
     const s = {
-      demo, store, github: saved ? createGitHub({ token: saved.token }) : null,
+      demo, store, stop, github: saved ? createGitHub({ token: saved.token, signal: stop.signal }) : null,
       token: saved ? { repo: saved.repo, savedAt: saved.savedAt } : null,
       files: await readFiles(store), queue: await readQueue(store), result: null, problem: null,
       sync: { busy: false, again: false, at: last?.at ?? null, offline: false, error: null, problems: [] },
@@ -205,9 +207,15 @@ export function createApp(root) {
     void sync();
   }
 
+  /** Ends a session: nothing of it stays in use, and its requests to GitHub stop where they are. */
+  function end() {
+    session?.stop.abort();
+    session = null;
+  }
+
   function lock() {
     if (!session || session.demo) return;
-    session = null;
+    end();
     showUnlock();
   }
 
@@ -244,7 +252,7 @@ export function createApp(root) {
         const problem = tokenProblem(typed);
         if (problem) throw new Error(problem);
         const token = typed.trim();
-        const github = createGitHub({ token });
+        const github = createGitHub({ token, signal: s.stop.signal });
         const repo = await findDataRepo(github);
         await github.readFile(repo, 'data/buys.json'); // the token must read the data, not only list the repository
         const savedAt = now().toISOString();
@@ -262,7 +270,7 @@ export function createApp(root) {
   /** @param {boolean} on */
   function setDemo(on) {
     try { if (on) localStorage.setItem(DEMO_FLAG, '1'); else localStorage.removeItem(DEMO_FLAG); } catch { /* private mode */ }
-    session = null;
+    end();
     const url = new URL(location.href);
     url.searchParams.delete('demo');
     url.hash = '';
@@ -287,7 +295,8 @@ export function createApp(root) {
       s.sync = { ...s.sync, at, offline: false, error: pushError, problems };
     } catch (e) {
       const offline = e instanceof GitHubError && e.kind === 'offline';
-      s.sync = { ...s.sync, offline, error: offline ? null : e instanceof Error ? e.message : String(e), problems: [] };
+      const stopped = e instanceof GitHubError && e.kind === 'stopped'; // locked meanwhile: nothing to say
+      s.sync = { ...s.sync, offline, error: offline || stopped ? null : e instanceof Error ? e.message : String(e), problems: [] };
     }
     try {
       if (session === s) { // locked while the sync ran: nothing is kept in memory
@@ -331,10 +340,26 @@ export function createApp(root) {
     showUnlock();
   }
 
+  /**
+   * While the page is hidden nothing of it is drawn, so the picture the phone keeps of a background app holds
+   * no figure and no passphrase. On return the cover goes; if the five minutes passed, the lock has already put
+   * the unlock screen in place of the data.
+   * @param {boolean} hidden
+   */
+  function cover(hidden) {
+    root.hidden = hidden;
+    const shown = document.querySelector('[data-cover]');
+    if (hidden && !shown) document.body.append(h('div', { class: 'cover', 'data-cover': '' }, h('h1', { text: 'CapitalOS' })));
+    if (!hidden) shown?.remove();
+  }
+
   async function start() {
-    watchBackground({ lock });
+    watchBackground({ lock }); // first, so that on return the lock is decided before the cover goes
     addEventListener('online', () => { void sync(); });
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void sync(); });
+    document.addEventListener('visibilitychange', () => {
+      cover(document.visibilityState === 'hidden');
+      if (document.visibilityState === 'visible') void sync();
+    });
     addEventListener('hashchange', () => { if (!gate) draw(); });
     let demo = demoInAddress();
     if (demo === null) { try { demo = localStorage.getItem(DEMO_FLAG) === '1'; } catch { demo = false; } }

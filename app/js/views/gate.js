@@ -31,6 +31,9 @@ function actionButton(label, action, alert, className = 'primary') {
 
 const alertBox = () => h('p', { class: 'alert', role: 'alert' });
 
+/** For a field that takes the passphrase or the token: the keyboard must not correct, capitalize, check or learn it. */
+const QUIET = { autocomplete: 'off', autocorrect: 'off', autocapitalize: 'off', spellcheck: 'false' };
+
 /** @param {ArrayBuffer} a @param {Uint8Array} b */
 const sameBytes = (a, b) => a.byteLength === b.byteLength && new Uint8Array(a).every((v, i) => v === b[i]);
 
@@ -114,7 +117,7 @@ export function setupScreen({ onKey, onDemo, now, installFirst }) {
     alert.textContent = '';
     let words = suggestPassphrase();
     const shown = h('p', { class: 'words', 'data-passphrase': '', text: words });
-    const typed = /** @type {HTMLInputElement} */ (h('input', { id: 'retype', type: 'text', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false' }));
+    const typed = /** @type {HTMLInputElement} */ (h('input', { id: 'retype', type: 'text', ...QUIET }));
     fill(body,
       h('p', { text: 'These five random words unlock the app on this phone. Write them down: they cannot be shown again or recovered.' }),
       shown,
@@ -142,7 +145,7 @@ export function setupScreen({ onKey, onDemo, now, installFirst }) {
  */
 export function tokenScreen({ onToken, onCancel = null }) {
   const alert = alertBox();
-  const input = /** @type {HTMLInputElement} */ (h('input', { id: 'token', type: 'password', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false' }));
+  const input = /** @type {HTMLInputElement} */ (h('input', { id: 'token', type: 'password', ...QUIET }));
   return h('main', { class: 'gate', 'data-screen': 'token' },
     h('h1', { text: 'CapitalOS' }),
     h('h2', { text: 'GitHub Token' }),
@@ -168,7 +171,7 @@ export function unlockScreen({ meta, onUnlock, onReset }) {
   const body = h('div', { class: 'stack' });
 
   if (meta.method === 'passphrase') {
-    const input = /** @type {HTMLInputElement} */ (h('input', { id: 'passphrase', type: 'password', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false' }));
+    const input = /** @type {HTMLInputElement} */ (h('input', { id: 'passphrase', type: 'password', ...QUIET }));
     const button = actionButton('Unlock', async () => {
       const key = await keyFromPassphrase(input.value, /** @type {Uint8Array<ArrayBuffer>} */ (meta.salt), meta.iterations ?? PBKDF2_ITERATIONS);
       try { await onUnlock(key); } catch { throw new Error('That passphrase does not open the offline copy.'); }

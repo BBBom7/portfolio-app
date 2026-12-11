@@ -1,5 +1,6 @@
-// The test server: assembles the site into a temporary folder and serves it under /portfolio-app/, plus one
-// extra page on the same origin that is not part of the app (the page that tries to read the offline copy).
+// The test server: assembles the site into a temporary folder and serves it under /portfolio-app/, plus two
+// extra pages on the same origin that are not part of the app: one that tries to read the offline copy, and one
+// that shows the app inside a frame.
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,7 +11,8 @@ import { createSiteServer, BASE } from '../scripts/serve.mjs';
 const port = Number(process.argv[2] || 4173);
 const dir = join(mkdtempSync(join(tmpdir(), 'capitalos-site-')), 'site');
 const { files, commit } = buildSite({ out: dir, commit: currentCommit() });
-const server = createSiteServer({ dir, extra: { '/dump.html': fileURLToPath(new URL('./pages/dump.html', import.meta.url)) } });
+const page = (/** @type {string} */ name) => fileURLToPath(new URL(`./pages/${name}`, import.meta.url));
+const server = createSiteServer({ dir, extra: { '/dump.html': page('dump.html'), '/frame.html': page('frame.html') } });
 server.listen(port, () => console.log(`e2e: ${files} files at http://localhost:${port}${BASE}, commit ${commit || 'unknown'}`));
 
 const stop = () => { server.close(); rmSync(join(dir, '..'), { recursive: true, force: true }); process.exit(0); };

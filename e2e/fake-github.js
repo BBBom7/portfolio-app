@@ -48,7 +48,7 @@ export function createFakeGitHub({ owner = 'demo-owner', files = {} } = {}) {
   const log = [];
   /** @type {string[]} writes that went through to a repository other than the data repository: there must never be one */
   const otherWrites = [];
-  const state = { offline: false, alwaysConflict: false, failWith: 0, staleStatus: 409, listing: /** @type {'selected' | 'all'} */ ('selected'), limitWrites: false };
+  const state = { offline: false, stall: false, alwaysConflict: false, failWith: 0, staleStatus: 409, listing: /** @type {'selected' | 'all'} */ ('selected'), limitWrites: false };
 
   /** @param {number} status @param {unknown} body @param {Record<string, string>} [headers] @returns {FakeResponse} */
   const json = (status, body, headers = {}) => ({ status, headers: { 'content-type': 'application/json; charset=utf-8', ...headers }, body: body == null ? '' : JSON.stringify(body) });
@@ -137,11 +137,15 @@ export function createFakeGitHub({ owner = 'demo-owner', files = {} } = {}) {
     remove(path) { store.delete(path); },
     /**
      * @param {FakeRequest} req
-     * @returns {FakeResponse | null} null when the phone is offline
+     * @returns {FakeResponse | null | 'stall'} null when the phone is offline; 'stall' when the connection hangs
+     *   and no answer ever comes (`state.stall`)
      */
     handle(req) {
       const path = new URL(req.url).pathname;
-      if (state.offline) { log.push({ method: req.method, path, status: 0, conditional: false, sentBody: false, body: null }); return null; }
+      if (state.offline || state.stall) {
+        log.push({ method: req.method, path, status: 0, conditional: false, sentBody: false, body: null });
+        return state.offline ? null : 'stall';
+      }
       const res = answer(req);
       log.push({ method: req.method, path, status: res.status, conditional: 'if-none-match' in req.headers, sentBody: res.body.length > 0, body: req.method === 'GET' ? null : req.body ?? null });
       return res;
@@ -156,6 +160,7 @@ export function createFakeGitHub({ owner = 'demo-owner', files = {} } = {}) {
         new Headers(init.headers).forEach((v, k) => { headers[k] = v; });
         const res = self.handle({ method: init.method ?? 'GET', url: String(url), headers, body: typeof init.body === 'string' ? init.body : null });
         if (!res) throw new TypeError('Failed to fetch');
+        if (res === 'stall') return new Promise((_, reject) => { init.signal?.addEventListener('abort', () => reject(init.signal?.reason)); });
         return new Response(res.status === 304 || res.status === 204 ? null : res.body, { status: res.status, headers: res.headers });
       };
     },

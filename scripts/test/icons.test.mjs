@@ -33,8 +33,9 @@ test('the manifest: CapitalOS, standalone, started and scoped at its own folder,
   ]);
 });
 
-// The plan's policy, with one addition: connect-src also names the site itself, because browsers load JSON
-// modules (the data schemas and the holiday list, shared with the jobs) under that rule.
+// The plan's policy, with two additions decided on 11 Dec 2026: connect-src also names the site itself, because
+// browsers load JSON modules (the data schemas and the holiday list, shared with the jobs) under that rule; and
+// form-action 'none', because no form in the app is ever sent to an address.
 test('the page carries the iPhone tags and the content security policy, word for word', () => {
   assert.match(html, /<meta name="apple-mobile-web-app-capable" content="yes">/);
   assert.match(html, /<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">/);
@@ -42,7 +43,7 @@ test('the page carries the iPhone tags and the content security policy, word for
   assert.match(html, /<link rel="apple-touch-icon" href="icons\/apple-touch-icon-180\.png">/);
   assert.match(html, /<link rel="manifest" href="manifest\.webmanifest">/);
   const csp = /<meta http-equiv="Content-Security-Policy" content="([^"]+)">/.exec(html)?.[1];
-  assert.equal(csp, "default-src 'self'; connect-src 'self' https://api.github.com; img-src 'self' data:; object-src 'none'; base-uri 'none'");
+  assert.equal(csp, "default-src 'self'; connect-src 'self' https://api.github.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'");
 });
 
 test('every address in the page is relative, and nothing runs or is styled inline', () => {

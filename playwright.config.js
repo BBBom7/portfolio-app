@@ -14,12 +14,20 @@ export default defineConfig({
   timeout: 30000,
   use: {
     baseURL: `http://localhost:${PORT}/portfolio-app/`,
-    browserName: 'chromium',
     viewport: { width: 393, height: 852 },
-    isMobile: true,
     hasTouch: true,
-    serviceWorkers: 'allow',
   },
+  // Chromium runs every test, with the app's service worker.
+  //
+  // WebKit, the engine behind Safari, runs without the worker. Playwright supports service workers in Chromium
+  // only, and its routes do not see requests from a page a worker controls: in WebKit the app's calls to
+  // api.github.com went past the stand-in to the real GitHub (found 11 Dec 2026). So the tests that need the
+  // worker (offline, install) and the ones that need Chromium's virtual passkey provider skip WebKit, each
+  // with its reason. Every test, in both browsers, fails if a request to api.github.com misses the stand-in.
+  projects: [
+    { name: 'chromium', use: { browserName: 'chromium', isMobile: true, serviceWorkers: 'allow' } },
+    { name: 'webkit', use: { browserName: 'webkit', serviceWorkers: 'block' } },
+  ],
   webServer: {
     command: `node e2e/server.mjs ${PORT}`,
     url: `http://localhost:${PORT}/portfolio-app/`,

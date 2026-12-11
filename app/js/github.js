@@ -14,10 +14,10 @@ export const DATA_REPO = 'portfolio-data';
 export const PHONE_FILES = ['data/buys.json', 'data/prefs.json', 'data/push.json'];
 
 /**
- * offline: no answer; auth: token not accepted; refused: no permission or too many requests; missing: no such
- * file; conflict: the file changed since it was read; scope: the token reaches the wrong repositories;
- * failed: anything else.
- * @typedef {'offline' | 'auth' | 'refused' | 'missing' | 'conflict' | 'scope' | 'failed'} ErrorKind
+ * offline: no answer, or none within the time limit; stopped: the app was locked while the request was on its
+ * way; auth: token not accepted; refused: no permission or too many requests; missing: no such file; conflict:
+ * the file changed since it was read; scope: the token reaches the wrong repositories; failed: anything else.
+ * @typedef {'offline' | 'stopped' | 'auth' | 'refused' | 'missing' | 'conflict' | 'scope' | 'failed'} ErrorKind
  */
 
 export class GitHubError extends Error {
@@ -66,27 +66,52 @@ function fromBase64(base64) {
  * @typedef {ReturnType<typeof createGitHub>} GitHub
  */
 
+/** How long any one request may take. A stalled network (a sign-in page, a weak signal) then reads as no connection. */
+export const REQUEST_LIMIT_MS = 20000;
+
 /**
  * @param {object} o
  * @param {string} o.token
  * @param {(url: string, init?: RequestInit) => Promise<Response>} [o.fetch]
+ * @param {AbortSignal} [o.signal]    the unlocked session's stop signal: locking stops every request in flight
+ * @param {number} [o.timeoutMs]      the time limit of each request
  */
-export function createGitHub({ token, fetch: send = (url, init) => fetch(url, init) }) {
+export function createGitHub({ token, fetch: send = (url, init) => fetch(url, init), signal, timeoutMs = REQUEST_LIMIT_MS }) {
   /**
-   * One request, answered or not: only "no connection" and "token not accepted" are errors here.
+   * Runs one step of a request (sending it, or reading its answer) under the stop signal and the time limit.
+   * @template T
+   * @param {(signal: AbortSignal) => Promise<T>} step
+   * @param {AbortSignal} limit
+   * @returns {Promise<T>}
+   */
+  async function guarded(step, limit) {
+    if (signal?.aborted) throw new GitHubError('stopped', 'The app was locked before the request was sent.');
+    try {
+      return await step(signal ? AbortSignal.any([signal, limit]) : limit);
+    } catch (e) {
+      if (e instanceof GitHubError) throw e;
+      if (signal?.aborted) throw new GitHubError('stopped', 'The app was locked while the request was on its way.');
+      if (limit.aborted) throw new GitHubError('offline', 'GitHub did not answer in time.');
+      throw new GitHubError('offline', 'No connection to GitHub.');
+    }
+  }
+
+  /**
+   * One request, answered or not: only "no connection", "locked" and "token not accepted" are errors here. The
+   * answer's body is read under the same limit, through `json` on what this returns.
    * @param {string} path
    * @param {{ method?: string, headers?: Record<string, string>, body?: string }} [o]
    * @returns {Promise<Response>}
    */
   async function ask(path, { method = 'GET', headers = {}, body } = {}) {
-    /** @type {Response} */
-    let res;
-    try {
-      res = await send(API + path, { method, body, cache: 'no-store', headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`, ...headers } });
-    } catch {
-      throw new GitHubError('offline', 'No connection to GitHub.');
-    }
+    const limit = AbortSignal.timeout(timeoutMs);
+    const res = await guarded((both) => send(API + path, {
+      method, body, cache: 'no-store', signal: both,
+      headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`, ...headers },
+    }), limit);
     if (res.status === 401) throw new GitHubError('auth', 'GitHub did not accept the token. It may have expired or been revoked.');
+    const readJson = res.json.bind(res);
+    res.json = () => guarded(() => readJson(), limit);
     return res;
   }
 

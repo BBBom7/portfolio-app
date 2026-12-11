@@ -84,3 +84,8 @@ form { display: grid; gap: 0.75rem; }
 }
 .install h2 { margin: 0; font-size: 1.05rem; }
 .install ol { margin: 0; padding-left: 1.25rem; }
+
+/* What is drawn while the page is hidden: the name, and nothing of the data. */
+[hidden] { display: none !important; }
+.cover { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; background: var(--bg); }
+.cover h1 { color: var(--accent); }

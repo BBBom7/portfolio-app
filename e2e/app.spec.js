@@ -1,6 +1,6 @@
 // The app in a browser, on the assembled site, with the GitHub API replaced by a stand-in holding made-up data.
 import { execFileSync } from 'node:child_process';
-import { test, expect, app, setUp, unlock, enterToken, choosePassphrase, addPurchase, workerReady, setHidden, addPasskeyProvider, makeToken, demo, VALUE, TOKEN, NOW, SITE_HOST } from './helpers.js';
+import { test, expect, app, setUp, unlock, enterToken, choosePassphrase, addPurchase, workerReady, hasWorker, setHidden, addPasskeyProvider, makeToken, demo, VALUE, TOKEN, NOW, SITE_HOST } from './helpers.js';
 import { REPO } from '../scripts/site-files.mjs';
 
 const unlockScreen = (/** @type {import('@playwright/test').Page} */ page) => page.locator('[data-screen="unlock"]');
@@ -9,6 +9,7 @@ const fact = (/** @type {import('@playwright/test').Page} */ page, /** @type {st
 
 test.describe('first load, and offline after unlock', () => {
   test('a cold load sets up, shows the synced data, and opens again offline from the encrypted copy', async ({ page, context, github }) => {
+    test.skip(!hasWorker(), 'Needs the service worker, which Playwright supports in Chromium only.');
     const words = await setUp(page);
     await expect(fact(page, 'state')).toHaveText('Monthly Purchase Late');
     await expect(fact(page, 'prices-as-of')).toHaveText('09 Feb 2027');
@@ -38,6 +39,7 @@ test.describe('first load, and offline after unlock', () => {
 
 test.describe('purchases', () => {
   test('a purchase added offline waits, then syncs when the connection returns', async ({ page, context, github }) => {
+    test.skip(!hasWorker(), 'Offline tests run in Chromium only, with the service worker.');
     await setUp(page);
     github.state.offline = true;
     await context.setOffline(true);
@@ -58,6 +60,7 @@ test.describe('purchases', () => {
   });
 
   test('a purchase added offline survives closing the app, and syncs when it next opens online', async ({ page, context, github }) => {
+    test.skip(!hasWorker(), 'Needs the service worker, which Playwright supports in Chromium only.');
     const words = await setUp(page);
     await workerReady(page);
     github.state.offline = true;
@@ -255,10 +258,12 @@ test.describe('the lock', () => {
 
     await setHidden(page, true);
     await page.clock.fastForward('05:00');
-    await expect(unlockScreen(page)).toBeVisible();
+    // still hidden: the key and the data are gone, and the page shows only its cover
     await expect(app(page)).toHaveCount(0);
     await expect(page.getByText(VALUE)).toHaveCount(0);
+    await expect(unlockScreen(page)).toBeHidden();
     await setHidden(page, false);
+    await expect(unlockScreen(page)).toBeVisible();
     await unlock(page, words);
     await expect(fact(page, 'value')).toHaveText(VALUE);
   });
@@ -269,6 +274,19 @@ test.describe('the lock', () => {
     await page.getByRole('button', { name: 'Lock' }).click();
     await expect(unlockScreen(page)).toBeVisible();
     await expect(app(page)).toHaveCount(0);
+  });
+
+  test('locking stops the requests to GitHub that are still on their way', async ({ page, github }) => {
+    await setUp(page);
+    await page.getByRole('link', { name: 'Status' }).click();
+    github.state.stall = true; // from here on GitHub never answers
+    const before = github.log.length;
+    const cutOff = page.waitForEvent('requestfailed', (r) => r.url().startsWith('https://api.github.com/'));
+    await page.getByRole('button', { name: 'Sync Now' }).click();
+    await expect.poll(() => github.log.length).toBeGreaterThan(before);
+    await page.getByRole('button', { name: 'Lock' }).click();
+    await cutOff; // cut off by the lock, long before the 20-second limit
+    await expect(unlockScreen(page)).toBeVisible();
   });
 
   test('Start Over erases the offline copy on the phone and leaves GitHub alone', async ({ page, github }) => {
@@ -283,7 +301,8 @@ test.describe('the lock', () => {
 });
 
 test.describe('unlock with a passkey', () => {
-  test('a passkey with PRF unlocks the app, and unlocks it again after a reload', async ({ page }) => {
+  test('a passkey with PRF unlocks the app, and unlocks it again after a reload', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'Needs Chromium\'s virtual passkey provider.');
     await addPasskeyProvider(page, { prf: true, largeBlob: true });
     await page.goto('./');
     await page.getByRole('button', { name: 'Set Up Face ID' }).click();
@@ -303,7 +322,8 @@ test.describe('unlock with a passkey', () => {
     await expect(page.getByRole('link', { name: 'Today' })).toHaveAttribute('aria-current', 'page');
   });
 
-  test('without PRF, the key is stored inside the passkey and read back', async ({ page }) => {
+  test('without PRF, the key is stored inside the passkey and read back', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'Needs Chromium\'s virtual passkey provider.');
     await addPasskeyProvider(page, { prf: false, largeBlob: true });
     await page.goto('./');
     await page.getByRole('button', { name: 'Set Up Face ID' }).click();
@@ -318,7 +338,8 @@ test.describe('unlock with a passkey', () => {
     await expect(fact(page, 'value')).toHaveText(VALUE);
   });
 
-  test('a passkey that returns no key: the app explains Apple Passwords, offers another try, then the passphrase', async ({ page }) => {
+  test('a passkey that returns no key: the app explains Apple Passwords, offers another try, then the passphrase', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'Needs Chromium\'s virtual passkey provider.');
     await addPasskeyProvider(page, { prf: false, largeBlob: false });
     await page.goto('./');
     await page.getByRole('button', { name: 'Set Up Face ID' }).click();
@@ -379,7 +400,7 @@ test.describe('what leaves the phone, and what stays readable on it', () => {
     for (const [, value] of boxes.entries) expect(Object.keys(JSON.parse(value)).sort()).toEqual(['data', 'iv']);
     expect(meta.entries.map((/** @type {any} */ e) => e[0])).toEqual(['unlock']);
     expect(Object.keys(JSON.parse(meta.entries[0][1])).sort()).toEqual(['createdAt', 'iterations', 'method', 'salt']);
-    expect(dump.caches.length).toBeGreaterThan(40);
+    if (hasWorker()) expect(dump.caches.length).toBeGreaterThan(40); // the worker's cache holds the app, and is read too
 
     const everything = JSON.stringify(dump);
     const marks = [token, 'markertokenvalue9471', github.owner, 'Marker DEMA Zeta', 'Zeta', '7654321', 'uniquemarkerid000001', '31337', '9876.54321', '424242', 'Wide and home', 'demopurchase00000001'];
@@ -509,6 +530,7 @@ test.describe('demo mode', () => {
 
 test.describe('install', () => {
   test('the page carries the manifest, the worker controls it, and every address works under /portfolio-app/', async ({ page, request }) => {
+    test.skip(!hasWorker(), 'Needs the service worker, which Playwright supports in Chromium only.');
     await page.goto('./?demo=1');
     await workerReady(page);
     const manifest = await (await request.get(await page.locator('link[rel="manifest"]').getAttribute('href') ?? '')).json();
@@ -522,7 +544,7 @@ test.describe('install', () => {
 
   test('on an iPhone in Safari the Home Screen steps open once, and again when asked for', async ({ browser, baseURL }) => {
     const context = await browser.newContext({
-      baseURL, viewport: { width: 393, height: 852 },
+      baseURL, viewport: { width: 393, height: 852 }, serviceWorkers: hasWorker() ? 'allow' : 'block',
       userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1',
     });
     const page = await context.newPage();
@@ -541,5 +563,82 @@ test.describe('install', () => {
     await page.getByRole('button', { name: 'Add to Home Screen' }).click();
     await expect(page.getByRole('dialog', { name: 'Add to Home Screen' })).toBeVisible();
     await context.close();
+  });
+});
+
+test.describe('hardening', () => {
+  // Another site can show the app in a frame: GitHub Pages cannot send the header that forbids it.
+  test('inside a frame on another page the app shows nothing and starts nothing', async ({ page }) => {
+    await page.goto('/frame.html');
+    const frame = page.frameLocator('#framed');
+    await expect(frame.locator('html')).toHaveText('', { timeout: 10000 });
+    await expect(frame.locator('[data-screen], button, input, h1')).toHaveCount(0);
+    const inside = page.frames().find((f) => f.url().endsWith('/portfolio-app/'));
+    expect(await inside?.evaluate(async () => ({ databases: (await indexedDB.databases()).length, workers: (await navigator.serviceWorker?.getRegistrations?.() ?? []).length }))).toEqual({ databases: 0, workers: 0 });
+    // opened on its own, the same address is the app
+    await page.goto('./');
+    await expect(page.locator('[data-screen="setup"]')).toBeVisible();
+  });
+
+  test('the fields that take the passphrase and the token keep the keyboard from learning or changing them', async ({ page }) => {
+    await page.goto('./');
+    await page.getByRole('button', { name: 'Use a Passphrase' }).click();
+    const off = { autocorrect: 'off', autocapitalize: 'off', spellcheck: 'false', autocomplete: 'off' };
+    const attrs = (/** @type {import('@playwright/test').Locator} */ field) => field.evaluate((el) => Object.fromEntries(['autocorrect', 'autocapitalize', 'spellcheck', 'autocomplete'].map((n) => [n, el.getAttribute(n)])));
+    expect(await attrs(page.getByLabel('Passphrase'))).toEqual(off);
+    const words = (await page.locator('[data-passphrase]').innerText()).trim();
+    await page.getByLabel('Passphrase').fill(words);
+    await page.getByRole('button', { name: 'Continue' }).click();
+    expect(await attrs(page.getByLabel('Token'))).toEqual(off);
+    await page.reload();
+    expect(await attrs(page.getByLabel('Passphrase'))).toEqual(off);
+    await expect(page.getByLabel('Passphrase')).toHaveAttribute('type', 'password');
+  });
+
+  test('while the page is hidden the screen is covered, and shown again on return', async ({ page }) => {
+    await setUp(page);
+    await expect(page.locator('[data-cover]')).toHaveCount(0);
+    await setHidden(page, true);
+    await expect(page.locator('[data-cover]')).toBeVisible();
+    await expect(fact(page, 'value')).toBeHidden();
+    await expect(page.getByText(VALUE)).toBeHidden();
+    await setHidden(page, false);
+    await expect(page.locator('[data-cover]')).toHaveCount(0);
+    await expect(fact(page, 'value')).toHaveText(VALUE);
+  });
+
+  test('after five minutes hidden the cover gives way to the unlock screen, never to the data', async ({ page }) => {
+    const words = await setUp(page);
+    await setHidden(page, true);
+    await page.clock.fastForward('05:00');
+    await expect(page.locator('[data-cover]')).toBeVisible();
+    await setHidden(page, false);
+    await expect(page.locator('[data-cover]')).toHaveCount(0);
+    await expect(unlockScreen(page)).toBeVisible();
+    await expect(page.getByText(VALUE)).toHaveCount(0);
+    await unlock(page, words);
+    await expect(fact(page, 'value')).toHaveText(VALUE);
+  });
+
+  test('the setup screens are covered too while the page is hidden: the five words are on one of them', async ({ page }) => {
+    await page.goto('./');
+    await page.getByRole('button', { name: 'Use a Passphrase' }).click();
+    await expect(page.locator('[data-passphrase]')).toBeVisible();
+    await setHidden(page, true);
+    await expect(page.locator('[data-passphrase]')).toBeHidden();
+    await setHidden(page, false);
+    await expect(page.locator('[data-passphrase]')).toBeVisible();
+  });
+});
+
+test.describe('the tests themselves', () => {
+  // This test must fail, and passes only because it does: its one request to api.github.com is answered by
+  // something other than the stand-in, as a request that slipped past it would be. Nothing leaves this PC.
+  test('a request to api.github.com that the stand-in did not answer fails the test', async ({ page, context }) => {
+    test.fail();
+    await context.route('https://api.github.com/zen', (route) => route.fulfill({ status: 200, body: 'not the stand-in', headers: { 'access-control-allow-origin': '*' } }));
+    await page.goto('./?demo=1');
+    await expect(page.locator('[data-demo]')).toBeVisible();
+    expect(await page.evaluate(async () => (await fetch('https://api.github.com/zen')).text())).toBe('not the stand-in');
   });
 });
