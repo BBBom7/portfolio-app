@@ -1,0 +1,191 @@
+# CapitalOS rules
+
+Every rule the engine applies, in plain English. The code is in `engine/`, one module per rule. The app and the scheduled jobs both run it, so a screen and an alert can't disagree.
+
+- Every example uses made-up funds (DEMA, DEMB and so on) and made-up amounts.
+- Each rule names the test that proves it. Run them all with `npm test`.
+- The engine reads no clock, network or storage. The current time and any typed amount are passed in. See "the clock is an input" in [month.test.js](engine/test/month.test.js) and "purity" in [run.test.js](engine/test/run.test.js).
+- The rules were carried over from the earlier tracker and checked against it field by field. Whole-engine cases are in [engine/test/golden/](engine/test/golden/) and run in [run.test.js](engine/test/run.test.js).
+
+General information, not financial advice.
+
+## Money, numbers and time
+
+- Amounts are in US dollars. Nothing is rounded except where a rule below says so.
+- A limit price is the latest price rounded to the cent. Shares are whole numbers, always rounded down.
+- "This month" is the calendar month in Muscat (Asia/Muscat). Midnight in Muscat is 20:00 UTC the day before. Tests: "the month turns over at midnight in Muscat" and "due through the 7th, late from the 8th" in [month.test.js](engine/test/month.test.js).
+- A missing or unreadable number counts as zero, unless a rule says otherwise.
+
+## 1. Your funds
+
+Module: [positions.js](engine/positions.js). Tests: [positions.test.js](engine/test/positions.test.js).
+
+For every fund in the plan:
+
+- **Shares** = starting holdings + every recorded purchase.
+- **Value** = shares × latest price. A fund with no price has no value.
+- **Invested** = shares bought × price paid + fees. Starting holdings carry no cost.
+- **Average cost** = invested ÷ shares bought. **Gain** = value − invested. Both are blank when nothing was bought.
+- **Weight** = value ÷ total value × 100. **Gap** = target − weight, in percentage points. **Gap in dollars** = target × total − value.
+- **Status:**
+  - "Not bought yet" when the whole portfolio is worth zero.
+  - "Needs more" when the gap is 2 points or more.
+  - "Above target" when the gap is −3 points or less.
+  - "On target" otherwise.
+
+Example: DEMA has a 50% target. It holds 10 shares at $110, worth $1,100 of a $1,550 portfolio. Its weight is 70.97% and its gap is −20.97 points, so it is "Above target". 8 of the shares were bought at $100 with a $2 fee: invested $802, average cost $100.25, gain $298.
+
+Tests: "shares, value, cost, average cost and gain"; "weight, gap to target and gap in dollars"; "status boundaries are a gap of 2 points and of -3 points"; "Not bought yet"; "a missing price or quote gives no value".
+
+## 2. Portfolio totals
+
+Module: [summary.js](engine/summary.js). Tests: [positions.test.js](engine/test/positions.test.js).
+
+- **Total** = the sum of every fund's value. **Invested** = the sum of every fund's invested amount. **Gain** = total − invested.
+- **Day change** and **week change** in dollars = for each fund, its value now minus its value before its daily (or weekly) percent change.
+- **Funds owned** = funds with more than zero shares. **Largest holding** = the owned fund with the highest value.
+- **Live** = at least one fund reports a price feed mode, and every reported mode is streaming.
+
+Example: a $1,100 fund that rose 10% today was worth $1,000 yesterday, so it adds $100 to the day change.
+
+Tests: "totals, gain, day and week moves in dollars, largest holding"; "nothing owned"; "prices are live only when every reported feed mode is streaming".
+
+## 3. Mix by sleeve
+
+Module: [sleeves.js](engine/sleeves.js). Tests: [positions.test.js](engine/test/positions.test.js).
+
+Targets, weights and values are added up for the three sleeves: Core, Growth and Theme. The display label of each sleeve is the owner's wording, so it is passed in; without labels, the sleeve keys are shown.
+
+Tests: "targets, weights and values add up by sleeve"; "the caller can pass its own display labels".
+
+## 4. Market mood
+
+Module: [market.js](engine/market.js). Tests: [month.test.js](engine/test/month.test.js).
+
+How far the S&P 500 is below its record high: (close ÷ record − 1) × 100.
+
+| Reading | Mood |
+| --- | --- |
+| Above −10% | normal |
+| −10% to above −20% | dip |
+| −20% or lower | deep |
+| Close or record missing | unknown |
+
+Example: a close of 4,400 against a record of 5,000 is −12%, a dip.
+
+The arithmetic is kept exactly as the earlier tracker did it. A close of exactly nine tenths of the record computes as −9.999999999999998 and reads as normal.
+
+Tests: "normal above -10%, dip from -10%, deep from -20%"; "unknown when the close, the record or the index row is missing"; "the arithmetic is the old tracker's".
+
+## 5. What to do now
+
+Module: [month.js](engine/month.js). Tests: [month.test.js](engine/test/month.test.js).
+
+- **First month** = no purchase dated before this month and no starting holdings.
+- **Monthly amount** = the owner's own monthly amount when it is above zero, otherwise the setting.
+- **This month's plan** = the first-buy amount in the first month, the monthly amount in every later month.
+- **Spent** = this month's purchases: shares × price + fees. Dip-bonus purchases are not counted.
+- **Left** = plan − spent, never below zero.
+- **Minimum order** = the setting, or $250 when it is missing.
+
+| State | When |
+| --- | --- |
+| first | first month, nothing recorded this month |
+| due | later month, nothing recorded this month, day 1 to 7 |
+| late | later month, nothing recorded this month, day 8 onward |
+| partial | something recorded this month and at least the minimum order is left |
+| done | something recorded this month and less than the minimum order is left |
+
+- **Amount shown** = what is left; once the month is done, the monthly amount for next month.
+- **Bonus used** = a dip-bonus purchase is recorded this month.
+- **Market-wide extra** = 50% of the monthly amount when the market mood is a dip, 100% when it is deep, rounded to the dollar.
+- The day, the last day of the window (the 7th), next month's window and the last purchase date are spelled out in American English.
+- Purchases without a YYYY-MM-DD date are ignored by this rule.
+
+Example: the plan is $1,000 and the minimum order is $200. After a purchase of 3 shares at $100 with a $2 fee, $698 is left: part done. With $801 spent, $199 is left: done.
+
+Tests: "first when nothing was owned before this month"; "due through the 7th, late from the 8th, by the date in Muscat"; "part done while at least the minimum order is left, done below it"; "the minimum order is $250 when the setting is missing"; "a dip-bonus purchase does not count toward the plan"; "the owner's own monthly amount wins"; "the market-wide extra is half the monthly amount in a dip and all of it in a deep dip".
+
+## 6. Your orders
+
+Module: [orders.js](engine/orders.js). Tests: [orders.test.js](engine/test/orders.test.js).
+
+Splits the money across the funds furthest below target, in as few orders as possible.
+
+1. **Money** = a typed amount when one is given, otherwise this month's plan.
+2. **Usable** = money × (1 − cushion). The cushion is a percent setting: 0.25 means 0.25%.
+3. **Holdings used** = holdings at the start of the month: shares recorded this month are taken out (dip-bonus purchases stay in). With a typed amount, today's holdings are used as they are.
+4. **Gap** of each fund with a price = target × (portfolio + money) − its value. Only funds with a gap above zero are candidates, largest gap first.
+5. **Number of orders:** start from the most orders the money allows (money ÷ minimum order, rounded down, at least one) and work down. For each count, take the funds with the largest gaps, take one fee per order off the usable money, and split the rest in proportion to the gaps. Accept the first count where every order is at least the minimum order and at least the price of one share. A single order is always accepted.
+6. **Shares** = each order's dollars ÷ price, rounded down.
+7. **Spare cash** = usable − fees − cost of the shares. It buys one more share at a time, in gap order, while any fund's price fits.
+8. **Left out:** a fund already recorded this month (not as a dip bonus) is dropped from the list, so the list stays put as orders fill. This doesn't apply to a typed amount.
+9. **Limit price** = latest price rounded to the cent. **Cost** = shares × limit price.
+
+Example: $1,000 to invest, a 0.25% cushion, $3 a trade and a $250 minimum. Nothing is owned and the targets are 50%, 30% and 20%. Usable is $997.50 and the gaps are $500, $300 and $200. Three orders would give the smallest only $197.70, under the minimum. Two orders split $991.50 into $619.69 and $371.81. At $100 and $50 a share that is 6 shares and 7 shares.
+
+**Order totals:** amount (the typed amount, otherwise the amount shown in rule 5), cost of the orders at their limit prices, fees (fee per order × orders), and what is left (never below zero).
+
+Tests: "fewest orders that each meet the minimum, after the cushion and the fees"; "spare cash buys extra whole shares"; "shares round down, and the limit price is the latest price to the cent"; "the cushion and the fee come off before shares are sized"; "the minimum order decides how many orders there are"; "an order must also cover at least one share"; "money goes to the funds furthest below target"; "funds already recorded this month are left out"; "a typed amount is sized on today's holdings"; "totals never show less than zero left".
+
+## 7. Dip watch
+
+Module: [dips.js](engine/dips.js). Tests: [dips.test.js](engine/test/dips.test.js).
+
+Funds that have dropped enough to be worth optional extra cash, graded by how unusual the drop is for that kind of fund.
+
+**Thresholds** for the one-month drop, in percent:
+
+| Sleeve | Good price | Very good price | Exceptional price |
+| --- | --- | --- | --- |
+| Core | 7 | 12 | 18 |
+| Growth | 10 | 15 | 22 |
+| Theme | 12 | 20 | 30 |
+
+- A three-month drop of 1.5 times the threshold also counts: for a Theme fund, 18%, 30% and 45%.
+- The level is the highest one that either drop reaches. A drop exactly on a threshold counts.
+- A sleeve the table doesn't know is graded as Theme.
+- **Left out:** a fund that is "Above target", a fund with no price, and a fund on this month's order list.
+- **One bonus a month:** once a dip-bonus purchase is recorded this month, only an exceptional price still shows.
+
+**Suggested optional extra**, as a share of the monthly amount, rounded to the dollar:
+
+| Level | Range |
+| --- | --- |
+| Good price | 25% to 50% |
+| Very good price | 50% to 75% |
+| Exceptional price | 75% to 100% |
+
+- When the market mood is deep, the top of every range is 100%.
+- **Limit price** = latest price rounded to the cent. **Shares** = dollars ÷ limit price, rounded down, for each end of the range.
+- **Order:** strongest level first, then the larger one-month drop.
+
+Example: DEMC is a Theme fund at $33.336, down 30% in a month: an exceptional price. With a $1,000 monthly amount the range is $750 to $1,000. At a $33.34 limit that is 22 to 29 shares.
+
+Tests: "one-month thresholds by sleeve, at the threshold and just under it"; "a three-month drop counts at 1.5 times the one-month threshold"; "a sleeve it does not know is graded as a theme fund"; "suggested extra is 25-50%, 50-75% and 75-100%"; "amounts are rounded to the dollar"; "a deep market lifts the top of every range to 100%"; "after this month's bonus is used, only an exceptional dip still shows"; "a fund above its target, or without a price, is never suggested"; "a fund on this month's orders is left out"; "strongest level first, then the larger one-month drop".
+
+## 8. Projection
+
+Module: [projection.js](engine/projection.js). Tests: [projection.test.js](engine/test/projection.test.js).
+
+An illustration of steady investing, not a forecast.
+
+- **Start** = today's total, plus the amount still to invest this month unless the month is done.
+- **Monthly amount** = a typed amount when above zero, otherwise the monthly amount from rule 5. A yearly step-up of 0%, 3% or 5% raises it at the start of each year after the first.
+- **Years** = 10, 20 or 30. Anything else means 20, and any other step-up means 0%.
+- Three paths grow at 4%, 7% and 10% a year, compounded monthly, with the monthly amount added at the end of each month.
+- **Put in** = invested so far, plus the amount still to invest, plus every future monthly amount.
+- **Real** = the 7% path ÷ 1.025 for each year: its value in today's money at 2.5% inflation.
+
+**Facts drawn from it:**
+
+- Growth = the 7% path's end value − put in, and its share of the end value.
+- Monthly income = 4% of the end value a year ÷ 12.
+- Milestones = the first year the 7% path reaches $100,000, $250,000, $500,000 and $1,000,000.
+- Crash check = the 7% path halfway through, and 35% lower.
+- Fee drag = the same plan at 7% against 7% − 1.85% a year.
+- An extra $100 a month = its value at 7% over the same years.
+
+Example: $10,000 today and $500 a month for 20 years reaches about $300,900 on the 7% path. It passes $100,000 in year 10 and $250,000 in year 18.
+
+Tests: "twenty years by default"; "grows at 4%, 7% and 10% a year, compounded monthly"; "put in adds twelve monthly amounts a year; real removes 2.5% inflation a year"; "money still to invest this month is counted from the start, unless the month is done"; "the yearly step-up raises the monthly amount each year"; "only 10, 20 or 30 years and step-ups of 0, 3 or 5% are accepted"; "growth, income, milestones, crash check, fee drag and the value of an extra $100 a month".

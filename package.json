@@ -6,7 +6,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "test": "node --test",
+    "test": "node --test --experimental-test-coverage --test-coverage-include=\"engine/**\" --test-coverage-exclude=\"engine/test/**\" --test-coverage-branches=95 \"**/*.test.js\" \"**/*.test.mjs\"",
     "typecheck": "tsc --noEmit",
     "privacy-check": "node scripts/privacy-check.mjs",
     "check": "npm test && npm run typecheck && npm run privacy-check"

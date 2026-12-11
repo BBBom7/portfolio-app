@@ -5,9 +5,44 @@
  * No network, storage, clock reads or randomness inside this folder. The app and the scheduled jobs
  * both import from here, so the screen and the alerts always agree.
  *
- * The rules are added in Phase 1 and described in RULES.md.
+ * Every rule is described in RULES.md.
  *
  * @module engine
+ * @import { Inputs, RunOptions, Result } from './types.js'
  */
 
-export {};
+import { positions } from './positions.js';
+import { summary } from './summary.js';
+import { sleeves } from './sleeves.js';
+import { temp } from './market.js';
+import { action } from './month.js';
+import { buyPlan, orderTotal } from './orders.js';
+import { dips } from './dips.js';
+import { projection, projFacts } from './projection.js';
+
+export { positions, summary, sleeves, temp, action, buyPlan, orderTotal, dips, projection, projFacts };
+
+/**
+ * Runs every rule once and returns the tables, keyed by the old tracker's ids.
+ *
+ * @param {Inputs} inputs
+ * @param {RunOptions} options  `now` is required; `params` holds any typed amounts
+ * @returns {Result}
+ */
+export function run(inputs, options) {
+  const { now, params } = options;
+  const pos = positions(inputs.plan, inputs.holdings, inputs.buys, inputs.quotes);
+  const sum = summary(pos);
+  const slv = sleeves(pos, inputs.sleeves);
+  const tmp = temp(inputs.market);
+  const act = action(inputs.settings, inputs.prefs, inputs.buys, inputs.holdings, tmp, now);
+  const plan = buyPlan(pos, inputs.buys, inputs.settings, act, params);
+  const tot = orderTotal(plan, inputs.settings, act, params);
+  const proj = projection(sum, act, params);
+  const facts = projFacts(proj);
+  const dip = dips(pos, act, plan);
+  return {
+    positions: pos, summary: sum, sleeves: slv, temp: tmp, action: act, buy_plan: plan, order_total: tot,
+    projection: proj, proj_facts: facts, dips: dip,
+  };
+}
