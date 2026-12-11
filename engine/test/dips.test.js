@@ -107,10 +107,11 @@ test('dip watch: a fund above its target, or without a price, is never suggested
   assert.equal(levelOf({ month: -30, price: 0 }), 0);
 });
 
-test('dip watch: a fund on this month\'s orders is left out', () => {
+test('dip watch: a fund on this month\'s orders still shows, marked as on the orders', () => {
   const order = { ticker: 'DEMA', label: 'Fund DEMA', shares: 5, price: 20, limit: 20, cost: 100 };
   const rows = dips([pos('DEMA', { month: -20 }), pos('DEMB', { month: -12 })], act(), [order]);
-  assert.deepEqual(rows.map((r) => r.ticker), ['DEMB']);
+  assert.deepEqual(rows.map((r) => [r.ticker, r.on_orders, r.range_low, r.range_high]), [['DEMA', true, 500, 750], ['DEMB', false, 250, 500]]);
+  assert.deepEqual(dips([pos('DEMA', { month: -20 })], act(), []).map((r) => r.on_orders), [false]);
 });
 
 test('dip watch: strongest level first, then the larger one-month drop', () => {

@@ -993,6 +993,33 @@
     ],
     "dips": [
       {
+        "ticker": "DEMC",
+        "label": "Software",
+        "sleeve": "Growth",
+        "level": 2,
+        "level_name": "Very good price",
+        "month": -15.5,
+        "quarter": -18,
+        "t1": 10,
+        "t2": 15,
+        "t3": 22,
+        "weight": 13.471287890639866,
+        "target": 15,
+        "status": "On target",
+        "limit": 212.4,
+        "range_low": 500,
+        "range_high": 750,
+        "shares_low": 2,
+        "shares": 3,
+        "monthly": 1000,
+        "base_low": 500,
+        "base_high": 750,
+        "cap_usd": 1116,
+        "capped": false,
+        "no_extra": false,
+        "on_orders": true
+      },
+      {
         "ticker": "DEME",
         "label": "Timber",
         "sleeve": "Theme",
@@ -1016,7 +1043,8 @@
         "base_high": 750,
         "cap_usd": 453,
         "capped": true,
-        "no_extra": false
+        "no_extra": false,
+        "on_orders": false
       },
       {
         "ticker": "DEMD",
@@ -1042,7 +1070,8 @@
         "base_high": 500,
         "cap_usd": 566,
         "capped": false,
-        "no_extra": false
+        "no_extra": false,
+        "on_orders": false
       }
     ]
   },
@@ -1527,6 +1556,33 @@
     ],
     "dips": [
       {
+        "ticker": "DEMC",
+        "label": "Software",
+        "sleeve": "Growth",
+        "level": 2,
+        "level_name": "Very good price",
+        "month": -15.5,
+        "quarter": -18,
+        "t1": 10,
+        "t2": 15,
+        "t3": 22,
+        "weight": 13.471287890639866,
+        "target": 15,
+        "status": "On target",
+        "limit": 212.4,
+        "range_low": 500,
+        "range_high": 750,
+        "shares_low": 2,
+        "shares": 3,
+        "monthly": 1000,
+        "base_low": 500,
+        "base_high": 750,
+        "cap_usd": 1116,
+        "capped": false,
+        "no_extra": false,
+        "on_orders": true
+      },
+      {
         "ticker": "DEME",
         "label": "Timber",
         "sleeve": "Theme",
@@ -1550,7 +1606,8 @@
         "base_high": 750,
         "cap_usd": 453,
         "capped": true,
-        "no_extra": false
+        "no_extra": false,
+        "on_orders": false
       },
       {
         "ticker": "DEMD",
@@ -1576,7 +1633,8 @@
         "base_high": 500,
         "cap_usd": 566,
         "capped": false,
-        "no_extra": false
+        "no_extra": false,
+        "on_orders": false
       }
     ]
   },
@@ -2053,6 +2111,33 @@
     ],
     "dips": [
       {
+        "ticker": "DEMC",
+        "label": "Software",
+        "sleeve": "Growth",
+        "level": 2,
+        "level_name": "Very good price",
+        "month": -15.5,
+        "quarter": -18,
+        "t1": 10,
+        "t2": 15,
+        "t3": 22,
+        "weight": 12.467569058827673,
+        "target": 15,
+        "status": "Needs more",
+        "limit": 212.4,
+        "range_low": 500,
+        "range_high": 750,
+        "shares_low": 2,
+        "shares": 3,
+        "monthly": 1000,
+        "base_low": 500,
+        "base_high": 750,
+        "cap_usd": 1280,
+        "capped": false,
+        "no_extra": false,
+        "on_orders": true
+      },
+      {
         "ticker": "DEME",
         "label": "Timber",
         "sleeve": "Theme",
@@ -2076,7 +2161,8 @@
         "base_high": 750,
         "cap_usd": 525,
         "capped": true,
-        "no_extra": false
+        "no_extra": false,
+        "on_orders": false
       },
       {
         "ticker": "DEMD",
@@ -2102,7 +2188,8 @@
         "base_high": 500,
         "cap_usd": 661,
         "capped": false,
-        "no_extra": false
+        "no_extra": false,
+        "on_orders": false
       }
     ]
   },
@@ -2602,7 +2689,8 @@
         "base_high": 1000,
         "cap_usd": 652,
         "capped": true,
-        "no_extra": false
+        "no_extra": false,
+        "on_orders": false
       }
     ]
   },
@@ -3087,6 +3175,33 @@
     ],
     "dips": [
       {
+        "ticker": "DEMC",
+        "label": "Software",
+        "sleeve": "Growth",
+        "level": 2,
+        "level_name": "Very good price",
+        "month": -15.5,
+        "quarter": -18,
+        "t1": 10,
+        "t2": 15,
+        "t3": 22,
+        "weight": 13.471287890639866,
+        "target": 15,
+        "status": "On target",
+        "limit": 212.4,
+        "range_low": 500,
+        "range_high": 1000,
+        "shares_low": 2,
+        "shares": 4,
+        "monthly": 1000,
+        "base_low": 500,
+        "base_high": 1000,
+        "cap_usd": 1116,
+        "capped": false,
+        "no_extra": false,
+        "on_orders": true
+      },
+      {
         "ticker": "DEME",
         "label": "Timber",
         "sleeve": "Theme",
@@ -3110,7 +3225,8 @@
         "base_high": 1000,
         "cap_usd": 453,
         "capped": true,
-        "no_extra": false
+        "no_extra": false,
+        "on_orders": false
       },
       {
         "ticker": "DEMD",
@@ -3136,7 +3252,8 @@
         "base_high": 1000,
         "cap_usd": 566,
         "capped": true,
-        "no_extra": false
+        "no_extra": false,
+        "on_orders": false
       }
     ]
   },

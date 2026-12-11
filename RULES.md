@@ -146,7 +146,8 @@ Funds that have dropped enough to be worth optional extra cash, graded by how un
 - A three-month drop of 1.5 times the threshold also counts: for a Theme fund, 18%, 30% and 45%.
 - The level is the highest one that either drop reaches. A drop exactly on a threshold counts.
 - A sleeve the table doesn't know is graded as Theme.
-- **Left out:** a fund that is "Above target", a fund with no price, and a fund on this month's order list.
+- **Left out:** a fund that is "Above target" and a fund with no price.
+- **On this month's orders** (decided December 11, 2026): a fund on this month's order list still shows. It is marked as on the orders, and the app and the alert say "It's also on today's orders: consider adding $X to that order."
 - **One bonus a month:** once a dip-bonus purchase is recorded this month, only an exceptional price still shows.
 
 **Suggested optional extra**, as a share of the monthly amount, rounded to the dollar:
@@ -170,7 +171,7 @@ Example: DEMC is a Theme fund at $33.336, down 30% in a month: an exceptional pr
 
 Cap example: DEMA has a 25% target and holds $400.50 of a $1,500 portfolio. The cap is ($750 − $400.50) ÷ 0.5 = $699, so a range of $500 to $750 becomes $500 to $699. If it held $425.50 of a $1,000 portfolio, the cap would be $149 and no extra would be suggested.
 
-Tests: "one-month thresholds by sleeve, at the threshold and just under it"; "a three-month drop counts at 1.5 times the one-month threshold"; "a sleeve it does not know is graded as a theme fund"; "suggested extra is 25-50%, 50-75% and 75-100%"; "amounts are rounded to the dollar"; "a deep market lifts the top of every range to 100%"; "after this month's bonus is used, only an exceptional dip still shows"; "a fund above its target, or without a price, is never suggested"; "a fund on this month's orders is left out"; "strongest level first, then the larger one-month drop"; "extra-buy cap: the most a fund can take before it passes twice its target weight"; "a range under the cap is unchanged"; "the top of the range comes down to the cap, in whole dollars"; "when the cap is under the low end, both ends are the cap"; "under $150, no extra is suggested"; "a fund already past twice its target gets no extra"; "no cap when twice the target is the whole portfolio or more"; "nothing is suggested while the portfolio is empty, or when the range itself is under $150".
+Tests: "one-month thresholds by sleeve, at the threshold and just under it"; "a three-month drop counts at 1.5 times the one-month threshold"; "a sleeve it does not know is graded as a theme fund"; "suggested extra is 25-50%, 50-75% and 75-100%"; "amounts are rounded to the dollar"; "a deep market lifts the top of every range to 100%"; "after this month's bonus is used, only an exceptional dip still shows"; "a fund above its target, or without a price, is never suggested"; "a fund on this month's orders still shows, marked as on the orders"; "strongest level first, then the larger one-month drop"; "extra-buy cap: the most a fund can take before it passes twice its target weight"; "a range under the cap is unchanged"; "the top of the range comes down to the cap, in whole dollars"; "when the cap is under the low end, both ends are the cap"; "under $150, no extra is suggested"; "a fund already past twice its target gets no extra"; "no cap when twice the target is the whole portfolio or more"; "nothing is suggested while the portfolio is empty, or when the range itself is under $150".
 
 ## 8. Projection
 
@@ -205,3 +206,4 @@ Rule changes since the carry-over, each with the date it was decided.
 | Decided | Rule | Change |
 | --- | --- | --- |
 | December 11, 2026 | 7. Dip watch | **Extra-buy cap.** The suggested extra can no longer take a fund past twice its target weight, and no extra is suggested under $150. Before: no cap. |
+| December 11, 2026 | 7. Dip watch | **Merge with this month's orders.** A fund on this month's order list is no longer hidden; its dip is marked as on the orders. Before: hidden on the screen, shown in the alert. |

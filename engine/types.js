@@ -266,6 +266,7 @@
  * @property {number | null} cap_usd  the cap in whole dollars; null when no cap applies
  * @property {boolean} capped       the cap lowered the top of the range
  * @property {boolean} no_extra     the capped top is under $150, so nothing is suggested
+ * @property {boolean} on_orders    the fund is also on this month's order list
  */
 
 /**
