@@ -273,6 +273,36 @@ Short: `Very good price: DEMC down 15.5% in a month. Extra $500–$750 at $212.4
 
 Tests: "a good price, in full and short"; "the headline shows the drop that set the level"; "headline wording by level and by kind of fund"; "one amount when the capped low and top are equal"; "a fund on this month's orders says to add to that order"; "amounts and prices use thousands separators and two decimals"; "at most two funds, strongest first, and it says to pick one"; "a fund with no extra to suggest is skipped"; "nothing to send gives no text and no state to store"; "no-repeat: in the same month a fund is sent again only at a higher level"; "no-repeat: a new month starts fresh"; "no-repeat: funds held back by the two-fund limit are sent by the next alert"; "market line: added once when the market is in a dip or deep dip, and again only when it deepens"; "market line: context only, so it never sends an alert by itself"; "state after sending"; "built from a real engine result on the made-up portfolio".
 
+## 11. Prices and validation
+
+Code: [job/](job/). Tests: [job/test/](job/test/). Decided December 11, 2026. These rules belong to the price jobs, not the engine.
+
+**Sources.** A first source gives each fund's daily open, high, low, close and volume, its currency, and the S&P 500. A second source gives closes only, to cross-check the funds. It has no currency and no S&P 500.
+
+**Trading days** are weekdays that aren't on the London holiday list, [job/holidays-london.json](job/holidays-london.json), which names its official source and covers 2026 to 2028. A day's close is expected from 17:00 London time. Example: on Monday, May 3, 2027, a holiday, the latest close expected is still Friday, April 30.
+
+**Only what is missing is asked for.** A fund that already has the expected close is not requested, so a repeat run costs nothing. The index trades on its own calendar: on a day it is closed and London is open, it is asked for once per run.
+
+**Call limits** per day, counted in UTC as the sources count them: 20 for the first source and 25 for the second. The very first load, with no history at all, may use one call more for each series. When calls run short, the index goes first and the rest wait for the next run.
+
+**Stored history.** About 400 calendar days of `[date, open, close, source]` for each fund and the index. Whole bars, `[date, open, high, low, close, volume, source]`, are also kept for each and never trimmed. When the source later gives a different value for a day, both rows are kept and the day is listed for review: in the run that sees the change, and for two weeks of newer days after that. A bar with no high or low is kept with blanks, and its close counts as usual.
+
+**Split adjustment.** Prices are adjusted for splits and not for dividends. The first source adjusts only a separate close column, for both, so a day-to-day step of at least one third in that column is read as a split and applied to the open, high, low and close; such rows are marked `eodhd+split`. When a split happens, the whole year is read again; days already stored are not judged again. Example: a two-for-one split turns an earlier close of 100 into 50.
+
+**Stale.** A fund keeps its last value and is stale when its request failed, when it isn't quoted in USD, or when the expected close is missing. Currency is checked when a fund is new and again after a week.
+
+**Held.** A one-day move of more than 20% in a fund waits for the next run, which accepts it if the source still gives the same close (within 0.5%). It is accepted at once when the stored S&P 500 moved more than 5% that day (a held index value doesn't count). A one-day move of more than 10% in the S&P 500 waits the same way. The first load of a series holds nothing and logs its large moves. Example: DEMA closes at 100, then the source says 75. The stored close stays 100 until a second run reads 75 again.
+
+**Review.** When the two sources' latest closes are more than 0.5% apart, the fund is marked for review. A missing second close is logged and is not an error. Example: 100.00 against 100.60 is marked; 100.00 against 100.40 is not.
+
+**No alert** from a fund that is stale, held, or marked by the cross-check.
+
+**S&P 500 record.** The record high is stored once, from a starting value kept with the data, and raised whenever a stored close exceeds it. It is never lowered, and a held close doesn't raise it. Example: a record of 5,500 stays through closes of 5,000 and becomes 5,600 after a close of 5,600.
+
+**Which reading of rule 9 the jobs use:** the trading day nearest the date, until the three readings have been compared with the reference figures.
+
+Tests: "the close of a trading day is expected from 17:00 London time"; "month end"; "holidays: over Christmas the last close stays the expected one"; "a repeat run costs nothing and changes nothing"; "call budget" (four tests); "bars: a repeat adds nothing; a different value for a stored day is kept beside the first"; "bars: a missing high or low is stored as null and reported"; "split adjustment" (three tests); "a split: stored days are re-adjusted"; "a split after an earlier large move"; "every day whose bar changed in a run is listed for review"; "a failed fund keeps its last value and is stale"; "a fund that is not in USD is not fetched"; "currencies are checked again after a week"; "held" (five tests); "S&P 500 plausibility"; "cross-check" (three tests); "the S&P 500 record is raised by a higher close and never lowered".
+
 ## Change log
 
 Rule changes since the carry-over, each with the date it was decided.
@@ -285,3 +315,4 @@ Rule changes since the carry-over, each with the date it was decided.
 | December 11, 2026 | 7. Dip watch | **Which drop set the level.** Each dip records whether the one-month or the three-month drop set its level, and the drop itself. The 1.5 multiplier is unchanged and is reviewed in March 2027. Before: not recorded. |
 | December 11, 2026 | 9. Performance math | **New rule.** One-month and three-month changes are computed from stored daily prices, with three readings of the day 30 or 90 days back. Before: read from an outside screener. |
 | December 11, 2026 | 10. Alert text | **New rule.** The full text and the short notification are built from one engine result, with the monthly no-repeat filter. The headline shows the drop that set the level. Before: written by a separate task with its own copy of the rules, always showing the one-month drop. |
+| December 11, 2026 | 11. Prices and validation | **New rule.** The jobs fetch, check and store prices from two sources, on London trading days. Before: read from an outside screener. |
