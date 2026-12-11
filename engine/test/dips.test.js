@@ -214,3 +214,11 @@ test('set_by: the one-month drop when it reaches the level, otherwise the three-
   assert.deepEqual(row(null, -45), [3, '3m', 45]);
   assert.deepEqual(row(-30, null), [3, '1m', 30]);
 });
+
+test('extra-buy cap: a fund whose target or value cannot be read gets no extra, never an uncapped one', () => {
+  assert.ok(Number.isNaN(extraCap(NaN, 1000, 0)));
+  const noTarget = capped(NaN, 100, 10000);
+  assert.deepEqual([noTarget.range_low, noTarget.range_high, noTarget.shares_low, noTarget.shares, noTarget.cap_usd, noTarget.no_extra], [0, 0, 0, 0, null, true]);
+  const noValue = capped(25, NaN, 10000);
+  assert.deepEqual([noValue.range_low, noValue.range_high, noValue.shares, noValue.cap_usd, noValue.no_extra], [0, 0, 0, null, true]);
+});

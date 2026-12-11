@@ -35,11 +35,12 @@ export const MIN_EXTRA_USD = 150;
  * @param {number} targetPct  the fund's target, in percent
  * @param {number} total      portfolio value V
  * @param {number} value      fund value F
- * @returns {number} dollars; negative when the fund is already past twice its target; Infinity for no cap
+ * @returns {number} dollars; negative when the fund is already past twice its target; Infinity for no cap;
+ *   NaN when the target or a value can't be read, which Dip watch treats as no extra
  */
 export function extraCap(targetPct, total, value) {
   const t = targetPct / 100;
-  return CAP_MULTIPLE * t < 1 ? (CAP_MULTIPLE * t * total - value) / (1 - CAP_MULTIPLE * t) : Infinity;
+  return CAP_MULTIPLE * t >= 1 ? Infinity : (CAP_MULTIPLE * t * total - value) / (1 - CAP_MULTIPLE * t);
 }
 
 /**
@@ -81,7 +82,7 @@ export function dips(positions, action, buy_plan) {
     const cap = extraCap(r.target, total, r.value);
     const high = Math.min(base_high, Math.floor(cap));
     const low = Math.min(base_low, high);
-    const no_extra = high < MIN_EXTRA_USD;
+    const no_extra = !(high >= MIN_EXTRA_USD);
     const range_low = no_extra ? 0 : low, range_high = no_extra ? 0 : high;
     rows.push({
       ticker: r.ticker, label: r.label, sleeve: r.sleeve, level, level_name: LEVEL_NAMES[level], month: r.month, quarter: r.quarter,
