@@ -160,6 +160,18 @@ test('checkData: finds a close that differs between the prices and the bars, and
   assert.equal(out.status, 1);
 });
 
+test('checkData: the sleeve labels are optional, and are checked when the file is there', async (t) => {
+  const root = dataRepo(t);
+  await go(root, 'night', '2027-03-03T21:15:00Z');
+  assert.ok(!checkData(root).lines.some((l) => /sleeves/.test(l)));
+  writeFileSync(join(root, 'data/sleeves.json'), JSON.stringify([{ key: 'Core', label: 'Wide and home' }, { key: 'Growth', label: 'Software' }, { key: 'Theme', label: 'Ideas' }]));
+  const good = checkData(root);
+  assert.deepEqual(good.problems, []);
+  assert.ok(good.lines.includes('data/sleeves.json passes its schema'));
+  writeFileSync(join(root, 'data/sleeves.json'), JSON.stringify([{ key: 'Core', label: 'Wide and home' }]));
+  assert.match(checkData(root).problems.join('\n'), /data\/sleeves\.json does not match its schema/);
+});
+
 test('command line: the job name and the data folder are needed, and the first source needs its key', (t) => {
   const root = dataRepo(t);
   const usage = spawnSync(process.execPath, [script], { encoding: 'utf8' });

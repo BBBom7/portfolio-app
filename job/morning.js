@@ -6,6 +6,7 @@
  */
 import { run, periodChange } from '../engine/index.js';
 import { alertBlocked } from './fetch-prices.js';
+import { quotesFromPrices, marketFromPrices } from './quotes.js';
 
 /** @import { Inputs } from '../engine/types.js' */
 /** @import { Prices, State } from './fetch-prices.js' */
@@ -15,7 +16,7 @@ import { alertBlocked } from './fetch-prices.js';
 const bars = (rows) => rows.map(([date, open, close]) => ({ date, open, close }));
 
 /**
- * Until a reading is chosen against the reference figures, the trading day nearest the date is used.
+ * The quotes come from `quotes.js`, which the app shares.
  *
  * @param {Omit<Inputs, 'quotes' | 'market'>} data  plan, settings, holdings, buys and prefs
  * @param {Prices} prices
@@ -25,14 +26,8 @@ const bars = (rows) => rows.map(([date, open, close]) => ({ date, open, close })
  * @returns {{ eligible: Array<{ ticker: string, level: number }>, blocked: string[] }}
  */
 export function morningDips(data, prices, state, holidays, now) {
-  const quotes = data.plan.map(({ ticker }) => {
-    const rows = prices.funds[ticker] ?? [];
-    /** @param {number} days */
-    const change = (days) => periodChange(bars(rows), { days, holidays }).nearest?.change ?? null;
-    return { ticker, close: rows.at(-1)?.[2] ?? null, month: change(30), quarter: change(90) };
-  });
-  const market = [{ ticker: 'SPX', close: prices.spx.series.at(-1)?.[2] ?? null, high_all: prices.spx.record }];
-  const { dips } = run({ ...data, quotes, market }, { now });
+  const quotes = quotesFromPrices(data.plan, prices, holidays);
+  const { dips } = run({ ...data, quotes, market: marketFromPrices(prices) }, { now });
   const stopped = alertBlocked(state);
   return {
     eligible: dips.filter((d) => !stopped.has(d.ticker)).map((d) => ({ ticker: d.ticker, level: d.level })),

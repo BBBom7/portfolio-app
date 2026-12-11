@@ -1,0 +1,12 @@
+{
+  "type": "array", "minItems": 3,
+  "prefixItems": [
+    { "type": "object", "required": ["key", "label"], "additionalProperties": false,
+      "properties": { "key": { "const": "Core" }, "label": { "type": "string", "pattern": "\\S" } } },
+    { "type": "object", "required": ["key", "label"], "additionalProperties": false,
+      "properties": { "key": { "const": "Growth" }, "label": { "type": "string", "pattern": "\\S" } } },
+    { "type": "object", "required": ["key", "label"], "additionalProperties": false,
+      "properties": { "key": { "const": "Theme" }, "label": { "type": "string", "pattern": "\\S" } } }
+  ],
+  "items": false
+}

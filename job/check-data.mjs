@@ -32,6 +32,7 @@ export function checkData(root) {
   const plan = read('plan', 'plan');
   for (const name of ['settings', 'holdings', 'buys']) read(name, name);
   read('prefs', 'prefs', false);
+  read('sleeves', 'sleeves', false);
   read('status', 'status', false);
   const prices = read('prices', 'prices');
   if (!plan || !prices) return { lines, problems };
