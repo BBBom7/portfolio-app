@@ -158,12 +158,19 @@ Funds that have dropped enough to be worth optional extra cash, graded by how un
 | Exceptional price | 75% to 100% |
 
 - When the market mood is deep, the top of every range is 100%.
+- **Cap** (decided December 11, 2026): an extra buy may not take the fund past twice its target weight. With the target t as a fraction, portfolio value V and fund value F, the most it can take is (2 × t × V − F) ÷ (1 − 2 × t).
+  - The top of the range becomes the lower of the top and the cap rounded down to the dollar. The low end becomes the lower of the low end and that capped top.
+  - **Under $150 at the capped top, no extra is suggested.** The fund still shows with its level, marked "no extra: near 2× its target", and alerts skip it. The floor also applies when the range is under $150 before any cap, which takes a monthly amount under $300.
+  - There is no cap when twice the target is the whole portfolio or more (a target of 50% or above).
+  - While the portfolio is empty the cap is zero, so nothing is suggested.
 - **Limit price** = latest price rounded to the cent. **Shares** = dollars ÷ limit price, rounded down, for each end of the range.
 - **Order:** strongest level first, then the larger one-month drop.
 
 Example: DEMC is a Theme fund at $33.336, down 30% in a month: an exceptional price. With a $1,000 monthly amount the range is $750 to $1,000. At a $33.34 limit that is 22 to 29 shares.
 
-Tests: "one-month thresholds by sleeve, at the threshold and just under it"; "a three-month drop counts at 1.5 times the one-month threshold"; "a sleeve it does not know is graded as a theme fund"; "suggested extra is 25-50%, 50-75% and 75-100%"; "amounts are rounded to the dollar"; "a deep market lifts the top of every range to 100%"; "after this month's bonus is used, only an exceptional dip still shows"; "a fund above its target, or without a price, is never suggested"; "a fund on this month's orders is left out"; "strongest level first, then the larger one-month drop".
+Cap example: DEMA has a 25% target and holds $400.50 of a $1,500 portfolio. The cap is ($750 − $400.50) ÷ 0.5 = $699, so a range of $500 to $750 becomes $500 to $699. If it held $425.50 of a $1,000 portfolio, the cap would be $149 and no extra would be suggested.
+
+Tests: "one-month thresholds by sleeve, at the threshold and just under it"; "a three-month drop counts at 1.5 times the one-month threshold"; "a sleeve it does not know is graded as a theme fund"; "suggested extra is 25-50%, 50-75% and 75-100%"; "amounts are rounded to the dollar"; "a deep market lifts the top of every range to 100%"; "after this month's bonus is used, only an exceptional dip still shows"; "a fund above its target, or without a price, is never suggested"; "a fund on this month's orders is left out"; "strongest level first, then the larger one-month drop"; "extra-buy cap: the most a fund can take before it passes twice its target weight"; "a range under the cap is unchanged"; "the top of the range comes down to the cap, in whole dollars"; "when the cap is under the low end, both ends are the cap"; "under $150, no extra is suggested"; "a fund already past twice its target gets no extra"; "no cap when twice the target is the whole portfolio or more"; "nothing is suggested while the portfolio is empty, or when the range itself is under $150".
 
 ## 8. Projection
 
@@ -197,3 +204,4 @@ Rule changes since the carry-over, each with the date it was decided.
 
 | Decided | Rule | Change |
 | --- | --- | --- |
+| December 11, 2026 | 7. Dip watch | **Extra-buy cap.** The suggested extra can no longer take a fund past twice its target weight, and no extra is suggested under $150. Before: no cap. |

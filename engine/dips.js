@@ -21,11 +21,35 @@ export const LEVEL_NAMES = ['', 'Good price', 'Very good price', 'Exceptional pr
 /** Suggested extra as a percent of the monthly amount (low, high), by level. */
 export const EXTRA_PCT = [[0, 0], [25, 50], [50, 75], [75, 100]];
 
+/** An extra buy may not take a fund past this many times its target weight. */
+export const CAP_MULTIPLE = 2;
+
+/** No extra is suggested when the top of the range, after the cap, is under this many dollars. */
+export const MIN_EXTRA_USD = 150;
+
+/**
+ * The most extra money a fund can take before it passes twice its target weight:
+ * (2 × t × V − F) ÷ (1 − 2 × t), with the target t as a fraction, portfolio value V and fund value F.
+ * There is no cap when twice the target is the whole portfolio or more.
+ *
+ * @param {number} targetPct  the fund's target, in percent
+ * @param {number} total      portfolio value V
+ * @param {number} value      fund value F
+ * @returns {number} dollars; negative when the fund is already past twice its target; Infinity for no cap
+ */
+export function extraCap(targetPct, total, value) {
+  const t = targetPct / 100;
+  return CAP_MULTIPLE * t < 1 ? (CAP_MULTIPLE * t * total - value) / (1 - CAP_MULTIPLE * t) : Infinity;
+}
+
 /**
  * Funds at or below their target that have dropped enough, graded by how unusual the drop is for that kind
  * of fund. A three-month drop of 1.5 times the one-month threshold also counts. The top of the suggested
  * range is 100% of the monthly amount whenever the market is in a deep dip. One bonus a month, except that an
  * exceptional dip still shows after a bonus. Funds already in this month's orders are left out.
+ *
+ * The suggested range is capped so the extra can't take the fund past twice its target weight (`extraCap`).
+ * When the capped top is under $150, the row stays but suggests nothing: `no_extra` is true and the range is 0.
  *
  * @param {Position[]} positions
  * @param {Action[]} action
@@ -37,6 +61,7 @@ export function dips(positions, action, buy_plan) {
   const a = action[0] || {};
   const planned = new Set(buy_plan.map((o) => o.ticker));
   const monthly = Number(a.monthly_usd) || 0;
+  const total = positions.reduce((s, r) => s + r.value, 0);
   /** @type {Dip[]} */
   const rows = [];
   for (const r of positions) {
@@ -49,11 +74,17 @@ export function dips(positions, action, buy_plan) {
     if (!level || (a.bonus_used && level < 3)) continue;
     const lo = EXTRA_PCT[level][0], hi = a.market === 'deep' ? 100 : EXTRA_PCT[level][1];
     const limit = Math.round(price * 100) / 100;
-    const range_low = Math.round(monthly * lo / 100), range_high = Math.round(monthly * hi / 100);
+    const base_low = Math.round(monthly * lo / 100), base_high = Math.round(monthly * hi / 100);
+    const cap = extraCap(r.target, total, r.value);
+    const high = Math.min(base_high, Math.floor(cap));
+    const low = Math.min(base_low, high);
+    const no_extra = high < MIN_EXTRA_USD;
+    const range_low = no_extra ? 0 : low, range_high = no_extra ? 0 : high;
     rows.push({
       ticker: r.ticker, label: r.label, sleeve: r.sleeve, level, level_name: LEVEL_NAMES[level], month: r.month, quarter: r.quarter,
       t1: t[0], t2: t[1], t3: t[2], weight: r.weight, target: r.target, status: r.status, limit,
       range_low, range_high, shares_low: Math.floor(range_low / limit), shares: Math.floor(range_high / limit), monthly,
+      base_low, base_high, cap_usd: Number.isFinite(cap) ? Math.floor(cap) : null, capped: high < base_high, no_extra,
     });
   }
   return rows.sort((x, y) => y.level - x.level || (x.month ?? 0) - (y.month ?? 0));

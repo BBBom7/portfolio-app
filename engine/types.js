@@ -256,11 +256,16 @@
  * @property {number} target
  * @property {string} status
  * @property {number} limit
- * @property {number} range_low
- * @property {number} range_high
+ * @property {number} range_low     suggested extra, low end, after the cap; 0 when no extra is suggested
+ * @property {number} range_high    suggested extra, top, after the cap; 0 when no extra is suggested
  * @property {number} shares_low
  * @property {number} shares
  * @property {number} monthly
+ * @property {number} base_low      the low end before the cap
+ * @property {number} base_high     the top before the cap
+ * @property {number | null} cap_usd  the cap in whole dollars; null when no cap applies
+ * @property {boolean} capped       the cap lowered the top of the range
+ * @property {boolean} no_extra     the capped top is under $150, so nothing is suggested
  */
 
 /**

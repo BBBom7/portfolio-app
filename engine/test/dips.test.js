@@ -1,7 +1,7 @@
 // Dip watch. Made-up funds and amounts.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dips, THRESHOLDS, QUARTER_MULTIPLIER } from '../dips.js';
+import { dips as dipWatch, extraCap, THRESHOLDS, QUARTER_MULTIPLIER, MIN_EXTRA_USD } from '../dips.js';
 
 /**
  * A made-up fund row as Dip watch reads it: $20 a share, on target, no drop unless given.
@@ -21,6 +21,15 @@ const pos = (ticker, over = {}) => ({
  * @returns {import('../types.js').Action[]}
  */
 const act = (over = {}) => [/** @type {import('../types.js').Action} */ ({ monthly_usd: 1000, bonus_used: false, market: 'normal', ...over })];
+
+/**
+ * Dip watch on a few funds inside a $1,000,000 portfolio, so the extra-buy cap is far away unless a test is
+ * about the cap.
+ * @param {import('../types.js').Position[]} rows
+ * @param {import('../types.js').Action[]} action
+ * @param {import('../types.js').Order[]} orders
+ */
+const dips = (rows, action, orders) => dipWatch([...rows, pos('REST', { value: 1e6, status: 'Above target' })], action, orders);
 
 /** @param {Partial<import('../types.js').Position>} over */
 const levelOf = (over) => { const rows = dips([pos('DEMA', over)], act(), []); return rows.length ? rows[0].level : 0; };
@@ -112,5 +121,78 @@ test('dip watch: strongest level first, then the larger one-month drop', () => {
 });
 
 test('dip watch: nothing to suggest without a monthly amount or a month state', () => {
-  assert.deepEqual(dips([pos('DEMA', { month: -12 })], [], []).map((r) => [r.range_low, r.range_high, r.shares]), [[0, 0, 0]]);
+  assert.deepEqual(dips([pos('DEMA', { month: -12 })], [], []).map((r) => [r.range_low, r.range_high, r.shares, r.no_extra]), [[0, 0, 0, true]]);
+});
+
+// ---- Extra-buy cap (decided December 11, 2026)
+
+/**
+ * One dipping fund (very good price: $500 to $750 before the cap) in a portfolio of a given total value.
+ * @param {number} target  the fund's target, in percent
+ * @param {number} value   the fund's value
+ * @param {number} total   the whole portfolio's value
+ * @param {Partial<import('../types.js').Position>} [over]
+ */
+const capped = (target, value, total, over = {}) => dipWatch(
+  [pos('DEMA', { month: -20, target, value, ...over }), pos('REST', { value: total - value, status: 'Above target' })], act(), [],
+)[0];
+
+test('extra-buy cap: the most a fund can take before it passes twice its target weight', () => {
+  // (2 × t × V − F) ÷ (1 − 2 × t). A 25% target in a $1,000 portfolio, $100 held: ($500 − $100) ÷ 0.5 = $800.
+  // Check: ($100 + $800) ÷ ($1,000 + $800) = 50%, twice the target.
+  assert.equal(extraCap(25, 1000, 100), 800);
+  assert.equal(extraCap(12.5, 4000, 0), 1000 / 0.75);
+  assert.equal(extraCap(25, 1000, 600), -200);         // already past twice its target
+  assert.equal(extraCap(50, 1000, 0), Infinity);       // twice the target is the whole portfolio: no cap
+  assert.equal(extraCap(60, 1000, 0), Infinity);
+});
+
+test('extra-buy cap: a range under the cap is unchanged', () => {
+  // 25% target, $100 of $10,000: cap $9,800.
+  const r = capped(25, 100, 10000);
+  assert.deepEqual([r.range_low, r.range_high, r.base_low, r.base_high, r.cap_usd, r.capped, r.no_extra], [500, 750, 500, 750, 9800, false, false]);
+});
+
+test('extra-buy cap: the top of the range comes down to the cap, in whole dollars', () => {
+  // 25% target, $400.50 of $1,500: cap ($750 − $400.50) ÷ 0.5 = $699. The range $500 to $750 becomes $500 to $699.
+  const r = capped(25, 400.5, 1500);
+  assert.deepEqual([r.range_low, r.range_high, r.cap_usd, r.capped, r.no_extra], [500, 699, 699, true, false]);
+  assert.deepEqual([r.shares_low, r.shares], [25, 34]);          // at the $20 limit: $500 and $699
+  // The cap is rounded down: $699.80 is still $699.
+  assert.deepEqual([capped(25, 400.1, 1500).cap_usd, capped(25, 400.1, 1500).range_high], [699, 699]);
+});
+
+test('extra-buy cap: when the cap is under the low end, both ends are the cap', () => {
+  // 25% target, $600 of $1,600: cap ($800 − $600) ÷ 0.5 = $400. The range becomes $400 to $400.
+  const r = capped(25, 600, 1600, { status: 'On target' });
+  assert.deepEqual([r.range_low, r.range_high, r.shares_low, r.shares, r.capped], [400, 400, 20, 20, true]);
+});
+
+test('extra-buy cap: under $150, no extra is suggested', () => {
+  assert.equal(MIN_EXTRA_USD, 150);
+  // 25% target in a $1,000 portfolio: cap = $1,000 − 2 × value.
+  const at = capped(25, 425, 1000);                 // cap exactly $150: still suggested
+  assert.deepEqual([at.range_low, at.range_high, at.cap_usd, at.no_extra], [150, 150, 150, false]);
+  const under = capped(25, 425.5, 1000);            // cap $149
+  assert.deepEqual([under.range_low, under.range_high, under.shares_low, under.shares, under.cap_usd, under.capped, under.no_extra], [0, 0, 0, 0, 149, true, true]);
+  assert.deepEqual([under.base_low, under.base_high, under.level], [500, 750, 2]);   // the row stays, with its level and the range before the cap
+});
+
+test('extra-buy cap: a fund already past twice its target gets no extra', () => {
+  // 2% target at 4.5% of the portfolio: still "On target" by the 3-point rule, but past twice its target.
+  const r = capped(2, 180, 4000, { status: 'On target' });
+  assert.deepEqual([r.cap_usd, r.range_high, r.no_extra], [-21, 0, true]);
+});
+
+test('extra-buy cap: no cap when twice the target is the whole portfolio or more', () => {
+  const r = capped(50, 0, 1000);
+  assert.deepEqual([r.range_low, r.range_high, r.cap_usd, r.capped, r.no_extra], [500, 750, null, false, false]);
+});
+
+test('extra-buy cap: nothing is suggested while the portfolio is empty, or when the range itself is under $150', () => {
+  const empty = dipWatch([pos('DEMA', { month: -20, value: 0, status: 'Not bought yet' })], act(), [])[0];
+  assert.deepEqual([empty.cap_usd, empty.range_high, empty.no_extra], [0, 0, true]);
+  // A $250 monthly amount: a good price is $63 to $125 before any cap, under the $150 floor.
+  const small = dips([pos('DEMA', { month: -12 })], act({ monthly_usd: 250 }), [])[0];
+  assert.deepEqual([small.base_low, small.base_high, small.range_high, small.capped, small.no_extra], [63, 125, 0, false, true]);
 });

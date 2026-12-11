@@ -1007,11 +1007,16 @@
         "target": 8,
         "status": "On target",
         "limit": 9.4,
-        "range_low": 500,
-        "range_high": 750,
-        "shares_low": 53,
-        "shares": 79,
-        "monthly": 1000
+        "range_low": 453,
+        "range_high": 453,
+        "shares_low": 48,
+        "shares": 48,
+        "monthly": 1000,
+        "base_low": 500,
+        "base_high": 750,
+        "cap_usd": 453,
+        "capped": true,
+        "no_extra": false
       },
       {
         "ticker": "DEMD",
@@ -1032,7 +1037,12 @@
         "range_high": 500,
         "shares_low": 13,
         "shares": 27,
-        "monthly": 1000
+        "monthly": 1000,
+        "base_low": 250,
+        "base_high": 500,
+        "cap_usd": 566,
+        "capped": false,
+        "no_extra": false
       }
     ]
   },
@@ -1531,11 +1541,16 @@
         "target": 8,
         "status": "On target",
         "limit": 9.4,
-        "range_low": 500,
-        "range_high": 750,
-        "shares_low": 53,
-        "shares": 79,
-        "monthly": 1000
+        "range_low": 453,
+        "range_high": 453,
+        "shares_low": 48,
+        "shares": 48,
+        "monthly": 1000,
+        "base_low": 500,
+        "base_high": 750,
+        "cap_usd": 453,
+        "capped": true,
+        "no_extra": false
       },
       {
         "ticker": "DEMD",
@@ -1556,7 +1571,12 @@
         "range_high": 500,
         "shares_low": 13,
         "shares": 27,
-        "monthly": 1000
+        "monthly": 1000,
+        "base_low": 250,
+        "base_high": 500,
+        "cap_usd": 566,
+        "capped": false,
+        "no_extra": false
       }
     ]
   },
@@ -2048,10 +2068,15 @@
         "status": "On target",
         "limit": 9.4,
         "range_low": 500,
-        "range_high": 750,
+        "range_high": 525,
         "shares_low": 53,
-        "shares": 79,
-        "monthly": 1000
+        "shares": 55,
+        "monthly": 1000,
+        "base_low": 500,
+        "base_high": 750,
+        "cap_usd": 525,
+        "capped": true,
+        "no_extra": false
       },
       {
         "ticker": "DEMD",
@@ -2072,7 +2097,12 @@
         "range_high": 500,
         "shares_low": 13,
         "shares": 27,
-        "monthly": 1000
+        "monthly": 1000,
+        "base_low": 250,
+        "base_high": 500,
+        "cap_usd": 661,
+        "capped": false,
+        "no_extra": false
       }
     ]
   },
@@ -2563,11 +2593,16 @@
         "target": 8,
         "status": "On target",
         "limit": 9.4,
-        "range_low": 750,
-        "range_high": 1000,
-        "shares_low": 79,
-        "shares": 106,
-        "monthly": 1000
+        "range_low": 652,
+        "range_high": 652,
+        "shares_low": 69,
+        "shares": 69,
+        "monthly": 1000,
+        "base_low": 750,
+        "base_high": 1000,
+        "cap_usd": 652,
+        "capped": true,
+        "no_extra": false
       }
     ]
   },
@@ -3066,11 +3101,16 @@
         "target": 8,
         "status": "On target",
         "limit": 9.4,
-        "range_low": 500,
-        "range_high": 1000,
-        "shares_low": 53,
-        "shares": 106,
-        "monthly": 1000
+        "range_low": 453,
+        "range_high": 453,
+        "shares_low": 48,
+        "shares": 48,
+        "monthly": 1000,
+        "base_low": 500,
+        "base_high": 1000,
+        "cap_usd": 453,
+        "capped": true,
+        "no_extra": false
       },
       {
         "ticker": "DEMD",
@@ -3088,10 +3128,15 @@
         "status": "On target",
         "limit": 18.26,
         "range_low": 250,
-        "range_high": 1000,
+        "range_high": 566,
         "shares_low": 13,
-        "shares": 54,
-        "monthly": 1000
+        "shares": 30,
+        "monthly": 1000,
+        "base_low": 250,
+        "base_high": 1000,
+        "cap_usd": 566,
+        "capped": true,
+        "no_extra": false
       }
     ]
   },
