@@ -52,8 +52,10 @@ const price = (n) => { const [whole, cents] = n.toFixed(2).split('.'); return '$
 const drop = (r) => `${r.set_drop.toFixed(1)}% ${r.set_by === '1m' ? 'in a month' : 'over 3 months'}`;
 /** @param {Dip} r */
 const money = (r) => (r.range_low === r.range_high ? usd(r.range_high) : `${usd(r.range_low)}–${usd(r.range_high)}`);
+/** @param {Dip} r  one count when both ends buy the same number of shares */
+const shareCount = (r) => (r.shares_low !== r.shares ? `${r.shares_low}–${r.shares} shares` : r.shares === 1 ? '1 share' : `${r.shares} shares`);
 /** @param {Dip} r */
-const amount = (r) => (r.range_low === r.range_high ? `${money(r)} (${r.shares} shares)` : `${money(r)} (${r.shares_low}–${r.shares} shares)`);
+const amount = (r) => `${money(r)} (${shareCount(r)})`;
 
 /** @param {Dip} r */
 function headline(r) {

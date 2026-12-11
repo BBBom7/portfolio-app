@@ -162,7 +162,7 @@ Funds that have dropped enough to be worth optional extra cash, graded by how un
 - When the market mood is deep, the top of every range is 100%.
 - **Cap** (decided December 11, 2026): an extra buy may not take the fund past twice its target weight. With the target t as a fraction, portfolio value V and fund value F, the most it can take is (2 × t × V − F) ÷ (1 − 2 × t).
   - The top of the range becomes the lower of the top and the cap rounded down to the dollar. The low end becomes the lower of the low end and that capped top.
-  - **Under $150 at the capped top, no extra is suggested.** The fund still shows with its level, marked "no extra: near 2× its target", and alerts skip it. The floor also applies when the range is under $150 before any cap, which takes a monthly amount under $300.
+  - **Under $150 at the capped top, no extra is suggested.** The fund still shows with its level, marked "no extra: near 2× its target", and alerts skip it. The floor also applies when the range is under $150 before any cap, which takes a monthly amount under $300 (confirmed December 11, 2026).
   - There is no cap when twice the target is the whole portfolio or more (a target of 50% or above).
   - While the portfolio is empty the cap is zero, so nothing is suggested.
   - A fund whose target or value can't be read gets no extra.
@@ -234,7 +234,7 @@ One engine result gives both texts of a dip alert: the full text shown in the ap
 - **At most two funds,** strongest level first, then the larger one-month drop. Funds held back by this limit are still new, so the next alert names them.
 - Nothing new means nothing is sent.
 
-**The S&P 500 line** is context only. It is added when the market mood is a dip or a deep dip and this month's alerts haven't reported that level yet. It never sends an alert without a fund.
+**The S&P 500 line** is context only. It is added when the market mood is a dip or a deep dip and this month's alerts haven't reported that level yet. It never sends an alert without a fund (confirmed December 11, 2026).
 
 **Full text**
 
@@ -247,6 +247,7 @@ One engine result gives both texts of a dip alert: the full text shown in the ap
 - Under each headline: `It's below its target, so new money buys more of it cheaply. Optional extra: {amount} at a limit price of {limit}, on top of your monthly buy.`
 - For a fund on this month's orders, instead: `It's also on today's orders: consider adding {amount} to that order.`
 - The amount is `$453 (48 shares)` when the low end and the top are equal after the cap, otherwise `$500–$750 (2–3 shares)`.
+- One share is written `1 share`. When both ends of a range buy the same number of shares, the count is written once: `$500–$750 (2 shares)`.
 - Then one closing paragraph: `Pick one of the two, not both.` with two funds; always `Spare cash only, never borrowed. After it fills, open CapitalOS, tap "I bought some" under Dips and enter what you paid.`; and the S&P 500 line when it is new: `The S&P 500 is 12.0% below its record.`
 - Last, the app's address and `General information, not financial advice.`
 
@@ -271,7 +272,7 @@ General information, not financial advice.
 
 Short: `Very good price: DEMC down 15.5% in a month. Extra $500–$750 at $212.40. Also very good: DEME. General information, not financial advice.`
 
-Tests: "a good price, in full and short"; "the headline shows the drop that set the level"; "headline wording by level and by kind of fund"; "one amount when the capped low and top are equal"; "a fund on this month's orders says to add to that order"; "amounts and prices use thousands separators and two decimals"; "at most two funds, strongest first, and it says to pick one"; "a fund with no extra to suggest is skipped"; "nothing to send gives no text and no state to store"; "no-repeat: in the same month a fund is sent again only at a higher level"; "no-repeat: a new month starts fresh"; "no-repeat: funds held back by the two-fund limit are sent by the next alert"; "market line: added once when the market is in a dip or deep dip, and again only when it deepens"; "market line: context only, so it never sends an alert by itself"; "state after sending"; "built from a real engine result on the made-up portfolio".
+Tests: "a good price, in full and short"; "the headline shows the drop that set the level"; "headline wording by level and by kind of fund"; "one amount when the capped low and top are equal"; "one share is singular, and equal share counts show once"; "a fund on this month's orders says to add to that order"; "amounts and prices use thousands separators and two decimals"; "at most two funds, strongest first, and it says to pick one"; "a fund with no extra to suggest is skipped"; "nothing to send gives no text and no state to store"; "no-repeat: in the same month a fund is sent again only at a higher level"; "no-repeat: a new month starts fresh"; "no-repeat: funds held back by the two-fund limit are sent by the next alert"; "market line: added once when the market is in a dip or deep dip, and again only when it deepens"; "market line: context only, so it never sends an alert by itself"; "state after sending"; "built from a real engine result on the made-up portfolio".
 
 ## 11. Prices and validation
 
@@ -317,3 +318,6 @@ Rule changes since the carry-over, each with the date it was decided.
 | December 11, 2026 | 10. Alert text | **New rule.** The full text and the short notification are built from one engine result, with the monthly no-repeat filter. The headline shows the drop that set the level. Before: written by a separate task with its own copy of the rules, always showing the one-month drop. |
 | December 11, 2026 | 11. Prices and validation | **New rule.** The jobs fetch, check and store prices from two sources, on London trading days. Before: read from an outside screener. |
 | December 11, 2026 | 11. Prices and validation | **Split adjustment only.** Confirmed: stored prices are adjusted for share splits and never for dividends, so the one-month and three-month changes are price changes. |
+| December 11, 2026 | 10. Alert text | **Market line confirmed.** The S&P 500 line never sends an alert without a fund. Test: "market line: context only, so it never sends an alert by itself". |
+| December 11, 2026 | 7. Dip watch | **Floor confirmed.** The $150 floor also applies to a range that is under $150 before any cap. Test: "nothing is suggested while the portfolio is empty, or when the range itself is under $150". |
+| December 11, 2026 | 10. Alert text | **Share wording.** One share is "1 share", and equal share counts show once, as "(2 shares)". Before: "(1 shares)" and "(2–2 shares)". Test: "one share is singular, and equal share counts show once". |

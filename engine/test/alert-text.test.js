@@ -86,7 +86,16 @@ test('alert: a fund on this month\'s orders says to add to that order', () => {
 
 test('alert: amounts and prices use thousands separators and two decimals', () => {
   const a = alert([dip('DEMA', { range_low: 1500, range_high: 2000, shares_low: 1, shares: 1, limit: 1234.5 })]);
-  assert.equal((a.full || '').split('\n')[1], `${USUAL} Optional extra: $1,500–$2,000 (1–1 shares) at a limit price of $1,234.50, on top of your monthly buy.`);
+  assert.equal((a.full || '').split('\n')[1], `${USUAL} Optional extra: $1,500–$2,000 (1 share) at a limit price of $1,234.50, on top of your monthly buy.`);
+});
+
+test('alert: one share is singular, and equal share counts show once', () => {
+  /** @param {Partial<import('../types.js').Dip>} over */
+  const line = (over) => (alert([dip('DEMA', over)]).full || '').split('\n')[1];
+  assert.match(line({ range_low: 200, range_high: 200, shares_low: 1, shares: 1 }), /Optional extra: \$200 \(1 share\) at /);
+  assert.match(line({ range_low: 500, range_high: 750, shares_low: 2, shares: 2 }), /Optional extra: \$500–\$750 \(2 shares\) at /);
+  assert.match(line({ range_low: 150, range_high: 300, shares_low: 0, shares: 1 }), /Optional extra: \$150–\$300 \(0–1 shares\) at /);
+  assert.match(line({ on_orders: true, range_low: 250, range_high: 300, shares_low: 1, shares: 1 }), /adding \$250–\$300 \(1 share\) to that order\./);
 });
 
 test('alert: at most two funds, strongest first, and it says to pick one', () => {
