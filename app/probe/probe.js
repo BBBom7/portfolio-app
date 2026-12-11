@@ -21,6 +21,31 @@ const sha = async (buf) => toB64(await crypto.subtle.digest('SHA-256', new Uint8
 // A fixed, made-up salt: the PRF output for one passkey and one salt is always the same, which is what an unlock key needs.
 const PRF_SALT = new TextEncoder().encode('capitalos-probe-prf-salt-v1');
 
+// Public authenticator ids (AAGUIDs) of common passkey providers, to tell which app saved the probe passkey.
+/** @type {Record<string, string>} */
+const PROVIDERS = {
+  'fbfc3007-154e-4ecc-8c0b-6e020557d7bd': 'Apple Passwords (iCloud Keychain)',
+  'ea9b8d66-4d01-1d21-3ce4-b6b48cb575d4': 'Google Password Manager',
+  'bada5566-a7aa-401f-bd96-45619a55120d': '1Password',
+  'd548826e-79b4-db40-a3d8-11116f7e8349': 'Bitwarden',
+  '531126d6-e717-415c-9320-3d9aa6981a76': 'Dashlane',
+};
+
+/**
+ * Reads the authenticator id from a new passkey's authenticator data (bytes 37 to 52, present when flag 0x40 is set).
+ * @param {any} response
+ * @returns {string}
+ */
+function providerOf(response) {
+  if (typeof response?.getAuthenticatorData !== 'function') return 'not reported by this browser';
+  const data = new Uint8Array(response.getAuthenticatorData());
+  if (data.length < 53 || !(data[32] & 0x40)) return 'not reported';
+  const hex = Array.from(data.slice(37, 53), (b) => b.toString(16).padStart(2, '0')).join('');
+  if (/^0+$/.test(hex)) return 'hidden (all zeros)';
+  const id = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  return PROVIDERS[id] ?? `unknown provider ${id}`;
+}
+
 /**
  * Shows one result line. `ok` colors it: true green, false red, undefined plain.
  * @param {string} label
@@ -106,6 +131,7 @@ async function createPasskey() {
     localStorage.setItem(CRED_KEY, toB64(cred.rawId));
     const ext = /** @type {any} */ (cred.getClientExtensionResults());
     show('Passkey created', `yes (relying party ${location.hostname})`, true);
+    show('Saved in', providerOf(cred.response));
     show('PRF at create', ext.prf ? `enabled: ${ext.prf.enabled}${ext.prf.results?.first ? ', output returned' : ''}` : 'no prf result', ext.prf?.enabled === true);
     show('largeBlob at create', ext.largeBlob ? `supported: ${ext.largeBlob.supported}` : 'no largeBlob result', ext.largeBlob?.supported === true);
   } catch (e) { show('Passkey created', errText(e), false); }
@@ -144,7 +170,7 @@ async function readBlob() {
 
 async function testPush() {
   try {
-    if (!('Notification' in window) || !('serviceWorker' in navigator)) throw new Error('Notifications need the Home Screen app.');
+    if (!('Notification' in window) || !('serviceWorker' in navigator)) throw new Error('Expected in a Safari tab. Add this page to the Home Screen and run step 5 from there.');
     const permission = await Notification.requestPermission();
     show('Notification permission', permission, permission === 'granted');
     if (permission !== 'granted') return;
