@@ -169,12 +169,11 @@
 /**
  * @typedef {object} Action
  * @property {MonthState} state
- * @property {MarketState | null} market
+ * @property {MarketState | null} market  context only; it sizes nothing
  * @property {boolean} bonus_used
  * @property {number} plan_usd
  * @property {number} spent_usd
  * @property {number} amount_usd
- * @property {number} extra_usd
  * @property {number} monthly_usd
  * @property {string} ym            the Muscat month, YYYY-MM
  * @property {number} fee_usd

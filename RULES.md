@@ -99,13 +99,13 @@ Module: [month.js](engine/month.js). Tests: [month.test.js](engine/test/month.te
 
 - **Amount shown** = what is left; once the month is done, the monthly amount for next month.
 - **Bonus used** = a dip-bonus purchase is recorded this month.
-- **Market-wide extra** = 50% of the monthly amount when the market mood is a dip, 100% when it is deep, rounded to the dollar.
+- **Market mood** is carried along as context. **One sizing rule** (decided December 11, 2026): there is no separate market-wide extra. Dip watch (rule 7) is the only rule that suggests extra money; a deep market still lifts the top of its range to 100%.
 - The day, the last day of the window (the 7th), next month's window and the last purchase date are spelled out in American English.
 - Purchases without a YYYY-MM-DD date are ignored by this rule.
 
 Example: the plan is $1,000 and the minimum order is $200. After a purchase of 3 shares at $100 with a $2 fee, $698 is left: part done. With $801 spent, $199 is left: done.
 
-Tests: "first when nothing was owned before this month"; "due through the 7th, late from the 8th, by the date in Muscat"; "part done while at least the minimum order is left, done below it"; "the minimum order is $250 when the setting is missing"; "a dip-bonus purchase does not count toward the plan"; "the owner's own monthly amount wins"; "the market-wide extra is half the monthly amount in a dip and all of it in a deep dip".
+Tests: "first when nothing was owned before this month"; "due through the 7th, late from the 8th, by the date in Muscat"; "part done while at least the minimum order is left, done below it"; "the minimum order is $250 when the setting is missing"; "a dip-bonus purchase does not count toward the plan"; "the owner's own monthly amount wins"; "carries the market mood as context, and sizes no market-wide extra".
 
 ## 6. Your orders
 
@@ -207,3 +207,4 @@ Rule changes since the carry-over, each with the date it was decided.
 | --- | --- | --- |
 | December 11, 2026 | 7. Dip watch | **Extra-buy cap.** The suggested extra can no longer take a fund past twice its target weight, and no extra is suggested under $150. Before: no cap. |
 | December 11, 2026 | 7. Dip watch | **Merge with this month's orders.** A fund on this month's order list is no longer hidden; its dip is marked as on the orders. Before: hidden on the screen, shown in the alert. |
+| December 11, 2026 | 5. What to do now | **One sizing rule.** The separate market-wide extra is gone; the S&P 500 reading stays as context. Before: an extra of 50% of the monthly amount in a dip and 100% in a deep dip. |

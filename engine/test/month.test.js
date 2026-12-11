@@ -124,12 +124,14 @@ test('month state: the day, the window and the last purchase are spelled out', (
   assert.equal(act([earlier], '2027-12-15T08:00:00Z').next_window, 'January 1–7');
 });
 
-test('month state: carries the market mood, and the market-wide extra is half the monthly amount in a dip and all of it in a deep dip', () => {
-  assert.deepEqual([act([earlier]).market, act([earlier]).extra_usd], ['normal', 0]);
-  assert.deepEqual([act([earlier], DAY3, { temp: temp(marketAt(12)) }).market, act([earlier], DAY3, { temp: temp(marketAt(12)) }).extra_usd], ['dip', 500]);
-  assert.deepEqual([act([earlier], DAY3, { temp: temp(marketAt(25)) }).market, act([earlier], DAY3, { temp: temp(marketAt(25)) }).extra_usd], ['deep', 1000]);
-  assert.equal(act([earlier], DAY3, { temp: temp(marketAt(12)), settings: { ...settings, monthly_usd: 333 } }).extra_usd, 167);   // rounded to the dollar
+test('month state: carries the market mood as context, and sizes no market-wide extra', () => {
+  assert.equal(act([earlier]).market, 'normal');
+  assert.equal(act([earlier], DAY3, { temp: temp(marketAt(12)) }).market, 'dip');
+  assert.equal(act([earlier], DAY3, { temp: temp(marketAt(25)) }).market, 'deep');
   assert.equal(act([earlier], DAY3, { temp: [] }).market, null);
+  // One sizing rule (decided December 11, 2026): Dip watch alone suggests extra amounts.
+  for (const pct of [5, 12, 25]) assert.ok(!('extra_usd' in act([earlier], DAY3, { temp: temp(marketAt(pct)) })));
+  assert.deepEqual(Object.keys(act([earlier])), ['state', 'market', 'bonus_used', 'plan_usd', 'spent_usd', 'amount_usd', 'monthly_usd', 'ym', 'fee_usd', 'today', 'today_iso', 'window_end', 'next_window', 'last_buy']);
 });
 
 test('month state: the clock is an input, as text, a number or a Date, and is required', () => {

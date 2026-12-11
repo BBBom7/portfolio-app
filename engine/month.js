@@ -12,7 +12,7 @@
  * first month, due from the 1st to the 7th and late after that. Dip-bonus purchases don't count toward the
  * monthly plan.
  *
- * The market-wide extra (`extra_usd`) is 50% of the monthly amount in a dip and 100% in a deep dip.
+ * The market mood is carried as context only. It sizes nothing here: Dip watch alone suggests extra amounts.
  *
  * @param {Settings | null | undefined} settings
  * @param {Prefs | null | undefined} prefs
@@ -57,13 +57,12 @@ export function action(settings, prefs, buys, holdings, temp, now) {
     ? (left_usd < (Number(s.min_order_usd) || 250) ? 'done' : 'partial')
     : firstMonth ? 'first' : d <= 7 ? 'due' : 'late';
   const amount_usd = state === 'done' ? monthly_usd : left_usd;
-  const extra_usd = t.state === 'deep' ? monthly_usd : t.state === 'dip' ? Math.round(monthly_usd * 0.5) : 0;
   const bonus_used = valid.some((b) => String(b.date).slice(0, 7) === ym && b.how === 'bonus');
   const dates = valid.map((b) => String(b.date)).sort();
   const last = dates.length ? dates[dates.length - 1] : null;
   const ld = last ? last.split('-').map(Number) : null;
   return [{
-    state, market: t.state ?? null, bonus_used, plan_usd, spent_usd, amount_usd, extra_usd, monthly_usd, ym,
+    state, market: t.state ?? null, bonus_used, plan_usd, spent_usd, amount_usd, monthly_usd, ym,
     fee_usd: Number(s.fee_per_order_usd) || 0,
     today: day(y, m, d, { weekday: 'long', month: 'long', day: 'numeric' }),
     today_iso: y + '-' + pad(m) + '-' + pad(d),
