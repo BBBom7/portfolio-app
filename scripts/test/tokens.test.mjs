@@ -100,3 +100,37 @@ test('brass is used only where the list above allows it', () => {
     for (const selector of using) assert.ok(BRASS.has(selector), `${file}: "${selector}" uses brass and is not on the list`);
   }
 });
+
+// Step 3, shapes. Card 20 px, sheet 28 px, buttons 16 px, day-marks and inputs 12 px, screen gutters 20 px on a
+// 4-point grid. Depth comes from the surface steps and hairlines, never from a drop shadow.
+const SHAPES = /** @type {const} */ ([
+  ['--r-card', '20px'], ['--r-sheet', '28px'], ['--r-button', '16px'], ['--r-mark', '12px'],
+  ['--space-1', '4px'], ['--space-2', '8px'], ['--space-3', '12px'], ['--space-4', '16px'], ['--space-5', '20px'], ['--space-6', '24px'], ['--space-8', '32px'],
+  ['--space-gutter', '20px'],
+]);
+
+test('the shape and spacing tokens hold the plan\'s values, and are the same in both color schemes', () => {
+  for (const [name, value] of SHAPES) {
+    assert.equal(dark[name], value, name);
+    assert.equal(light[name], undefined, `${name} must not change with the color scheme`);
+  }
+});
+
+test('every corner radius is a shape token: no style sheet writes its own', () => {
+  for (const file of readdirSync(join(REPO, 'app/css')).filter((f) => f.endsWith('.css') && f !== 'tokens.css')) {
+    const radii = rules(read(`app/css/${file}`)).flatMap((r) => [...r.body.matchAll(/border(?:-[a-z]+)*-radius\s*:\s*([^;]+)/g)].map((m) => ({ selector: r.selector, value: m[1].trim() })));
+    assert.ok(radii.length > 0, `${file}: the scan found no corner radius at all`);
+    for (const { selector, value } of radii) assert.match(value, /^(?:var\(--r-(?:card|sheet|button|mark)\)|50%|0)$/, `${file}: "${selector}" has the radius ${value}`);
+  }
+});
+
+test('no drop shadows: depth comes from surface steps and hairlines', () => {
+  for (const file of readdirSync(join(REPO, 'app/css')).filter((f) => f.endsWith('.css'))) {
+    for (const r of rules(read(`app/css/${file}`))) {
+      assert.doesNotMatch(r.body, /text-shadow|drop-shadow\(/, `${file}: "${r.selector}"`);
+      for (const m of r.body.matchAll(/box-shadow\s*:\s*([^;]+)/g)) {
+        for (const layer of m[1].split(/,(?![^(]*\))/)) assert.match(layer, /^\s*(?:none|inset\b)/, `${file}: "${r.selector}" has a drop shadow`);
+      }
+    }
+  }
+});
