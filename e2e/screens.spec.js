@@ -280,3 +280,40 @@ test.describe('official logos in the app', () => {
     await expect(page.getByRole('switch')).toHaveCount(0);
   });
 });
+
+test.describe('motion', () => {
+  /** Counts the moves between screens the page asks the browser for. @param {Page} page */
+  const countTransitions = (page) => page.addInitScript(() => {
+    const real = document.startViewTransition?.bind(document);
+    Object.assign(window, { transitions: 0, canTransition: Boolean(real) });
+    if (real) document.startViewTransition = (/** @type {any} */ update) => { /** @type {any} */ (window).transitions += 1; return real(update); };
+  });
+
+  test('going from one screen to another is one view transition, and the screen that arrives is whole', async ({ page }) => {
+    await countTransitions(page);
+    await page.goto('./?demo=1');
+    test.skip(!(await page.evaluate(() => /** @type {any} */ (window).canTransition)), 'This browser build has no view transitions.');
+    await tab(page, 'Portfolio').click();
+    await expect(page.locator('[data-view="portfolio"]')).toBeVisible();
+    await tab(page, 'Dips').click();
+    await expect(page.locator('[data-view="dips"]')).toBeVisible();
+    expect(await page.evaluate(() => /** @type {any} */ (window).transitions)).toBe(2);
+    await expect(page.locator('[data-view]')).toHaveCount(1);
+    await expect(tab(page, 'Dips')).toHaveAttribute('aria-current', 'page');
+  });
+
+  test('with Reduce Motion on, screens change at once: no view transition, no slide, no roll', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await countTransitions(page);
+    await page.clock.setSystemTime(new Date(BUY_DAY));
+    await page.goto('./?demo=1');
+    await tab(page, 'Portfolio').click();
+    await expect(page.locator('[data-view="portfolio"]')).toBeVisible();
+    await tab(page, 'Today').click();
+    await expect(page.locator('[data-view="today"]')).toBeVisible();
+    expect(await page.evaluate(() => /** @type {any} */ (window).transitions)).toBe(0);
+    expect(await page.locator('.roll-strip').first().evaluate((el) => getComputedStyle(el).transitionDuration)).toBe('0s');
+    await page.getByRole('button', { name: 'See Orders' }).click();
+    expect(await dialog(page).evaluate((el) => getComputedStyle(el).transitionDuration)).toBe('0s');
+  });
+});
