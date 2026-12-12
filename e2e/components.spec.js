@@ -373,3 +373,51 @@ test.describe('components in the light color scheme', () => {
     expect(await sheet.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(await tokenColor(page, '--surface'));
   });
 });
+
+test.describe('fund badges', () => {
+  test('each fund shows its glyph in white on its own tile, and a fund with no badge gets a plain tile with its letters', async ({ page }) => {
+    await open(page);
+    const sheet = page.locator('[data-case="badges"]');
+    const funds = /** @type {Record<string, { glyph: string, color: string, text?: string }>} */ (files.badges.funds);
+    for (const [ticker, b] of Object.entries(funds)) {
+      const el = sheet.locator(`[data-badge="${ticker}"]`);
+      await expect(el).toHaveAttribute('data-glyph', b.glyph);
+      await expect(el).toHaveAttribute('data-hue', b.color);
+      await expect(el).toHaveAttribute('aria-hidden', 'true');
+      const drawn = await el.evaluate((node) => { const s = getComputedStyle(node); return { tile: s.backgroundImage, glyph: s.color, width: node.getBoundingClientRect().width, height: node.getBoundingClientRect().height }; });
+      expect(drawn.tile).toMatch(/^linear-gradient\(/);
+      expect(drawn.glyph).toBe('rgb(255, 255, 255)');
+      expect([drawn.width, drawn.height]).toEqual([52, 52]);
+      if (b.glyph === 'text') await expect(el.locator('text')).toHaveText(/** @type {string} */ (b.text));
+      else expect(await el.locator('svg > *').count()).toBeGreaterThan(0);
+    }
+    // no two demo funds share a tile
+    const tiles = await sheet.locator('[data-badge]').evaluateAll((all) => all.map((n) => getComputedStyle(n).backgroundImage));
+    expect(new Set(tiles).size).toBe(tiles.length);
+
+    const plain = sheet.locator('[data-badge="NEWF"]');
+    await expect(plain).toHaveAttribute('data-hue', 'plain');
+    await expect(plain.locator('text')).toHaveText('NE');
+    expect(await plain.evaluate((n) => getComputedStyle(n).backgroundImage)).toMatch(/^linear-gradient\(/);
+  });
+
+  test('badges sit beside the fund wherever it is named: dip cards, target rows and order tickets', async ({ page }) => {
+    await open(page);
+    for (const dip of result.dips) await expect(page.locator(`[data-dip="${dip.ticker}"] [data-badge="${dip.ticker}"]`)).toBeVisible();
+    for (const p of result.positions) await expect(page.locator(`[data-row="${p.ticker}"] [data-badge="${p.ticker}"]`)).toBeVisible();
+    await page.locator('[data-open="orders"]').click();
+    for (const o of orders) {
+      const el = page.locator(`[data-ticket="${o.ticker}"] [data-badge="${o.ticker}"]`);
+      await expect(el).toBeVisible();
+      expect((/** @type {{ width: number }} */ (await el.boundingBox())).width).toBe(36);
+    }
+  });
+
+  test('a tile keeps its color in the light color scheme', async ({ page }) => {
+    await open(page);
+    const dark = await page.locator('[data-case="badges"] [data-badge]').evaluateAll((all) => all.map((n) => getComputedStyle(n).backgroundImage));
+    await open(page, '&scheme=light');
+    const light = await page.locator('[data-case="badges"] [data-badge]').evaluateAll((all) => all.map((n) => getComputedStyle(n).backgroundImage));
+    expect(light).toEqual(dark);
+  });
+});

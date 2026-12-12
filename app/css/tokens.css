@@ -53,6 +53,7 @@
   --r-mark: 12px;
   --r-small: 7px;   /* a tick box */
   --r-bar: 3px;     /* a bar, its track, a sheet's grip */
+  --r-badge: 31%;   /* a fund badge: 10 px on a 32 px tile, as drawn on the design canvas */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -61,6 +62,27 @@
   --space-6: 24px;
   --space-8: 32px;
   --space-gutter: 20px;
+
+  /* Fund badge tiles, the same in both color schemes: thirteen colors as drawn on the design canvas, each
+     darker than brass, each keeping a white glyph at 4.5:1 or better on all of it. A badge identifies a fund
+     and means nothing else. The plain tile is for a fund with no badge of its own. */
+  --on-badge: #FFFFFF;
+  --badge-shine: rgb(255 255 255 / 24%);   /* a line of light along the tile's top edge, inside it */
+  --badge-rim: rgb(255 255 255 / 7%);
+  --badge-blue: linear-gradient(165deg, #1C75D6, #0057AC);
+  --badge-indigo: linear-gradient(165deg, #3955B8, #213697);
+  --badge-teal: linear-gradient(165deg, #088185, #016264);
+  --badge-green: linear-gradient(165deg, #00873C, #01662C);
+  --badge-cyan: linear-gradient(165deg, #017EA4, #025F7D);
+  --badge-purple: linear-gradient(165deg, #8A469E, #6C287F);
+  --badge-rose: linear-gradient(165deg, #C94467, #A6204B);
+  --badge-amber: linear-gradient(165deg, #BB5704, #904202);
+  --badge-olive: linear-gradient(165deg, #667A28, #4A5C00);
+  --badge-emerald: linear-gradient(165deg, #02856A, #03644F);
+  --badge-red: linear-gradient(165deg, #CD4131, #AA1A0D);
+  --badge-magenta: linear-gradient(165deg, #BD4292, #9B1E74);
+  --badge-violet: linear-gradient(165deg, #7557C9, #5A38A8);
+  --badge-plain: linear-gradient(165deg, #5B6472, #454D5A);
 
   /* Type, the same in both color schemes. The plan's five sizes; tracking as drawn on the design canvas.
      Sizes and weights are separate tokens because the font shorthand would set figures back to proportional. */

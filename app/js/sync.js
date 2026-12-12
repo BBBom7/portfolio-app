@@ -23,6 +23,7 @@ export const FILES = [
   { name: 'sleeves', path: 'data/sleeves.json', needed: false },
   { name: 'prices', path: 'data/prices.json', needed: true },
   { name: 'status', path: 'data/status.json', needed: false },
+  { name: 'badges', path: 'data/badges.json', needed: false },
 ];
 
 const BUYS = 'data/buys.json';

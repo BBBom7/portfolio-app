@@ -3,3 +3,4 @@
 #cases > section { display: grid; gap: 12px; }
 #cases > section > h3 { margin: 0; font-size: 12px; font-weight: 500; color: var(--text-2); }
 [data-case="tabs"] .tabs { position: static; }
+.badge-sheet { display: flex; flex-wrap: wrap; gap: 12px; }

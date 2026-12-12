@@ -104,6 +104,10 @@ export function demoFiles(now) {
     buys,
     prefs: { monthly_usd: null },
     sleeves: [{ key: 'Core', label: 'Wide and home' }, { key: 'Growth', label: 'Software' }, { key: 'Theme', label: 'Ideas' }],
+    badges: { funds: {
+      DEMA: { glyph: 'globe', color: 'blue' }, DEMB: { glyph: 'text', color: 'indigo', text: 'HM' }, DEMC: { glyph: 'code', color: 'teal' },
+      DEMD: { glyph: 'drop', color: 'cyan' }, DEME: { glyph: 'tree', color: 'green' }, DEMF: { glyph: 'gear', color: 'violet' },
+    } },
     prices: { asOf, currency: 'USD', funds, spx: { series: spx, record: 6400 }, crossCheck: {} },
     status: {
       lastRun: ranAt, plannedStart: ranAt, actualStart: ranAt,

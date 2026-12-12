@@ -233,3 +233,8 @@ input[type="checkbox"]:disabled { opacity: 0.45; }
 @media (prefers-reduced-motion: reduce) {
   .roll-strip, .sheet, .sheet-scrim { transition: none; }
 }
+
+/* A fund badge: a white glyph on the fund's colored tile. */
+.badge { flex: none; display: grid; place-items: center; width: var(--badge-size, 32px); height: var(--badge-size, 32px); border-radius: var(--r-badge); background: var(--tile); box-shadow: inset 0 1px 0 var(--badge-shine), inset 0 0 0 1px var(--badge-rim); color: var(--on-badge); }
+.badge svg { width: 58%; height: 58%; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.badge-letters { fill: currentColor; stroke: none; font-size: 9.5px; font-weight: 600; letter-spacing: -0.3px; text-anchor: middle; }

@@ -64,7 +64,7 @@ test('dark is the default, and each scheme tells the browser which one it is', (
 });
 
 test('the light scheme defines every color token the dark one does, and no other', () => {
-  assert.deepEqual(Object.keys(light).sort(), Object.keys(dark).filter((n) => !/^--(?:r-|space-|type-|font$)/.test(n)).sort());
+  assert.deepEqual(Object.keys(light).sort(), Object.keys(dark).filter((n) => !/^--(?:r-|space-|type-|font$|badge-|on-badge$)/.test(n)).sort());
 });
 
 test('the page loads the tokens before the styles that use them', () => {
@@ -107,7 +107,7 @@ test('brass is used only where the list above allows it', () => {
 // at 7 px and bars at 3 px, as drawn on the design canvas. Screen gutters 20 px on a
 // 4-point grid. Depth comes from the surface steps and hairlines, never from a drop shadow.
 const SHAPES = /** @type {const} */ ([
-  ['--r-card', '20px'], ['--r-sheet', '28px'], ['--r-button', '16px'], ['--r-mark', '12px'], ['--r-small', '7px'], ['--r-bar', '3px'],
+  ['--r-card', '20px'], ['--r-sheet', '28px'], ['--r-button', '16px'], ['--r-mark', '12px'], ['--r-small', '7px'], ['--r-bar', '3px'], ['--r-badge', '31%'],
   ['--space-1', '4px'], ['--space-2', '8px'], ['--space-3', '12px'], ['--space-4', '16px'], ['--space-5', '20px'], ['--space-6', '24px'], ['--space-8', '32px'],
   ['--space-gutter', '20px'],
 ]);
@@ -123,7 +123,7 @@ test('every corner radius is a shape token: no style sheet writes its own', () =
   for (const file of readdirSync(join(REPO, 'app/css')).filter((f) => f.endsWith('.css') && f !== 'tokens.css')) {
     const radii = rules(read(`app/css/${file}`)).flatMap((r) => [...r.body.matchAll(/border(?:-[a-z]+)*-radius\s*:\s*([^;]+)/g)].map((m) => ({ selector: r.selector, value: m[1].trim() })));
     assert.ok(radii.length > 0, `${file}: the scan found no corner radius at all`);
-    for (const { selector, value } of radii) for (const corner of value.split(/\s+/)) assert.match(corner, /^(?:var\(--r-(?:card|sheet|button|mark|small|bar)\)|50%|0)$/, `${file}: "${selector}" has the radius ${value}`);
+    for (const { selector, value } of radii) for (const corner of value.split(/\s+/)) assert.match(corner, /^(?:var\(--r-(?:card|sheet|button|mark|small|bar|badge)\)|50%|0)$/, `${file}: "${selector}" has the radius ${value}`);
   }
 });
 
