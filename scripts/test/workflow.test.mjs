@@ -121,12 +121,23 @@ test('WebKit runs beside them in CI: ten minutes at most, and no job waits for i
 
 // Found 12 Dec 2026, on the first push of these workflows: GitHub's "ubuntu-latest" is Ubuntu 26.04, and
 // Playwright 1.60.0 cannot install a browser there ("Playwright does not support chromium on ubuntu26.04-x64").
-// Ubuntu 24.04 is the newest it supports. So each job that downloads a browser names that image.
-test('each job that downloads a browser runs on Ubuntu 24.04, the newest this Playwright supports', () => {
+// Playwright supports Ubuntu 26.04 from 1.61 on. So the version is pinned exactly, at 1.61 or later, and the
+// jobs that download a browser are back on "ubuntu-latest" with every other job. A version that moves by itself,
+// or one older than 1.61, fails here before it fails on the runner.
+test('Playwright is pinned exactly, at a version that can install a browser on Ubuntu 26.04', () => {
+  const version = JSON.parse(read('package.json')).devDependencies['@playwright/test'];
+  const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(version);
+  assert.ok(m, `"${version}" is a range, not one exact version`);
+  assert.ok(Number(m[1]) > 1 || (Number(m[1]) === 1 && Number(m[2]) >= 61), `${version} cannot install a browser on Ubuntu 26.04`);
+  const locked = JSON.parse(read('package-lock.json')).packages;
+  for (const name of ['@playwright/test', 'playwright', 'playwright-core']) assert.equal(locked[`node_modules/${name}`].version, version, `the lockfile holds another ${name}`);
+});
+
+test('each job that downloads a browser runs on ubuntu-latest, and no other job downloads one', () => {
   const browserJobs = /** @type {const} */ ([['deploy test', deploy.jobs.test], ['CI check', ci.jobs.check], ['CI webkit', ci.jobs.webkit]]);
   for (const [name, job] of browserJobs) {
     assert.match(job, /playwright install/, name);
-    assert.match(job, /^ {4}runs-on: ubuntu-24\.04$/m, name);
+    assert.match(job, /^ {4}runs-on: ubuntu-latest$/m, name);
   }
   const all = { ...Object.fromEntries(Object.entries(deploy.jobs).map(([n, t]) => [`deploy ${n}`, t])), ...Object.fromEntries(Object.entries(ci.jobs).map(([n, t]) => [`CI ${n}`, t])) };
   for (const [name, job] of Object.entries(all)) {

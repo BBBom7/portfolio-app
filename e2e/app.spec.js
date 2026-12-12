@@ -303,7 +303,7 @@ test.describe('the lock', () => {
 
 test.describe('unlock with a passkey', () => {
   test('a passkey with PRF unlocks the app, and unlocks it again after a reload', async ({ page, browserName }) => {
-    test.skip(browserName !== 'chromium', 'Needs Chromium\'s virtual passkey provider.');
+    test.skip(browserName !== 'chromium', 'Needs a passkey provider with PRF. Only Chromium\'s has it: Playwright\'s own, for all browsers, answers no extension (tried at 1.65.2).');
     await addPasskeyProvider(page, { prf: true, largeBlob: true });
     await page.goto('./');
     await page.getByRole('button', { name: 'Set Up Face ID' }).click();
@@ -324,7 +324,7 @@ test.describe('unlock with a passkey', () => {
   });
 
   test('without PRF, the key is stored inside the passkey and read back', async ({ page, browserName }) => {
-    test.skip(browserName !== 'chromium', 'Needs Chromium\'s virtual passkey provider.');
+    test.skip(browserName !== 'chromium', 'Needs a passkey provider that stores a key (largeBlob). Only Chromium\'s does: Playwright\'s own, for all browsers, answers no extension (tried at 1.65.2).');
     await addPasskeyProvider(page, { prf: false, largeBlob: true });
     await page.goto('./');
     await page.getByRole('button', { name: 'Set Up Face ID' }).click();
@@ -340,7 +340,7 @@ test.describe('unlock with a passkey', () => {
   });
 
   test('a passkey that returns no key: the app explains Apple Passwords, offers another try, then the passphrase', async ({ page, browserName }) => {
-    test.skip(browserName !== 'chromium', 'Needs Chromium\'s virtual passkey provider.');
+    test.skip(browserName !== 'chromium', 'Needs a passkey provider that says it cannot store a key. Only Chromium\'s can be set so: Playwright\'s own, for all browsers, says nothing either way (tried at 1.65.2).');
     await addPasskeyProvider(page, { prf: false, largeBlob: false });
     await page.goto('./');
     await page.getByRole('button', { name: 'Set Up Face ID' }).click();

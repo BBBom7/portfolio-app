@@ -24,7 +24,9 @@ export default defineConfig({
   // only, and its routes do not see requests from a page a worker controls: in WebKit the app's calls to
   // api.github.com went past the stand-in to the real GitHub (found 11 Dec 2026). So the tests that need the
   // worker (offline, install) and the ones that need Chromium's virtual passkey provider skip WebKit, each
-  // with its reason. Every test, in both browsers, fails if a request to api.github.com misses the stand-in.
+  // with its reason. Playwright's own virtual passkey, which works in every browser, was tried at 1.65.2: it
+  // answers neither PRF nor largeBlob, the two ways the app gets its key, so those three tests still skip.
+  // Every test, in both browsers, fails if a request to api.github.com misses the stand-in.
   //
   // WebKit gates nothing (decided 12 Dec 2026). On the development PC its test build often hangs after the last
   // test, does not reliably report a request that was cut off, and reports requests dropped by a reload as page
