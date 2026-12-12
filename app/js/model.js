@@ -7,6 +7,7 @@
 import { run } from '../../engine/index.js';
 import { quotesFromPrices, marketFromPrices } from '../../job/quotes.js';
 import calendar from '../../job/holidays-london.json' with { type: 'json' };
+import { withAsks } from './ask.js';
 
 /** @import { Inputs, Result } from '../../engine/types.js' */
 /** @import { StoredBuy } from './merge.js' */
@@ -22,16 +23,17 @@ export const HOLIDAYS = /** @type {string[]} */ (calendar.holidays);
 /**
  * @param {Files} files
  * @param {StoredBuy[]} buys  the purchases to count: the stored ones with the phone's unsent changes applied
+ * @param {Record<string, number>} [asks]  live asks typed on the order tickets, by ticker
  * @returns {Inputs}
  */
-export function buildInputs(files, buys) {
+export function buildInputs(files, buys, asks = {}) {
   return {
     plan: files.plan,
     settings: files.settings ?? null,
     holdings: files.holdings ?? [],
     buys,
     prefs: files.prefs ?? null,
-    quotes: quotesFromPrices(files.plan, files.prices, HOLIDAYS),
+    quotes: withAsks(quotesFromPrices(files.plan, files.prices, HOLIDAYS), asks),
     market: marketFromPrices(files.prices),
     sleeves: files.sleeves ?? null,
   };
@@ -41,10 +43,11 @@ export function buildInputs(files, buys) {
  * @param {Files} files
  * @param {StoredBuy[]} buys
  * @param {Date | string | number} now
+ * @param {Record<string, number>} [asks]  live asks typed on the order tickets, by ticker
  * @returns {{ inputs: Inputs, result: Result }}
  */
-export function compute(files, buys, now) {
-  const inputs = buildInputs(files, buys);
+export function compute(files, buys, now, asks = {}) {
+  const inputs = buildInputs(files, buys, asks);
   return { inputs, result: run(inputs, { now }) };
 }
 
