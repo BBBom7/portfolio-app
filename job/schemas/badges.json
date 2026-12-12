@@ -1,20 +1,13 @@
 {
   "type": "object", "required": ["funds"], "additionalProperties": false,
   "properties": {
-    "logos": {
-      "type": "object", "required": ["key"], "additionalProperties": false,
-      "properties": { "key": { "type": "string", "pattern": "^pk_[A-Za-z0-9_-]{8,}$" } }
-    },
     "funds": {
       "type": "object",
       "propertyNames": { "pattern": "^[A-Z0-9.]{1,12}$" },
       "additionalProperties": {
-        "type": "object", "required": ["glyph", "color"], "additionalProperties": false,
+        "type": "object", "required": ["color"], "additionalProperties": false,
         "properties": {
-          "glyph": { "enum": ["globe", "home", "code", "sprout", "chip", "shield", "helix", "bolt", "target", "atom", "gem", "wave", "drop", "tree", "gear", "flask", "sun", "stack", "mountain", "anchor", "text"] },
-          "color": { "enum": ["blue", "indigo", "teal", "green", "cyan", "purple", "rose", "amber", "olive", "emerald", "red", "magenta", "violet"] },
-          "text": { "type": "string", "pattern": "^[A-Z0-9]{1,3}$" },
-          "domain": { "type": "string", "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+$" }
+          "color": { "enum": ["blue", "indigo", "teal", "green", "cyan", "purple", "rose", "amber", "olive", "emerald", "red", "magenta", "violet"] }
         }
       }
     }

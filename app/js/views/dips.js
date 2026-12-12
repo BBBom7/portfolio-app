@@ -1,13 +1,14 @@
 /**
  * Dips: one card for each fund that has dropped enough to be worth optional extra cash, with the drop that
- * set its level as a gauge.
+ * set its level and the three levels as steps.
  *
  * @module app/views/dips
  */
 import { h } from '../dom.js';
 import { usd, shares, percent, weight, day } from '../format.js';
 import { gauge } from '../chart.js';
-import { dipGauge, noExtraReason } from './gauge.js';
+import { dipSteps, stepsLine, noExtraReason } from './gauge.js';
+import { fundId } from './pill.js';
 import { figure } from './figure.js';
 import { icon } from './icons.js';
 
@@ -58,11 +59,11 @@ const dipBehind = (d, asOf) => {
  * @param {Result | null} o.result
  * @param {string | null} o.asOf
  * @param {Parameters<typeof heldBack>[1]} o.status
- * @param {(ticker: string, size?: number) => Node | null} o.badge
+ * @param {(ticker: string) => Node | null} o.pill
  * @param {(ticker: string) => void} o.onBought   "I Bought Some": opens a purchase for this fund
  * @returns {HTMLElement}
  */
-export function dipsView({ result, asOf, status, badge, onBought }) {
+export function dipsView({ result, asOf, status, pill, onBought }) {
   if (!result) return h('section', { 'data-view': 'dips' }, h('h2', { class: 'screen-title', text: 'Dips' }), h('p', { text: 'The data has not been loaded on this phone yet.' }));
   const dips = result.dips;
   return h('section', { 'data-view': 'dips' },
@@ -72,14 +73,12 @@ export function dipsView({ result, asOf, status, badge, onBought }) {
     h('div', { class: 'dip-list' }, dips.map((d) => {
       const g = gauge(d), other = d.set_by === '1m' ? d.quarter : d.month, held = heldBack(d.ticker, status);
       return h('article', { class: 'card dip-full', 'data-dip': d.ticker, 'aria-label': `${d.ticker} ${d.level_name}` },
-        h('div', { class: 'fund-id' }, badge(d.ticker, 36),
-          h('span', { class: 'fund-names' }, h('strong', { text: d.ticker }), d.label && h('span', { class: 'quiet small', text: d.label })),
-          h('span', { class: 'dip-level', text: d.level_name })),
+        fundId(pill(d.ticker), d.label, h('span', { class: 'dip-level', text: d.level_name })),
         h('p', { class: 'dip-drop' },
           figure(`${MINUS}${pct(d.set_drop)}`, () => dipBehind(d, asOf), { class: 'figure', id: `dip-${d.ticker}` }),
           h('span', { class: 'quiet', text: g.period })),
-        dipGauge(d),
-        h('p', { class: 'gauge-scale quiet', 'data-scale': '', text: `Marks: good from ${pct(g.thresholds[0])}, very good from ${pct(g.thresholds[1])}, exceptional from ${pct(g.thresholds[2])}.` }),
+        dipSteps(d),
+        h('p', { class: 'steps-line', 'data-steps-line': '', text: stepsLine(d) }),
         h('dl', { class: 'facts tight' },
           other != null && h('div', { class: 'fact' }, h('dt', { text: d.set_by === '1m' ? 'Three months' : 'One month' }), h('dd', { text: percent(other) })),
           h('div', { class: 'fact' }, h('dt', { text: 'Suggested extra' }), h('dd', { 'data-extra': '', text: d.no_extra ? `None: ${noExtraReason(d)}` : range(d.range_low, d.range_high, (n) => usd(n, 0)) })),

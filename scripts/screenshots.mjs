@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Takes the screenshot set: every screen, at four iPhone sizes, in the dark and the light color scheme.
-// Demo mode only: the made-up funds, a fixed moment, and no request to GitHub or to the logo service.
+// Demo mode only: the made-up funds, a fixed moment, and no request to GitHub or to any other host.
 //
 // The main set is drawn by WebKit, Safari's engine, with Playwright's iPhone settings. --engine=chromium draws
 // the same set as a second check. --full adds one picture of each whole screen, top to bottom, at 393 wide.

@@ -3,6 +3,7 @@
  *
  * @module app/views/bars
  */
+import { fundId } from './pill.js';
 import { h } from '../dom.js';
 import { targetBar } from '../chart.js';
 import { usd, weight } from '../format.js';
@@ -28,18 +29,18 @@ export function gapText(gapUsd) {
  * @param {number} o.target          percent of the portfolio
  * @param {number | null} [o.gapUsd] dollars under (positive) or over (negative) the target
  * @param {number} o.scale           the weight a full bar stands for, the same for every row in the list
- * @param {Node | null} [o.badge]
+ * @param {Node | null} [o.pill]        a fund's pill, which then stands for its name
  * @param {string} [o.id]            a name the tests can find the row by
  * @param {string} [o.extra]         one more line under the bar: shares, value and gain
  * @param {boolean} [o.holding]      the row is a fund
  * @param {() => Behind} [o.behind]  what a tap on the row opens
  * @returns {HTMLElement}
  */
-export function targetRow({ name, detail, weight: w, target, gapUsd, scale, badge, id, extra, holding, behind }) {
+export function targetRow({ name, detail, weight: w, target, gapUsd, scale, pill, id, extra, holding, behind }) {
   const bar = targetBar({ weight: w, target }, scale), gap = gapText(gapUsd);
   const inside = [
     h('span', { class: 'target-head' },
-      h('span', { class: 'fund-id' }, badge, h('span', { class: 'fund-names' }, h('strong', { text: name }), detail && h('span', { class: 'quiet small', text: detail }))),
+      pill ? fundId(pill, detail) : h('span', { class: 'fund-id' }, h('span', { class: 'fund-names' }, h('strong', { text: name }), detail && h('span', { class: 'quiet small', text: detail }))),
       h('span', { class: 'target-figures' }, h('strong', { text: weight(w) }), h('span', { class: 'quiet small', text: `Target ${weight(target)}` }))),
     h('span', { class: 'target-bar', role: 'img', 'aria-label': `${weight(w)} of the portfolio, against a target of ${weight(target)}.`, vars: { '--fill': `${bar.fill}%`, '--mark': `${bar.mark}%` } },
       h('span', { class: 'bar-track' }), h('span', { class: 'bar-fill' }), h('span', { class: 'bar-mark' })),

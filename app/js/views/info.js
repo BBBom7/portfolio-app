@@ -25,7 +25,6 @@ import { APPEARANCES } from '../appearance.js';
  * @property {boolean} standalone                 opened from the Home Screen
  * @property {boolean} busy                       a sync is running
  * @property {number | null} monthly              the monthly amount in use
- * @property {{ on: boolean } | null} logos       the official-logos switch; null when the data names no logo service
  * @property {'dark' | 'light' | 'auto'} appearance
  */
 
@@ -36,7 +35,6 @@ import { APPEARANCES } from '../appearance.js';
  * @property {() => void} replaceToken
  * @property {() => void} showInstall
  * @property {(on: boolean) => void} setDemo
- * @property {(on: boolean) => void} setLogos
  * @property {(choice: 'dark' | 'light' | 'auto') => void} setAppearance
  */
 
@@ -98,9 +96,6 @@ export function infoView(f, actions) {
     h('h3', { text: 'Settings' }),
     h('ul', { class: 'row-group' },
       navRow('Appearance', chooseAppearance, { value: current.label, id: 'appearance' }),
-      f.logos && h('li', null, h('label', { class: 'switch-row' },
-        h('span', null, h('span', { text: 'Official logos' }), h('span', { class: 'quiet small', text: 'Each issuer\u2019s logo is asked of Logo.dev by its web domain. Off, the badges show.' })),
-        h('input', { type: 'checkbox', role: 'switch', checked: f.logos.on, 'data-setting': 'logos', onchange: (/** @type {Event} */ e) => actions.setLogos(/** @type {HTMLInputElement} */ (e.currentTarget).checked) }))),
       !f.demo && navRow('Replace Token', () => actions.replaceToken(), { id: 'replace-token', dialog: false }),
       !f.standalone && navRow('Add to Home Screen', () => actions.showInstall(), { id: 'install' })),
     h('dl', { class: 'facts' },

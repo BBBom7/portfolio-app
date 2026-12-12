@@ -1,39 +1,46 @@
-// The geometry behind the charts: where a gauge's fill and ticks sit, how a line is scaled into its box, the
+// The geometry behind the charts: a dip gauge's three steps, how a line is scaled into its box, the
 // portfolio's value day by day. Made-up figures throughout.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { gauge, targetBar, linePath, valueSeries, bandPaths, moves } from '../js/chart.js';
 
-const dip = (/** @type {object} */ o) => /** @type {any} */ ({ t1: 12, t2: 20, t3: 30, set_by: '1m', set_drop: 15, ...o });
+const dip = (/** @type {object} */ o) => /** @type {any} */ ({ t1: 12, t2: 20, t3: 30, set_by: '1m', set_drop: 15, level: 1, ...o });
 
-test('a dip gauge runs to 1.2 times the exceptional threshold, with a tick at each threshold', () => {
+test('a dip gauge is three steps, each named with where it starts; the steps up to the level are reached', () => {
   const g = gauge(dip({}));
   assert.deepEqual(g.thresholds, [12, 20, 30]);
-  assert.equal(g.max, 36);
-  assert.deepEqual(g.ticks, [33.3, 55.6, 83.3]);
-  assert.equal(g.fill, 41.7);          // 15 of 36
   assert.equal(g.period, '1 month');
+  assert.deepEqual(g.steps, [
+    { name: 'Good', from: 12, reached: true },
+    { name: 'Very good', from: 20, reached: false },
+    { name: 'Exceptional', from: 30, reached: false },
+  ]);
+  assert.deepEqual(g.next, { name: 'Very good', at: 20 });
+  assert.deepEqual(gauge(dip({ level: 2, set_drop: 21 })).steps.map((s) => s.reached), [true, true, false]);
+  assert.deepEqual(gauge(dip({ level: 2, set_drop: 21 })).next, { name: 'Exceptional', at: 30 });
 });
 
-test('a level set by the three-month drop is drawn against the three-month thresholds, 1.5 times as far', () => {
-  const g = gauge(dip({ set_by: '3m', set_drop: 36.2 }));
-  assert.deepEqual(g.thresholds, [18, 30, 45]);
-  assert.equal(g.max, 54);
-  assert.deepEqual(g.ticks, [33.3, 55.6, 83.3]);
-  assert.equal(g.fill, 67);            // the design canvas draws this dip at 67%
+test('a level set by the three-month drop is shown against the three-month thresholds, 1.5 times as far', () => {
+  const g = gauge(dip({ set_by: '3m', set_drop: 36.2, level: 2, t1: 10, t2: 15, t3: 22 }));
+  assert.deepEqual(g.thresholds, [15, 22.5, 33]);
+  assert.deepEqual(g.steps.map((s) => s.from), [15, 22.5, 33]);
+  assert.deepEqual(g.next, { name: 'Exceptional', at: 33 });
   assert.equal(g.period, '3 months');
 });
 
-test('a drop past the end of the gauge fills it and no more; a drop that cannot be read fills nothing', () => {
-  assert.equal(gauge(dip({ set_drop: 80 })).fill, 100);
-  assert.equal(gauge(dip({ set_drop: Number.NaN })).fill, 0);
-  assert.equal(gauge(dip({ set_drop: -3 })).fill, 0);
+test('at the deepest level every step is reached and there is no next one', () => {
+  const g = gauge(dip({ level: 3, set_drop: 80 }));
+  assert.deepEqual(g.steps.map((s) => s.reached), [true, true, true]);
+  assert.equal(g.next, null);
 });
 
-test('a target bar: the weight as a fill and the target as a mark, on one scale for the whole list', () => {
-  assert.deepEqual(targetBar({ weight: 30, target: 40 }, 50), { fill: 60, mark: 80 });
-  assert.deepEqual(targetBar({ weight: 70, target: 40 }, 50), { fill: 100, mark: 80 });
-  assert.deepEqual(targetBar({ weight: 0, target: 10 }, 0), { fill: 0, mark: 0 });
+test('the level is the engine\'s: the steps never work it out again from the drop', () => {
+  // a drop the app cannot read, or one that looks past a threshold, changes nothing: the engine said level 1
+  for (const set_drop of [Number.NaN, 29.99, 80, -3]) assert.deepEqual(gauge(dip({ set_drop })).steps.map((s) => s.reached), [true, false, false]);
+  // a level outside 1 to 3 lights nothing it should not
+  assert.deepEqual(gauge(dip({ level: 0 })).steps.map((s) => s.reached), [false, false, false]);
+  assert.deepEqual(gauge(dip({ level: 7 })).steps.map((s) => s.reached), [true, true, true]);
+  assert.deepEqual(gauge(dip({ level: undefined })).steps.map((s) => s.reached), [false, false, false]);
 });
 
 test('a line fills its box: the lowest value on the bottom edge, the highest on the top, first to last across', () => {

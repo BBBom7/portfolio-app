@@ -43,14 +43,14 @@ const fundBehind = (p, asOf) => ({
  * @param {Result | null} o.result
  * @param {string | null} o.asOf
  * @param {ReturnType<typeof valueSeries>} o.series
- * @param {(ticker: string, size?: number) => Node | null} o.badge
+ * @param {(ticker: string) => Node | null} o.pill
  * @returns {HTMLElement}
  */
-export function portfolioView({ result, asOf, series, badge }) {
+export function portfolioView({ result, asOf, series, pill }) {
   if (!result) return h('section', { 'data-view': 'portfolio' }, h('h2', { class: 'screen-title', text: 'Portfolio' }), h('p', { text: 'The data has not been loaded on this phone yet.' }));
   const summary = result.summary[0], facts = result.proj_facts[0], up = summary.gain >= 0;
   const hero = h('span', { class: 't-hero' });
-  roll(hero, usd(summary.total), 'value');
+  roll(hero, usd(summary.total, 0), 'value');   // whole dollars; the sheet behind the figure has the cents
   const scale = barScale(result.positions), sleeveScale = barScale(result.sleeves);
   const first = series.points[0], lastPoint = series.points[series.points.length - 1];
 
@@ -62,7 +62,7 @@ export function portfolioView({ result, asOf, series, badge }) {
         title: 'Portfolio value',
         inputs: [['Total', usd(summary.total)], ['Invested', usd(summary.invested)], ['Gain', gainText(summary.gain, summary.gain_pct)], ['Funds owned', String(summary.owned)], ['Prices from', day(asOf)]],
         rule: 'totals',
-      }), { class: 'hero-button', label: `Portfolio value, ${usd(summary.total)}` }),
+      }), { class: 'hero-button', label: `Portfolio value, ${usd(summary.total, 0)}` }),
       summary.invested > 0 && h('p', { class: 'moves' }, figure([arrow(up ? 'up' : 'down'), `${gainText(summary.gain, summary.gain_pct)} since purchase`], () => ({
         title: 'Gain',
         inputs: [['Value', usd(summary.total)], ['Invested, fees included', usd(summary.invested)], ['Gain', gainText(summary.gain, summary.gain_pct)]],
@@ -91,7 +91,7 @@ export function portfolioView({ result, asOf, series, badge }) {
     h('section', null,
       h('h3', { text: 'Funds' }),
       h('ul', { class: 'targets' }, result.positions.map((p) => targetRow({
-        name: p.ticker, detail: p.label, weight: p.weight, target: p.target, gapUsd: p.gap_usd, scale, badge: badge(p.ticker), id: p.ticker, holding: true,
+        name: p.ticker, detail: p.label, weight: p.weight, target: p.target, gapUsd: p.gap_usd, scale, pill: pill(p.ticker), id: p.ticker, holding: true,
         extra: p.shares > 0 ? `${shares(p.shares)} shares, ${usd(p.value)}. Gain ${gainText(p.gain, p.gain_pct)}.` : 'Not bought yet.',
         behind: () => fundBehind(p, asOf),
       })))),

@@ -11,7 +11,7 @@ The public half of CapitalOS, a personal portfolio tracker: the installable iPho
 - **Jobs run pinned.** `job/` is run from the private repo at a fixed commit. Keep its command-line interface stable, and note any change in the commit message, because the pin moves only by a reviewed change.
 - **Every rule has a test,** and every rule is described in `RULES.md` with made-up examples.
 - **Relative URLs.** The app lives under `/portfolio-app/`.
-- **Content Security Policy:** this site's own files and `https://api.github.com`, plus images from the chosen logo service's host only.
+- **Content Security Policy:** this site's own files and `https://api.github.com`, and nothing else. No picture, font or script comes from another host.
 - Plain American English in code, docs and interface text.
 
 ## Layout

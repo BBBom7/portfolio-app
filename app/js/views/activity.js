@@ -45,10 +45,10 @@ export function byMonth(buys) {
  * @param {StoredBuy[]} o.buys       the purchases, waiting ones included
  * @param {Set<string>} o.waiting    ids not yet stored on GitHub
  * @param {boolean} o.ready          whether the plan is loaded, so a purchase can be added
- * @param {(ticker: string, size?: number) => Node | null} o.badge
+ * @param {(ticker: string) => Node | null} o.pill
  * @returns {HTMLElement}
  */
-export function activityView({ buys, waiting, ready, badge }) {
+export function activityView({ buys, waiting, ready, pill }) {
   return h('section', { 'data-view': 'activity' },
     h('h2', { class: 'screen-title', text: 'Activity' }),
     ready && h('a', { class: 'button primary', href: '#purchase/new', text: 'Add Purchase' }),
@@ -63,9 +63,9 @@ export function activityView({ buys, waiting, ready, badge }) {
         }), { id: `month-${g.ym}`, class: 'strong' })),
       h('ul', { class: 'purchases' }, g.buys.map((b) => {
         const inside = [
-          h('span', { class: 'fund-id' }, badge(String(b.ticker)),
+          h('span', { class: 'fund-id' },
             h('span', { class: 'fund-names' },
-              h('strong', { text: String(b.ticker) }),
+              pill(String(b.ticker)),
               h('span', { class: 'quiet small purchase-detail', text: `${day(b.date)} \u00b7 ${shares(Number(b.shares))} shares at ${usd(Number(b.price))}, fee ${usd(Number(b.fee) || 0)}. ${howLabel(b.how)}.` }))),
           h('span', { class: 'purchase-side' },
             h('strong', { text: usd(cost(b)) }),

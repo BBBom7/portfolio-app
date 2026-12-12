@@ -1,5 +1,5 @@
 // The contrast check (Phase 4, step 10): WCAG AA, 4.5:1 for text and 3:1 for large text and chart marks, over
-// every text and chart color in both color schemes and over every badge tile with its white glyph.
+// every text and chart color in both color schemes and over every ticker pill with its white ticker.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { contrast, over, readTokens, check, PAIRS, EDGES } from '../contrast-check.mjs';
@@ -22,9 +22,9 @@ test('every color token is either checked or named as an edge that carries no me
   const { dark, light } = readTokens();
   const colors = Object.keys(dark).filter((n) => /^#|^rgb\(|^linear-gradient/.test(dark[n]));
   assert.ok(colors.length >= 30, 'the scan found too few colors to be reading the tokens');
-  // the badge tiles and their white glyph are checked tile by tile, at both ends: see the last test
-  const used = new Set(['--on-badge', ...PAIRS.flatMap((p) => [p.fg, ...(Array.isArray(p.bg) ? p.bg : [p.bg])]), ...EDGES.map((e) => e.fg), ...EDGES.map((e) => e.bg)]);
-  for (const name of colors) assert.ok(used.has(name) || name.startsWith('--badge-'), `${name} is in the tokens and in no check`);
+  // the ticker pills and their white ticker are checked color by color, at both ends: see the last test
+  const used = new Set(['--on-pill', ...PAIRS.flatMap((p) => [p.fg, ...(Array.isArray(p.bg) ? p.bg : [p.bg])]), ...EDGES.map((e) => e.fg), ...EDGES.map((e) => e.bg)]);
+  for (const name of colors) assert.ok(used.has(name) || /^--pill-[a-z]+$/.test(name) && dark[name].startsWith('linear-gradient'), `${name} is in the tokens and in no check`);
   for (const name of Object.keys(light)) if (/^#|^rgb\(/.test(light[name])) assert.ok(used.has(name), `${name} (light) is in no check`);
 });
 
@@ -44,8 +44,8 @@ test('every text and chart pair passes in both color schemes', () => {
   assert.equal(light('--hero-text-2', '--hero-bg'), 7.6);
 });
 
-test('a white glyph keeps 4.5:1 on both ends of every badge tile', () => {
-  const badges = check().filter((r) => r.kind === 'badge');
-  assert.equal(badges.length, 28, 'thirteen colors and the plain tile, two ends each');
-  for (const r of badges) assert.ok(r.pass && r.ratio >= 4.5, `${r.bg}: ${r.ratio.toFixed(2)}`);
+test('a white ticker keeps 4.5:1 on both ends of every fund\'s pill', () => {
+  const pills = check().filter((r) => r.kind === 'pill');
+  assert.equal(pills.length, 28, 'thirteen colors and the plain pill, two ends each');
+  for (const r of pills) assert.ok(r.pass && r.ratio >= 4.5, `${r.bg}: ${r.ratio.toFixed(2)}`);
 });

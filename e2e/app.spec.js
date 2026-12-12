@@ -441,7 +441,7 @@ test.describe('what leaves the phone, and what stays readable on it', () => {
     github.setFile('data/plan.json', demo.plan.map((/** @type {any} */ p) => ({ ...p, label: `Marker ${p.ticker} Zeta` })));
     github.setFile('data/settings.json', { ...demo.settings, monthly_usd: 7654321 });
     github.setFile('data/buys.json', [...demo.buys, { id: 'uniquemarkerid000001', date: '2027-02-09', ticker: 'DEMA', shares: 31337, price: 9876.54321, fee: 2, how: 'manual' }]);
-    github.setFile('data/badges.json', { funds: { ...demo.badges.funds, DEMA: { glyph: 'text', color: 'blue', text: 'ZQ9', domain: 'marker-issuer.example' } } });
+    github.setFile('data/badges.json', { funds: { ...demo.badges.funds, ZQ9MARKER: { color: 'rose' } } });
     await page.goto('./');
     await choosePassphrase(page);
     await enterToken(page, token);
@@ -467,7 +467,7 @@ test.describe('what leaves the phone, and what stays readable on it', () => {
     for (const mark of marks.slice(0, 10)) expect(everything, `"${mark}" is readable`).not.toContain(mark);
     // the demo's own words are in the app's code, which the cache holds; they must not be in the stored data
     const stored = JSON.stringify(dump.databases) + dump.local + dump.session;
-    for (const mark of [...marks, 'DEMA', '"ticker"', 'monthly_usd', 'portfolio-data', 'asOf', 'ZQ9', 'marker-issuer', 'glyph']) expect(stored, `"${mark}" is readable in the offline copy`).not.toContain(mark);
+    for (const mark of [...marks, 'DEMA', '"ticker"', 'monthly_usd', 'portfolio-data', 'asOf', 'ZQ9MARKER', '"color"', '"funds"']) expect(stored, `"${mark}" is readable in the offline copy`).not.toContain(mark);
   });
 
   test('the published engine files are identical to engine/ at the commit the site was made from', async ({ request }) => {

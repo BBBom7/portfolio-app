@@ -14,6 +14,7 @@ import { roll } from './roll.js';
 import { arrow } from './icons.js';
 import { sparkline, chartSpan } from './charts.js';
 import { dipCard } from './gauge.js';
+import { fundId } from './pill.js';
 
 /** @import { Result, Action, Order, OrderTotal } from '../../../engine/types.js' */
 /** @import { Move, valueSeries } from '../chart.js' */
@@ -82,17 +83,17 @@ function moveFigure(move, over, id) {
  * @param {Date | string | number} o.now  the moment, for today's buying session
  * @param {ReturnType<typeof valueSeries>} o.series  the portfolio's value day by day
  * @param {{ day: Move | null, month: Move | null }} o.moves
- * @param {(ticker: string, size?: number) => Node | null} o.badge
+ * @param {(ticker: string) => Node | null} o.pill
  * @param {(opener: HTMLElement) => void} o.onSeeOrders
  * @returns {HTMLElement}
  */
-export function todayView({ result, asOf, holidays, now, series, moves, badge, onSeeOrders }) {
+export function todayView({ result, asOf, holidays, now, series, moves, pill, onSeeOrders }) {
   if (!result) return h('section', { 'data-view': 'today' }, h('h2', { class: 'screen-title', text: 'Today' }), h('p', { text: 'The data has not been loaded on this phone yet.' }));
   const action = result.action[0], summary = result.summary[0], total = result.order_total[0], orders = result.buy_plan;
   const d = decide(action, orders, total, holidays);
 
   const hero = h('span', { class: d.buy ? 't-hero compact' : 't-hero' });
-  roll(hero, usd(summary.total), 'value');
+  roll(hero, usd(summary.total, 0), 'value');   // whole dollars; the sheet behind the figure has the cents
   const last = series.points.slice(-30);
 
   return h('section', { 'data-view': 'today' },
@@ -100,7 +101,7 @@ export function todayView({ result, asOf, holidays, now, series, moves, badge, o
 
     d.buy && orders.length > 0 && h('section', { class: 'card orders-card', 'aria-label': 'Orders' },
       h('ul', { class: 'order-rows' }, orders.map((o) => h('li', { 'data-order': o.ticker },
-        h('div', { class: 'fund-id' }, badge(o.ticker, 36), h('span', { class: 'fund-names' }, h('strong', { text: o.ticker }), o.label && h('span', { class: 'quiet small', text: o.label }))),
+        fundId(pill(o.ticker), o.label),
         h('p', { class: 'order-sum' },
           figure(usd(o.cost), () => ({
             title: `${o.ticker} order`,
@@ -127,7 +128,7 @@ export function todayView({ result, asOf, holidays, now, series, moves, badge, o
             ['Total', usd(summary.total)], ['Invested', usd(summary.invested)], summary.gain_pct != null && ['Gain', `${usd(summary.gain)} (${percent(summary.gain_pct)})`], ['Prices from', day(asOf)],
           ],
           rule: 'totals',
-        }), { class: 'hero-button', label: `Portfolio value, ${usd(summary.total)}` })),
+        }), { class: 'hero-button', label: `Portfolio value, ${usd(summary.total, 0)}` })),
       (moves.day || moves.month) && h('p', { class: 'moves' }, moves.day && moveFigure(moves.day, 'today', 'move-day'), moves.month && moveFigure(moves.month, 'this month', 'move-month')),
       !d.buy && last.length > 1 && sparkline(last.map((p) => p.value), `Portfolio value from ${day(last[0].date)} to ${day(last[last.length - 1].date)}`),
       !d.buy && last.length > 1 && chartSpan(day(last[0].date), day(last[last.length - 1].date))),
@@ -136,5 +137,5 @@ export function todayView({ result, asOf, holidays, now, series, moves, badge, o
       h('div', { class: 'block-head' },
         h('h3', { text: `${result.dips.length} ${result.dips.length === 1 ? 'dip' : 'dips'} open` }),
         h('a', { class: 'pill', href: '#dips', text: 'See Dips' })),
-      !d.buy && h('div', { class: 'dip-cards' }, result.dips.slice(0, 2).map((dip) => dipCard(dip, { href: '#dips', badge: badge(dip.ticker) })))));
+      !d.buy && h('div', { class: 'dip-cards' }, result.dips.slice(0, 2).map((dip) => dipCard(dip, { href: '#dips', pill: pill(dip.ticker) })))));
 }

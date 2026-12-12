@@ -12,8 +12,7 @@ const DIGIT = /\d/;
 const shapes = new WeakMap();
 
 /**
- * Shows `text` (for example "$5,737.19") in `el` as rolling digits. The cents, from the dot on, are marked so
- * the styles can set them smaller and quieter.
+ * Shows `text` (for example "$5,737") in `el` as rolling digits.
  *
  * @param {HTMLElement} el
  * @param {string} text
@@ -32,11 +31,9 @@ export function roll(el, text, id) {
   plain.textContent = text;
   if (shapes.get(el) !== shape) {
     shapes.set(el, shape);
-    let cents = false;
     digitsEl.replaceChildren(...chars.map((c) => {
-      if (c === '.') cents = true;
-      if (!DIGIT.test(c)) return h('span', { class: cents ? 'roll-cents' : null, text: c });
-      return h('span', { class: cents ? 'roll-digit roll-cents' : 'roll-digit' },
+      if (!DIGIT.test(c)) return h('span', { text: c });
+      return h('span', { class: 'roll-digit' },
         h('span', { class: 'roll-space', text: '0' }),
         h('span', { class: 'roll-strip' }, ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => h('span', { text: d }))));
     }));

@@ -77,6 +77,13 @@ const ROLES = /** @type {const} */ ([
   ['--hero-text-2', '#9AA3B2', '#9AA3B2'],
   ['--hero-line', 'rgb(255 255 255 / 8%)', 'rgb(255 255 255 / 8%)'],
   ['--hero-shadow', 'none', '0 18px 40px -22px rgb(11 14 20 / 60%)'],
+  // 12 Dec 2026, the polish round: "Mark Filled" is a filled button that is not the one brass action; a dip level
+  // that has been reached is filled in the text color; a filled order carries a check on a green dot
+  ['--fill-2', '#2A3240', '#0B0E14'],
+  ['--on-fill-2', '#F2F4F8', '#FFFFFF'],
+  ['--step-on', '#F2F4F8', '#0B0E14'],
+  ['--on-step-on', '#0A0D13', '#FFFFFF'],
+  ['--on-gain', '#0A0D13', '#FFFFFF'],
 ]);
 
 test('brass and ink by role: the dark scheme as it always was, the light scheme as direction 8 draws it', () => {
@@ -112,7 +119,7 @@ test('dark is the default, and each scheme tells the browser which one it is', (
 });
 
 test('the light scheme defines every color token the dark one does, and no other', () => {
-  assert.deepEqual(Object.keys(light).sort(), Object.keys(dark).filter((n) => !/^--(?:r-|space-|type-|font$|badge-|on-badge$|logo-tile$)/.test(n)).sort());
+  assert.deepEqual(Object.keys(light).sort(), Object.keys(dark).filter((n) => !/^--(?:r-|space-|type-|font$|pill-|on-pill$)/.test(n)).sort());
 });
 
 test('the page loads the tokens before the styles that use them', () => {
@@ -156,7 +163,7 @@ test('brass is used only where the list above allows it', () => {
 // at 7 px and bars at 3 px, as drawn on the design canvas. Screen gutters 20 px on a
 // 4-point grid. Depth comes from the surface steps and hairlines, never from a drop shadow.
 const SHAPES = /** @type {const} */ ([
-  ['--r-card', '20px'], ['--r-sheet', '28px'], ['--r-button', '16px'], ['--r-mark', '12px'], ['--r-small', '7px'], ['--r-bar', '3px'], ['--r-badge', '31%'],
+  ['--r-card', '20px'], ['--r-sheet', '28px'], ['--r-button', '16px'], ['--r-mark', '12px'], ['--r-small', '7px'], ['--r-bar', '3px'], ['--r-pill', '999px'],
   ['--space-1', '4px'], ['--space-2', '8px'], ['--space-3', '12px'], ['--space-4', '16px'], ['--space-5', '20px'], ['--space-6', '24px'], ['--space-8', '32px'],
   ['--space-gutter', '20px'],
 ]);
@@ -172,23 +179,28 @@ test('every corner radius is a shape token: no style sheet writes its own', () =
   for (const file of readdirSync(join(REPO, 'app/css')).filter((f) => f.endsWith('.css') && f !== 'tokens.css')) {
     const radii = rules(read(`app/css/${file}`)).flatMap((r) => [...r.body.matchAll(/border(?:-[a-z]+)*-radius\s*:\s*([^;]+)/g)].map((m) => ({ selector: r.selector, value: m[1].trim() })));
     assert.ok(radii.length > 0, `${file}: the scan found no corner radius at all`);
-    for (const { selector, value } of radii) for (const corner of value.split(/\s+/)) assert.match(corner, /^(?:var\(--r-(?:card|sheet|button|mark|small|bar|badge)\)|50%|0)$/, `${file}: "${selector}" has the radius ${value}`);
+    for (const { selector, value } of radii) for (const corner of value.split(/\s+/)) assert.match(corner, /^(?:var\(--r-(?:card|sheet|button|mark|small|bar|pill)\)|50%|0)$/, `${file}: "${selector}" has the radius ${value}`);
   }
 });
 
-// One drop shadow is allowed, by B's direction of 12 Dec 2026: the ink decision card on Today in the light color
-// scheme. It is a token, none in the dark scheme, and only that card may use it.
-test('no drop shadows but one: the ink decision card in the light scheme', () => {
-  let heroes = 0;
+// Two drop shadows are allowed, both by B's direction of 12 Dec 2026: the ink decision card on Today in the light
+// color scheme, and one soft pixel under a ticker pill. Each is a token, and only its own part may use it.
+test('no drop shadows but two: the ink decision card in the light scheme, and a soft pixel under a pill', () => {
+  let heroes = 0, pills = 0;
   for (const file of readdirSync(join(REPO, 'app/css')).filter((f) => f.endsWith('.css'))) {
     for (const r of rules(read(`app/css/${file}`))) {
       assert.doesNotMatch(r.body, /text-shadow|drop-shadow\(/, `${file}: "${r.selector}"`);
       for (const m of r.body.matchAll(/(?:^|[;\s])box-shadow\s*:\s*([^;]+)/g)) {
         if (m[1].trim() === 'var(--hero-shadow)') { assert.equal(r.selector, '.orders-card', `${file}: "${r.selector}" uses the card's shadow`); heroes += 1; continue; }
-        for (const layer of m[1].split(/,(?![^(]*\))/)) assert.match(layer, /^\s*(?:none|inset\b)/, `${file}: "${r.selector}" has a drop shadow`);
+        for (const layer of m[1].split(/,(?![^(]*\))/)) {
+          if (layer.trim() === 'var(--pill-shadow)') { assert.equal(r.selector, '.ticker-pill', `${file}: "${r.selector}" uses the pill's shadow`); pills += 1; continue; }
+          assert.match(layer, /^\s*(?:none|inset\b)/, `${file}: "${r.selector}" has a drop shadow`);
+        }
       }
     }
   }
   assert.equal(heroes, 1);
+  assert.equal(pills, 1);
   assert.equal(dark['--hero-shadow'], 'none');
+  assert.equal(dark['--pill-shadow'], '0 1px 1px rgb(11 14 20 / 20%)');
 });

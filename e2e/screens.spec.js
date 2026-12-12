@@ -1,6 +1,5 @@
 // The six screens as B uses them: every Phase 3 function reachable, every figure opening what is behind it,
-// the month's orders ticked off from the sheet, and the deferred minors M2 and M8.
-import { readFileSync } from 'node:fs';
+// the month's orders marked filled from the sheet, and the deferred minors M2 and M8.
 import { test, expect, app, setUp, unlock, setHidden, choosePassphrase, enterToken, demo, VALUE, NOW, TOKEN } from './helpers.js';
 import { demoFiles } from '../app/js/demo.js';
 import { compute } from '../app/js/model.js';
@@ -80,7 +79,7 @@ test.describe('figures', () => {
     await page.clock.setSystemTime(new Date(BUY_DAY));
     await page.goto('./?demo=1');
     const files = demoFiles(BUY_DAY), result = compute(files, files.buys, BUY_DAY).result;
-    await page.getByRole('button', { name: `Portfolio value, ${usd(result.summary[0].total)}` }).click();
+    await page.getByRole('button', { name: `Portfolio value, ${usd(result.summary[0].total, 0)}` }).click();
     const sheet = dialog(page);
     await expect(sheet).toHaveAccessibleName('Portfolio value');
     for (const p of result.positions.filter((x) => x.shares > 0)) await expect(sheet.locator('.fact', { hasText: `${p.ticker}:` }).locator('dd')).toHaveText(usd(p.value));
@@ -98,7 +97,7 @@ test.describe('figures', () => {
 });
 
 test.describe('the month\'s orders', () => {
-  test('an order ticked on the sheet is a purchase at its limit, sent to GitHub; unticked, it is taken back', async ({ page, github }) => {
+  test('an order marked filled on the sheet is a purchase at its limit price, sent to GitHub; Undo takes it back, and Edit opens it', async ({ page, github }) => {
     await page.clock.setSystemTime(new Date(BUY_DAY));
     const files = demoFiles(BUY_DAY);
     for (const [name, path] of [['prices', 'data/prices.json'], ['status', 'data/status.json'], ['buys', 'data/buys.json']]) github.setFile(path, files[name]);
@@ -112,30 +111,42 @@ test.describe('the month\'s orders', () => {
     await expect(page.locator('.shell')).toHaveAttribute('inert', '');
 
     const first = orders[0], ticket = sheet.locator(`[data-ticket="${first.ticker}"]`);
-    await ticket.getByRole('checkbox').check();
+    await ticket.locator('[data-fill]').click();
     await expect.poll(() => github.log.filter((r) => r.method === 'PUT').length).toBe(1);
     const stored = /** @type {any[]} */ (github.file('data/buys.json'));
     const mine = stored.find((b) => b.ticker === first.ticker && b.date === '2027-02-02');
     expect(mine).toMatchObject({ shares: first.shares, price: first.limit, how: 'filled', fee: files.settings.fee_per_order_usd });
-    // the sheet is still open, the ticket is ticked, and the rest of the list stays put
+    // the sheet is still open, the ticket has folded to one line, and the rest of the list stays put
     await expect(sheet).toBeVisible();
     await expect(ticket).toHaveClass(/is-filled/);
+    await expect(ticket.locator('[data-done]')).toHaveText(`Filled: ${first.shares} ${first.shares === 1 ? 'share' : 'shares'} at ${first.limit.toFixed(2)}`);
     for (const o of orders.slice(1)) await expect(sheet.locator(`[data-ticket="${o.ticker}"] [data-copy="quantity"] [data-value]`)).toHaveText(String(o.shares));
 
-    await ticket.getByRole('checkbox').uncheck();
+    // Edit leaves the sheet for that purchase, for a fill at another price
+    await ticket.getByRole('button', { name: /^Edit/ }).click();
+    await expect(dialog(page)).toHaveCount(0);
+    await expect(page.locator('[data-view="purchase"]')).toBeVisible();
+    await expect(page.getByLabel('Fund')).toHaveValue(first.ticker);
+    expect(new URL(page.url()).hash).toBe(`#purchase/${mine.id}`);
+    // back on Today the order is off the list; opened again, the sheet shows it filled, and Undo takes it back
+    await tab(page, 'Today').click();
+    await expect(page.locator('[data-order]')).toHaveCount(orders.length - 1);
+    await page.getByRole('button', { name: 'See Orders' }).click();
+    await expect(ticket.locator('[data-done]')).toHaveText(/^Filled: /);
+    await ticket.getByRole('button', { name: /^Undo/ }).click();
     await expect.poll(() => (/** @type {any[]} */ (github.file('data/buys.json'))).some((b) => b.id === mine.id)).toBe(false);
+    await expect(ticket.locator('.ticket-body')).toBeVisible();
 
     await sheet.getByRole('button', { name: 'All Filled' }).click();
     await expect.poll(() => (/** @type {any[]} */ (github.file('data/buys.json'))).filter((b) => b.date === '2027-02-02' && b.how === 'filled').length).toBe(orders.length);
     await sheet.getByRole('button', { name: 'Close' }).click();
     await expect(fact(page, 'state')).toHaveText('Done for February');
     await expect(page.locator('[data-order]')).toHaveCount(0);
-    // opened again, the sheet shows this month's filled orders, ticked
     await tab(page, 'Activity').click();
     await expect(page.locator('[data-month="2027-02"] [data-purchase]')).toHaveCount(orders.length);
     // a row is the fund first, then its date and details, and it opens the purchase
     const row = page.locator(`[data-month="2027-02"] [data-purchase]`).first();
-    const ticker = (await row.locator('strong').first().textContent()) ?? '';
+    const ticker = (await row.locator('[data-pill]').textContent()) ?? '';
     expect(orders.map((o) => o.ticker)).toContain(ticker);
     await expect(row.locator('.purchase-detail')).toHaveText(/^02 Feb 2027 · \d+ shares at \$[\d.,]+, fee \$[\d.]+\. Filled\.$/);
     await expect(page.getByRole('link', { name: 'Edit' })).toHaveCount(0);
@@ -176,7 +187,7 @@ test.describe('the month\'s orders', () => {
 });
 
 test.describe('dips', () => {
-  test('a dip shows its gauge, the other period, the capped extra and its shares; "I Bought Some" starts a dip-bonus purchase for that fund', async ({ page }) => {
+  test('a dip shows its three steps, the line under them, the other period, the capped extra and its shares; "I Bought Some" starts a dip-bonus purchase for that fund', async ({ page }) => {
     await page.clock.setSystemTime(new Date(BUY_DAY));
     await page.goto('./?demo=1');
     const files = demoFiles(BUY_DAY), dips = compute(files, files.buys, BUY_DAY).result.dips;
@@ -185,8 +196,13 @@ test.describe('dips', () => {
     await expect(fact(page, 'dips-state')).toHaveText(`${dips.length} dips open`);
     const d = dips[0], card = page.locator(`[data-dip="${d.ticker}"]`);
     await expect(card).toContainText(d.level_name);
-    await expect(card.locator('.gauge')).toBeVisible();
-    await expect(card.locator('[data-scale]')).toHaveText(/^Marks: good from \d+%, very good from \d+%, exceptional from \d+%\.$/);
+    await expect(card.locator('.step strong')).toHaveText(['Good', 'Very good', 'Exceptional']);
+    await expect(card.locator('.step span')).toHaveText([/^from [\d.]+%$/, /^from [\d.]+%$/, /^from [\d.]+%$/]);
+    expect(await card.locator('.step[data-reached="yes"]').count()).toBe(d.level);
+    await expect(card.locator('[data-steps-line]')).toHaveText(d.level < 3 ? /^Down [\d.]+% over (?:a month|three months)\. Next level, (?:Very good|Exceptional), at [\d.]+%\.$/ : /^Down [\d.]+% over (?:a month|three months)\. The deepest level\.$/);
+    // the sentence of marks and the track are gone
+    await expect(card).not.toContainText('Marks:');
+    await expect(card.locator('.gauge, [data-scale]')).toHaveCount(0);
     await expect(card.locator('[data-extra]')).toHaveText(`${usd(d.range_low, 0)} to ${usd(d.range_high, 0)}`);
     await card.getByRole('button', { name: 'I Bought Some' }).click();
     await expect(page.locator('[data-view="purchase"]')).toBeVisible();
@@ -251,43 +267,58 @@ test.describe('the demo', () => {
   });
 });
 
-test.describe('official logos in the app', () => {
-  const KEY = 'pk_' + 'screenstest0001';
-
-  test('with a key and a domain in the badges file, logos show; the switch on Info turns them off, and stays off', async ({ page, context, github, seen }) => {
-    seen.expected.push('img.logo.dev');
-    const asked = /** @type {string[]} */ ([]);
-    const picture = readFileSync(new URL('../app/icons/favicon-32.png', import.meta.url));
-    await context.route('https://img.logo.dev/**', async (route) => { asked.push(route.request().url()); await route.fulfill({ status: 200, contentType: 'image/png', body: picture, headers: { 'access-control-allow-origin': '*' } }); });
-    github.setFile('data/badges.json', { logos: { key: KEY }, funds: { ...demo.badges.funds, DEMA: { ...demo.badges.funds.DEMA, domain: 'issuer-a.example' } } });
-    const words = await setUp(page);
+test.describe('no picture of a fund comes from another site', () => {
+  test('nothing offers official logos, the badges file holds colors alone, and the page\'s policy refuses a picture from any other host', async ({ page, github, seen }) => {
+    // a file as the app wrote it for a day: with a logo key and an issuer's domain. It no longer passes.
+    github.setFile('data/badges.json', { funds: { ...demo.badges.funds, DEMA: { color: 'rose' } } });
+    await setUp(page);
+    for (const name of ['Portfolio', 'Activity', 'Dips', 'Today']) {
+      await tab(page, name).click();
+      await expect(page.locator('[data-pill]').first()).toBeVisible();
+      await expect(page.locator('img, [data-badge], [data-logo]')).toHaveCount(0);
+    }
     await tab(page, 'Portfolio').click();
-    const mark = page.locator('[data-holding="DEMA"] [data-badge="DEMA"]');
-    await expect(mark).toHaveAttribute('data-logo', 'shown');
-    expect(new Set(asked)).toEqual(new Set([`https://img.logo.dev/issuer-a.example?token=${KEY}&size=96&format=webp&fallback=404`]));
-
-    await tab(page, 'Info').click();
-    const logos = page.getByRole('switch', { name: /Official logos/ });
-    await expect(logos).toBeChecked();
-    await logos.uncheck();
-    asked.length = 0;
-    await tab(page, 'Portfolio').click();
-    await expect(page.locator('[data-holding="DEMA"] [data-badge="DEMA"]')).toBeVisible();
-    await expect(page.locator('.badge img')).toHaveCount(0);
-    // the choice is kept on the phone
-    await page.reload();
-    await unlock(page, words);
-    await tab(page, 'Portfolio').click();
-    await expect(page.locator('[data-holding="DEMA"]')).toBeVisible();
-    await expect(page.locator('.badge img')).toHaveCount(0);
-    expect(asked).toEqual([]);
-  });
-
-  test('without a key the switch is not offered, and the demo asks the logo service nothing', async ({ page }) => {
-    await page.goto('./?demo=1');
-    for (const name of ['Portfolio', 'Activity', 'Dips']) { await tab(page, name).click(); await expect(page.locator('.badge').first()).toBeVisible(); await expect(page.locator('.badge img')).toHaveCount(0); }
+    await expect(page.locator('[data-holding="DEMA"] [data-pill]')).toHaveAttribute('data-hue', 'rose');
     await tab(page, 'Info').click();
     await expect(page.getByRole('switch')).toHaveCount(0);
+    await expect(page.locator('[data-view="info"]')).not.toContainText(/logo/i);
+
+    // The policy is Phase 3's again: a picture is this site's own or nothing. The browser refuses the picture
+    // before any request is made, so the request check of every test still sees no other host.
+    const policy = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content');
+    expect(policy).toBe("default-src 'self'; connect-src 'self' https://api.github.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'");
+    // A browser may count the refused picture as a request that failed. It is named here so that count is read
+    // below, not waved through: it must never get an answer.
+    seen.expected.push('pictures.example');
+    const tried = /** @type {string[]} */ ([]), failed = /** @type {string[]} */ ([]);
+    page.on('request', (r) => { if (r.url().includes('pictures.example')) tried.push(r.url()); });
+    page.on('requestfailed', (r) => { if (r.url().includes('pictures.example')) failed.push(r.failure()?.errorText ?? ''); });
+    const refused = await page.evaluate(() => new Promise((resolve) => {
+      document.addEventListener('securitypolicyviolation', (e) => resolve({ directive: e.effectiveDirective, blocked: e.blockedURI }), { once: true });
+      const probe = new Image();
+      probe.src = 'https://pictures.example/issuer.png';
+      setTimeout(() => resolve(null), 3000);
+    }));
+    expect(refused).toMatchObject({ directive: 'img-src' });
+    expect(String(/** @type {any} */ (refused).blocked)).toContain('pictures.example');
+    // Every test fails on a refusal by the policy. This test asked for exactly one, and takes that one off the
+    // list; any other still fails it.
+    await expect.poll(() => seen.problems.filter((p) => p.includes('pictures.example')).length).toBe(1);
+    seen.problems.splice(seen.problems.findIndex((p) => p.includes('pictures.example')), 1);
+    // refused before it left: every try failed, and nothing answered
+    await expect.poll(() => failed.length).toBe(tried.length);
+    expect(seen.answers.filter((a) => a.url.includes('pictures.example'))).toEqual([]);
+  });
+
+  test('a badges file that still names a logo key or an issuer\'s domain is refused, and every fund keeps a pill', async ({ page, github }) => {
+    github.setFile('data/badges.json', { logos: { key: 'pk_' + 'screenstest0001' }, funds: { ...demo.badges.funds, DEMA: { color: 'blue', domain: 'issuer-a.example' } } });
+    await setUp(page);
+    await tab(page, 'Portfolio').click();
+    // the file is set aside and said so; the pills fall back to the plain one, and nothing is asked of anyone
+    await expect(page.locator('[data-holding="DEMA"] [data-pill]')).toHaveText('DEMA');
+    await expect(page.locator('[data-holding="DEMA"] [data-pill]')).toHaveAttribute('data-hue', 'plain');
+    await expect(page.locator('.notices')).toContainText('badges.json');
+    await expect(page.locator('img')).toHaveCount(0);
   });
 });
 
@@ -502,5 +533,61 @@ test.describe('the light color scheme', () => {
     expect(await style(page.locator('.daymarks [data-kind="today"] .daymark'))).toMatchObject({ background: BRASS, color: 'rgb(10, 13, 19)' });
     expect((await style(page.locator('.wordmark span'))).color).toBe(BRASS);
     expect(await style(page.getByRole('button', { name: 'See Orders' }))).toMatchObject({ background: BRASS, color: 'rgb(10, 13, 19)' });
+  });
+});
+
+test.describe('the polish round of 12 Dec 2026', () => {
+  test('one pill for each fund named, on every screen: Today, the orders, Portfolio, Dips and Activity', async ({ page }) => {
+    await page.clock.setSystemTime(new Date(BUY_DAY));
+    await page.goto('./?demo=1');
+    const files = demoFiles(BUY_DAY), result = compute(files, files.buys, BUY_DAY).result;
+    const label = (/** @type {string} */ t) => /** @type {string} */ (files.plan.find((/** @type {any} */ p) => p.ticker === t)?.label);
+    // Today: each order row is the pill, then the fund's name
+    for (const o of result.buy_plan) {
+      const row = page.locator(`[data-order="${o.ticker}"]`);
+      await expect(row.locator('[data-pill]')).toHaveText([o.ticker]);
+      await expect(row.locator('.fund-label')).toHaveText(label(o.ticker));
+    }
+    await page.getByRole('button', { name: 'See Orders' }).click();
+    for (const o of result.buy_plan) await expect(dialog(page).locator(`[data-ticket="${o.ticker}"] [data-pill]`)).toHaveText([o.ticker]);
+    await page.keyboard.press('Escape');
+    await tab(page, 'Portfolio').click();
+    for (const p of result.positions) await expect(page.locator(`[data-holding="${p.ticker}"] [data-pill]`)).toHaveText([p.ticker]);
+    await tab(page, 'Dips').click();
+    for (const d of result.dips) await expect(page.locator(`[data-dip="${d.ticker}"] [data-pill]`)).toHaveText([d.ticker]);
+    await tab(page, 'Activity').click();
+    const rows = page.locator('[data-purchase]');
+    await expect(rows).toHaveCount(files.buys.length);
+    for (const row of await rows.all()) await expect(row.locator('[data-pill]')).toHaveCount(1);
+    // once the month is done, Today shows the dips as small cards, each with its pill
+    await tab(page, 'Today').click();
+    await page.getByRole('button', { name: 'See Orders' }).click();
+    await page.getByRole('button', { name: 'All Filled' }).click();
+    await page.getByRole('button', { name: 'Close' }).click();
+    await expect(page.locator('.dip-card').first()).toBeVisible();
+    for (const card of await page.locator('.dip-card').all()) { await expect(card.locator('[data-pill]')).toHaveCount(1); await expect(card.locator('.step')).toHaveCount(3); }
+    // a pill of one fund is the same color wherever it is
+    await expect(page.locator('img, [data-badge]')).toHaveCount(0);
+  });
+
+  test('the portfolio value is shown in whole dollars on Today and on Portfolio; the sheet behind it has the cents', async ({ page }) => {
+    await page.clock.setSystemTime(new Date(BUY_DAY));
+    await page.goto('./?demo=1');
+    const files = demoFiles(BUY_DAY), total = compute(files, files.buys, BUY_DAY).result.summary[0].total;
+    expect(usd(total)).toMatch(/\.\d\d$/);
+    expect(Math.round(total)).not.toBe(total);            // the demo's value has cents to drop
+    const whole = usd(total, 0);
+    expect(whole).toBe(`$${Math.round(total).toLocaleString('en-US')}`);
+    for (const name of ['Today', 'Portfolio']) {
+      await tab(page, name).click();
+      await expect(fact(page, 'value')).toHaveText(whole);
+      // the rolling digits show the same figure: no dot, no cents
+      await expect(page.locator('.hero-button .roll-digits')).toHaveText(new RegExp(`^${whole.replace(/\d/g, '\\d+').replace('$', '\\$')}$`));
+      expect(await page.locator('.hero-button .roll-digit').count()).toBe(whole.replace(/\D/g, '').length);
+      await page.getByRole('button', { name: `Portfolio value, ${whole}` }).click();
+      await expect(dialog(page).locator('.fact', { hasText: 'Total' }).locator('dd')).toHaveText(usd(total));
+      await page.keyboard.press('Escape');
+      await expect(dialog(page)).toHaveCount(0);
+    }
   });
 });

@@ -104,10 +104,8 @@ export function demoFiles(now) {
     buys,
     prefs: { monthly_usd: null },
     sleeves: [{ key: 'Core', label: 'Wide and home' }, { key: 'Growth', label: 'Software' }, { key: 'Theme', label: 'Ideas' }],
-    badges: { funds: {
-      DEMA: { glyph: 'globe', color: 'blue' }, DEMB: { glyph: 'text', color: 'indigo', text: 'HM' }, DEMC: { glyph: 'code', color: 'teal' },
-      DEMD: { glyph: 'drop', color: 'cyan' }, DEME: { glyph: 'tree', color: 'green' }, DEMF: { glyph: 'gear', color: 'violet' },
-    } },
+    // each fund's pill color
+    badges: { funds: { DEMA: { color: 'blue' }, DEMB: { color: 'indigo' }, DEMC: { color: 'teal' }, DEMD: { color: 'cyan' }, DEME: { color: 'green' }, DEMF: { color: 'violet' } } },
     prices: { asOf, currency: 'USD', funds, spx: { series: spx, record: 6400 }, crossCheck: {} },
     status: {
       lastRun: ranAt, plannedStart: ranAt, actualStart: ranAt,

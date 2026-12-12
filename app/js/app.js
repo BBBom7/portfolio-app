@@ -31,7 +31,7 @@ import { dipsView } from './views/dips.js';
 import { activityView, purchaseForm } from './views/activity.js';
 import { infoView } from './views/info.js';
 import { ordersView } from './views/tickets.js';
-import { badge } from './views/badge.js';
+import { pill } from './views/pill.js';
 import { tabLinks } from './views/tabbar.js';
 import { icon } from './views/icons.js';
 import { openSheet, closeSheets, sheets } from './views/sheet.js';
@@ -69,7 +69,6 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
  * @property {Result | null} result
  * @property {string | null} problem      why the figures could not be worked out
  * @property {ReturnType<typeof valueSeries>} series   the portfolio's value day by day, for the charts
- * @property {boolean} logos              whether official logos are on, on this phone
  * @property {{ ticker?: string, how?: string } | null} draft  what the next new purchase starts with
  * @property {'dark' | 'light' | 'auto'} appearance  the chosen appearance: the file's, or a choice still waiting to be sent
  * @property {{ busy: boolean, again: boolean, at: string | null, offline: boolean, error: string | null, problems: string[] }} sync
@@ -123,11 +122,11 @@ export function createApp(root) {
   }
 
   /**
-   * A fund's badge, or its issuer's logo when logos are on and the phone is online.
+   * A fund's ticker pill, in the color the data gives the fund.
    * @param {Session} s
-   * @returns {(ticker: string, size?: number) => HTMLElement}
+   * @returns {(ticker: string) => HTMLElement}
    */
-  const badgeOf = (s) => (ticker, size = 32) => badge(ticker, s.files.badges, { size, logos: { on: s.logos, online: navigator.onLine && !s.sync.offline } });
+  const pillOf = (s) => (ticker) => pill(ticker, s.files.badges);
 
   /**
    * @param {Session} s
@@ -156,8 +155,8 @@ export function createApp(root) {
   }
 
   /**
-   * The month's orders as a sheet of tickets. Each tick records a purchase at the order's limit; taking a tick
-   * off removes that purchase again.
+   * The month's orders as a sheet of tickets. "Mark Filled" records a purchase at the order's limit price; "Undo"
+   * removes that purchase again, and "Edit" opens it.
    * @param {Session} s
    * @param {HTMLElement} opener
    */
@@ -173,23 +172,25 @@ export function createApp(root) {
         size: (asks) => { const r = compute(s.files, buysOf(s), now(), asks).result; return { orders: r.buy_plan, total: r.order_total[0] }; },
         close: (ticker) => s.files.prices?.funds?.[ticker]?.at(-1)?.[2] ?? null,
         filled: mine().map((b) => /** @type {Order} */ ({ ticker: b.ticker, label: labels[b.ticker], shares: Number(b.shares), price: Number(b.price), limit: Number(b.price), cost: Number(b.shares) * Number(b.price) })),
-        badge: (ticker) => badgeOf(s)(ticker, 36),
+        pill: pillOf(s),
         onFilled: (order) => change({ type: 'put', buy: { id: newId(), date: action.today_iso, ticker: order.ticker, shares: order.shares, price: order.limit, fee: action.fee_usd, how: 'filled' } }, true),
         onUnfilled: async (ticker) => { const b = mine().find((x) => x.ticker === ticker); if (b?.id) await change({ type: 'delete', id: b.id }, true); },
+        // Leaving for the purchase closes the sheet: a change of screen always does.
+        onEdit: (ticker) => { const b = mine().find((x) => x.ticker === ticker); if (b?.id) location.hash = `#purchase/${b.id}`; },
       }),
     });
   }
 
   /** @param {Session} s */
   function view(s) {
-    const at = route(), asOf = s.files.prices?.asOf ?? null, badges = badgeOf(s);
-    if (at === 'portfolio') return portfolioView({ result: s.result, asOf, series: s.series, badge: badges });
+    const at = route(), asOf = s.files.prices?.asOf ?? null, pills = pillOf(s);
+    if (at === 'portfolio') return portfolioView({ result: s.result, asOf, series: s.series, pill: pills });
     if (at === 'dips') {
-      return dipsView({ result: s.result, asOf, status: s.files.status ?? null, badge: badges, onBought: (ticker) => { s.draft = { ticker, how: 'bonus' }; location.hash = '#purchase/new'; } });
+      return dipsView({ result: s.result, asOf, status: s.files.status ?? null, pill: pills, onBought: (ticker) => { s.draft = { ticker, how: 'bonus' }; location.hash = '#purchase/new'; } });
     }
     if (at === 'activity') {
       const waiting = new Set(s.queue.map((op) => (op.type === 'put' ? op.buy.id : op.id)));
-      return activityView({ buys: buysOf(s), waiting, ready: Boolean(s.files.plan), badge: badges });
+      return activityView({ buys: buysOf(s), waiting, ready: Boolean(s.files.plan), pill: pills });
     }
     if (at.startsWith('purchase/') && s.files.plan) {
       const id = at.slice('purchase/'.length);
@@ -211,10 +212,10 @@ export function createApp(root) {
         status: s.files.status ?? null, rulesVersion: RULES_VERSION, commit: COMMIT, advice: DISCLAIMER,
         standalone: install.standalone, busy: s.sync.busy,
         monthly: s.result?.action[0].monthly_usd ?? null,
-        logos: s.files.badges?.logos?.key ? { on: s.logos } : null, appearance: s.appearance,
-      }, { sync: () => { void sync(); }, lock, replaceToken, showInstall: install.show, setDemo, setLogos, setAppearance: (choice) => { void setAppearance(choice); } });
+        appearance: s.appearance,
+      }, { sync: () => { void sync(); }, lock, replaceToken, showInstall: install.show, setDemo, setAppearance: (choice) => { void setAppearance(choice); } });
     }
-    return todayView({ result: s.result, asOf, holidays: HOLIDAYS, now: now(), series: s.series, moves: moves(s.series), badge: badges, onSeeOrders: (opener) => seeOrders(s, opener) });
+    return todayView({ result: s.result, asOf, holidays: HOLIDAYS, now: now(), series: s.series, moves: moves(s.series), pill: pills, onSeeOrders: (opener) => seeOrders(s, opener) });
   }
 
   /** Draws the open app. A form in use is left alone unless `all` is set. @param {boolean} [all] */
@@ -257,7 +258,7 @@ export function createApp(root) {
       demo, store, stop, github: saved ? createGitHub({ token: saved.token, signal: stop.signal }) : null,
       token: saved ? { repo: saved.repo, savedAt: saved.savedAt } : null,
       files: await readFiles(store), queue: await readQueue(store), result: null, problem: null,
-      series: { points: [], purchases: [] }, logos: (await store.get('logos'))?.on !== false, draft: null,
+      series: { points: [], purchases: [] }, draft: null,
       appearance: rememberedAppearance(),
       sync: { busy: false, again: false, at: last?.at ?? null, offline: false, error: null, problems: [] },
     };
@@ -372,18 +373,6 @@ export function createApp(root) {
   }
 
   const replaceToken = () => showToken(true);
-
-  /**
-   * Official logos on or off, kept on this phone.
-   * @param {boolean} on
-   */
-  async function setLogos(on) {
-    const s = session;
-    if (!s) return;
-    s.logos = on;
-    await s.store.set('logos', { on });
-    draw();
-  }
 
   /** @param {boolean} on */
   function setDemo(on) {

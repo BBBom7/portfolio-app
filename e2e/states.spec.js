@@ -46,7 +46,7 @@ test.describe('before there is much to show', () => {
     await openApp(page);
     await expect(page.locator('[data-fact="state"]')).toHaveText('Buy now');
     await expect(page.locator('.decision-detail')).toContainText('First purchase.');
-    await expect(page.locator('[data-fact="value"]')).toHaveText('$0.00');
+    await expect(page.locator('[data-fact="value"]')).toHaveText('$0');
     await expect(page.locator('.moves')).toHaveCount(0);            // nothing has moved: nothing is said
     await walk(page, 'empty');
     // a dip in an empty portfolio suggests nothing, and says why in true words

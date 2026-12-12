@@ -21,7 +21,8 @@ export const TOKEN = makeToken('demo');
 /** The data files the stand-in repository starts with. */
 export const demo = demoFiles(NOW);
 /** The portfolio value the app must show for them. */
-export const VALUE = usd(compute(demo, demo.buys, NOW).result.summary[0].total);
+/** The demo's portfolio value as the hero figure shows it: whole dollars. */
+export const VALUE = usd(compute(demo, demo.buys, NOW).result.summary[0].total, 0);
 
 /**
  * @typedef {object} Fixtures
@@ -67,7 +68,7 @@ export const test = base.extend(/** @type {any} */ ({
     context.on('console', (m) => { if (/Content Security Policy|Refused to /.test(m.text())) seen.problems.push(m.text()); });
     await use(seen);
     expect(pageProblems(seen.problems, { browserName }), 'page errors or blocked content').toEqual([]);
-    // A test that stands in for another host (the logo service) names it in seen.expected; no other host is ever asked.
+    // A test that stands in for another host names it in seen.expected; none does today, and no other host is ever asked.
     for (const host of seen.hosts) expect(['api.github.com', SITE_HOST, ...seen.expected], `a request went to ${host}`).toContain(host);
     // The host's name is not proof: the stand-in and the real GitHub share it. Every answer received from
     // api.github.com must be one the stand-in gave, in every browser.

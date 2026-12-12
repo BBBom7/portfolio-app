@@ -1,6 +1,6 @@
 /**
- * The dip gauge: the drop that set a dip's level, as a bar against the three thresholds. Drawn in the text
- * color, never in brass or in the color of a loss.
+ * The dip gauge: three steps, Good, Very good and Exceptional, each with the drop it starts at. The steps the
+ * drop has reached are filled, in the text color: never in brass, never in the color of a loss.
  *
  * @module app/views/gauge
  */
@@ -15,18 +15,27 @@ const MINUS = '\u2212';
 const pct = (n) => `${Number(n.toFixed(1))}%`;
 
 /**
+ * The line under the steps: the drop, its period, and where the next level starts.
+ * @param {Pick<Dip, 't1' | 't2' | 't3' | 'set_by' | 'set_drop' | 'level'>} dip
+ */
+export function stepsLine(dip) {
+  const g = gauge(dip);
+  return `Down ${pct(dip.set_drop)} over ${g.period === '1 month' ? 'a month' : 'three months'}. ${g.next ? `Next level, ${g.next.name}, at ${pct(g.next.at)}.` : 'The deepest level.'}`;
+}
+
+/**
  * @param {Dip} dip
+ * @param {object} [o]
+ * @param {boolean} [o.compact]  on a small card: each step shows only where it starts
  * @returns {HTMLElement}
  */
-export function dipGauge(dip) {
-  const g = gauge(dip), [good, veryGood, exceptional] = g.thresholds;
-  return h('div', {
-    class: 'gauge', role: 'img', vars: { '--fill': `${g.fill}%` },
-    'aria-label': `Down ${pct(dip.set_drop)} over ${g.period}. Good from ${pct(good)}, very good from ${pct(veryGood)}, exceptional from ${pct(exceptional)}.`,
-  },
-  h('span', { class: 'gauge-track' }),
-  h('span', { class: 'gauge-fill' }),
-  g.ticks.map((at) => h('span', { class: 'gauge-tick', vars: { '--at': `${at}%` } })));
+export function dipSteps(dip, { compact = false } = {}) {
+  const g = gauge(dip);
+  return h('ol', {
+    class: compact ? 'steps compact' : 'steps', role: 'img',
+    'aria-label': `Down ${pct(dip.set_drop)} over ${g.period}. ${g.steps.map((s) => `${s.name} from ${pct(s.from)}, ${s.reached ? 'reached' : 'not reached'}`).join('. ')}.`,
+  }, g.steps.map((s) => h('li', { class: 'step', 'data-step': s.name, 'data-reached': s.reached ? 'yes' : 'no' },
+    !compact && h('strong', { text: s.name }), h('span', { text: compact ? pct(s.from) : `from ${pct(s.from)}` }))));
 }
 
 /**
@@ -50,20 +59,20 @@ export function extraLine(dip) {
 }
 
 /**
- * A dip as a small card: the fund, its level, the drop that set it, the gauge, and the extra it suggests.
+ * A dip as a small card: the fund, its level, the drop that set it, the steps, and the extra it suggests.
  *
  * @param {Dip} dip
  * @param {object} [o]
- * @param {string} [o.href]         where a tap goes
- * @param {Node | null} [o.badge]   the fund's badge
+ * @param {string} [o.href]        where a tap goes
+ * @param {Node | null} [o.pill]   the fund's pill
  * @returns {HTMLElement}
  */
-export function dipCard(dip, { href, badge } = {}) {
+export function dipCard(dip, { href, pill } = {}) {
   const g = gauge(dip);
   return h(href ? 'a' : 'div', { class: 'card dip-card', href, 'data-dip': dip.ticker },
-    h('div', { class: 'fund-id' }, badge,
-      h('span', { class: 'fund-names' }, h('strong', { text: dip.ticker }), h('span', { class: 'dip-level', text: dip.level_name }))),
+    h('div', { class: 'fund-id' }, pill ?? h('strong', { text: dip.ticker })),
+    h('p', { class: 'dip-level', text: dip.level_name }),
     h('p', { class: 'dip-drop' }, h('span', { class: 'figure', text: `${MINUS}${pct(dip.set_drop)}` }), h('span', { class: 'quiet', text: g.period })),
-    dipGauge(dip),
+    dipSteps(dip, { compact: true }),
     h('p', { class: 'quiet small', text: extraLine(dip) }));
 }

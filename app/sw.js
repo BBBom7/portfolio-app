@@ -4,7 +4,7 @@
 //
 // This worker holds the app only. It stores no data file, never touches a request to another site (the GitHub
 // API, logo images), and never sees the owner's data, which the page keeps encrypted.
-const VERSION = 'capitalos-cc93d4df5a97';
+const VERSION = 'capitalos-1d099bf4dc01';
 const PRECACHE = [
   './',
   'index.html',
@@ -21,7 +21,6 @@ const PRECACHE = [
   'app/js/github.js',
   'app/js/install.js',
   'app/js/lock.js',
-  'app/js/logos.js',
   'app/js/main.js',
   'app/js/merge.js',
   'app/js/model.js',
@@ -32,7 +31,6 @@ const PRECACHE = [
   'app/js/sync.js',
   'app/js/vault.js',
   'app/js/views/activity.js',
-  'app/js/views/badge.js',
   'app/js/views/bars.js',
   'app/js/views/brand.js',
   'app/js/views/charts.js',
@@ -44,6 +42,7 @@ const PRECACHE = [
   'app/js/views/header.js',
   'app/js/views/icons.js',
   'app/js/views/info.js',
+  'app/js/views/pill.js',
   'app/js/views/portfolio.js',
   'app/js/views/roll.js',
   'app/js/views/sheet.js',

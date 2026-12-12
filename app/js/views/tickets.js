@@ -1,14 +1,15 @@
 /**
- * The month's orders as tickets ready to type into IBKR. The ticker, the quantity and the limit copy at a tap; the
- * exchange and the currency never change, so they are only shown. A field takes the live
- * ask, and the order is then sized again by the engine. Each order is ticked when it fills.
+ * The month's orders as tickets: what to type into IBKR. The quantity and the limit price copy at a tap; the
+ * ticker, the exchange and the currency are listed under them for checking. If IBKR's price has moved, the
+ * price is typed and the engine sizes the order again. "Mark Filled" records the purchase.
  *
  * @module app/views/tickets
  */
-import { h } from '../dom.js';
+import { h, fill as put } from '../dom.js';
 import { icon } from './icons.js';
-import { usd, day } from '../format.js';
+import { usd, shares, day } from '../format.js';
 import { parseAsk, askCheck } from '../ask.js';
+import { fundId } from './pill.js';
 
 /** @import { Order, OrderTotal } from '../../../engine/types.js' */
 
@@ -17,18 +18,37 @@ export const EXCHANGE = 'LSEETF', CURRENCY = 'USD';
 
 /** A price as IBKR takes it: two decimals, no sign. @param {number} n */
 const plain = (n) => n.toFixed(2);
+/** @param {number} n */
+const count = (n) => `${shares(n)} ${n === 1 ? 'share' : 'shares'}`;
+
+/**
+ * What a ticket says once IBKR's price has sized its order again. Nothing is sized here: both orders are the
+ * engine's.
+ *
+ * @param {Pick<Order, 'shares' | 'limit' | 'cost'>} order             the order at IBKR's price
+ * @param {Pick<Order, 'shares' | 'limit' | 'cost'> | null} planned    the order at the stored close, when the fund had one
+ * @param {boolean} within   the engine's total for the month leaves nothing overspent
+ * @returns {{ lead: string, order: string, rest: string } | null} null when there is nothing new to say
+ */
+export function sizedAgain(order, planned, within) {
+  if (!(order.shares > 0)) return null;
+  if (planned && planned.shares === order.shares && plain(planned.limit) === plain(order.limit)) return null;
+  const replaced = planned && planned.shares > 0 ? `, in place of ${shares(planned.shares)} at ${plain(planned.limit)}.` : '.';
+  return { lead: 'Sized again: ', order: `${count(order.shares)} at ${plain(order.limit)}`, rest: `, ${usd(order.cost)}${replaced}${within ? ' The month’s total stays within the budget.' : ''}` };
+}
 
 /**
  * @typedef {object} OrdersOptions
  * @property {string} month    the month being bought, in words
  * @property {string | null} asOf  the date of the close the limits come from, YYYY-MM-DD
  * @property {(asks: Record<string, number>) => { orders: Order[], total: OrderTotal | undefined }} size
- *   the engine's orders, given the asks accepted so far
+ *   the engine's orders, given the prices accepted so far
  * @property {(ticker: string) => number | null} close   a fund's last close
- * @property {Order[]} [filled]            orders already recorded this month; they open ticked
+ * @property {Order[]} [filled]            orders already recorded this month; they open folded
  * @property {(order: Order) => void | Promise<void>} onFilled    records the order as a purchase; the list is sized again once it has
  * @property {(ticker: string) => void | Promise<void>} onUnfilled  takes that purchase back
- * @property {(ticker: string) => Node | null} [badge]
+ * @property {(ticker: string) => void} [onEdit]  opens that purchase, for a fill at another price
+ * @property {(ticker: string) => Node | null} [pill]
  */
 
 /**
@@ -36,7 +56,7 @@ const plain = (n) => n.toFixed(2);
  * @returns {HTMLElement}
  */
 export function ordersView(o) {
-  /** Asks in use, and asks typed that wait for a yes because they are far from the close. */
+  /** IBKR's prices in use, by ticker. A price far from the close is not here until it is confirmed. */
   /** @type {Record<string, number>} */
   const asks = {};
   /** @type {Map<string, ReturnType<typeof ticket>>} */
@@ -67,40 +87,46 @@ export function ordersView(o) {
    * @param {boolean} ticked
    */
   function ticket(first, ticked) {
-    let order = first, isFilled = ticked;
+    let order = first, isFilled = ticked, moved = false;
     const t = first.ticker, name = first.label ? `${t} ${first.label}` : t;
 
-    /** @param {string} label @param {string} id */
+    /** A large field that copies at a tap. @param {string} label @param {string} id */
     const field = (label, id) => {
-      const value = h('span', { 'data-value': '' });
+      const value = h('strong', { class: 'big-value', 'data-value': '' });
       const button = h('button', { type: 'button', class: 'copy', 'data-copy': id, onclick: () => copy(value.textContent ?? '', `${t} ${label.toLowerCase()}`) },
-        h('span', { class: 'copy-key', text: label }), h('span', { class: 'copy-value' }, value, icon('copy', 12)));
+        h('span', { class: 'copy-text' }, h('span', { class: 'copy-key', text: label }), value), h('span', { class: 'copy-mark' }, icon('copy', 16)));
       return { el: button, value, button, label };
     };
-    /** The exchange and the currency are the same on every ticket: shown to be read, not copied. @param {string} label @param {string} id @param {string} text */
-    const shown = (label, id, text) => h('div', { class: 'ticket-plain', 'data-field': id }, h('span', { class: 'copy-key', text: label }), h('span', { class: 'copy-value', text }));
-    const fields = { quantity: field('Quantity', 'quantity'), limit: field('Limit', 'limit') };
-    // The ticker is the ticket's own heading, and copies like any other field.
-    const ticker = h('button', { type: 'button', class: 'copy copy-ticker', 'data-copy': 'ticker', 'aria-label': `Copy ticker, ${t}`, onclick: () => copy(t, `${t} ticker`) },
-      h('span', { class: 'copy-value' }, h('strong', { text: t }), icon('copy', 12)), first.label && h('span', { class: 'quiet small', text: first.label }));
+    const fields = { quantity: field('Quantity', 'quantity'), limit: field('Limit price', 'limit') };
     const cost = h('strong', { class: 'ticket-cost', 'data-cost': '' });
 
-    const input = /** @type {HTMLInputElement} */ (h('input', { type: 'text', inputmode: 'decimal', autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', 'aria-label': `Live ask for ${name}`, oninput: () => typed() }));
-    const tick = /** @type {HTMLInputElement} */ (h('input', { type: 'checkbox', 'aria-label': `${name} filled`, onchange: async () => { if (tick.checked) await fill(); else await unfill(); sized(); } }));
+    const input = /** @type {HTMLInputElement} */ (h('input', { type: 'text', inputmode: 'decimal', autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', 'aria-label': `IBKR’s price now for ${name}`, oninput: () => typed() }));
     const note = h('p', { class: 'ticket-note', role: 'alert' });
     const use = h('button', { type: 'button', text: 'Use This Price', onclick: () => { asks[t] = /** @type {number} */ (parseAsk(input.value)); asking(null); sized(); } });
     const clear = h('button', { type: 'button', text: 'Clear', onclick: () => { input.value = ''; typed(); input.focus(); } });
-    const check = h('div', { class: 'ticket-check', hidden: true }, h('p', { 'data-ask-check': '' }), h('div', { class: 'ticket-check-buttons' }, use, clear));
+    const check = h('div', { class: 'ticket-check', hidden: true }, h('p', { 'data-price-check': '' }), h('div', { class: 'ticket-check-buttons' }, use, clear));
+    const again = h('p', { class: 'ticket-sized', 'data-sized': '' });
+    const panel = h('div', { class: 'ticket-moved', 'data-panel': '', hidden: true },
+      h('label', { class: 'price-now' }, h('span', { text: 'IBKR’s price now' }), input), note, check, again);
+
+    const movedLink = /** @type {HTMLButtonElement} */ (h('button', { type: 'button', class: 'link', 'data-moved': '', onclick: () => (moved ? planAgain() : priceMoved()) }));
+    const mark = /** @type {HTMLButtonElement} */ (h('button', { type: 'button', class: 'solid', 'data-fill': '', 'aria-label': `Mark Filled: ${name}`, text: 'Mark Filled', onclick: async () => { await fill(); sized(); undo.focus(); } }));
+    const undo = /** @type {HTMLButtonElement} */ (h('button', { type: 'button', class: 'link', 'data-undo': '', 'aria-label': `Undo: ${name}`, text: 'Undo', onclick: async () => { await unfill(); sized(); mark.focus(); } }));
+    const edit = o.onEdit ? h('button', { type: 'button', class: 'link', 'data-edit': '', 'aria-label': `Edit: ${name}`, text: 'Edit', onclick: () => o.onEdit?.(t) }) : null;
+    const doneText = h('span', { 'data-done': '' });
+
+    const body = h('div', { class: 'ticket-body' },
+      h('p', { class: 'ticket-lead', text: 'In IBKR, place a limit order to buy:' }),
+      h('div', { class: 'ticket-fields' }, Object.values(fields).map((f) => f.el)),
+      // The ticker, the exchange and the currency are for checking: read, not copied.
+      h('p', { class: 'ticket-where', 'data-where': '', text: `${t} · ${EXCHANGE} · ${CURRENCY}` }),
+      panel,
+      h('div', { class: 'ticket-foot' }, movedLink, mark));
+    const done = h('p', { class: 'ticket-done', hidden: true }, h('span', { class: 'done-check' }, icon('check', 14)), doneText, h('span', { class: 'done-links' }, edit, undo));
 
     const el = h('article', { class: 'ticket', 'data-ticket': t, 'aria-label': name },
-      h('div', { class: 'ticket-head' },
-        h('div', { class: 'fund-id' }, o.badge?.(t) ?? null, ticker),
-        cost),
-      h('div', { class: 'ticket-fields' }, shown('Exchange', 'exchange', EXCHANGE), shown('Currency', 'currency', CURRENCY), Object.values(fields).map((f) => f.el)),
-      h('div', { class: 'ticket-row' },
-        h('label', { class: 'ask' }, h('span', { text: 'Ask' }), input),
-        h('label', { class: 'filled' }, tick, h('span', { text: 'Filled' }))),
-      note, check);
+      h('div', { class: 'ticket-head' }, fundId(o.pill?.(t) ?? h('strong', { text: t }), first.label), cost),
+      body, done);
 
     /** Asks before a far price is used, or stops asking. @param {string | null} text */
     function asking(text) {
@@ -108,42 +134,70 @@ export function ordersView(o) {
       /** @type {HTMLElement} */ (check.firstElementChild).textContent = text ?? '';
     }
 
-    function typed() {
-      const text = input.value, ask = parseAsk(text), close = o.close(t);
+    /** "Price moved?": opens the field for IBKR's price. */
+    function priceMoved() {
+      moved = true;
+      show(order);
+      input.focus();
+    }
+
+    /** "Use the planned price": the typed price goes, and the order is the planned one again. */
+    function planAgain() {
+      moved = false;
+      input.value = '';
       delete asks[t];
       asking(null);
       note.textContent = '';
       input.removeAttribute('aria-invalid');
-      if (text.trim() !== '' && ask === null) {
+      sized();
+      movedLink.focus();
+    }
+
+    function typed() {
+      const text = input.value, price = parseAsk(text), close = o.close(t);
+      delete asks[t];
+      asking(null);
+      note.textContent = '';
+      input.removeAttribute('aria-invalid');
+      if (text.trim() !== '' && price === null) {
         input.setAttribute('aria-invalid', 'true');
         note.textContent = 'Type a price, such as 135.40.';
-      } else if (ask !== null) {
-        const c = askCheck(ask, close);
-        if (!c.far) asks[t] = ask;
-        else if (c.pct === null || close === null) asking(`There is no last close to compare ${plain(ask)} with. Use it?`);
-        else asking(`${plain(ask)} is ${Math.abs(c.pct).toFixed(1)}% ${c.pct > 0 ? 'above' : 'below'} the last close of ${plain(close)}. Use it?`);
+      } else if (price !== null) {
+        const c = askCheck(price, close);
+        if (!c.far) asks[t] = price;
+        else if (c.pct === null || close === null) asking(`There is no last close to compare ${plain(price)} with. Use it?`);
+        else asking(`${plain(price)} is ${Math.abs(c.pct).toFixed(1)}% ${c.pct > 0 ? 'above' : 'below'} the last close of ${plain(close)}. Use it?`);
       }
       sized();
     }
 
-    /** @param {Order | null} next  the order as the engine now sizes it, or null when the fund is off the list */
-    function show(next) {
+    /**
+     * @param {Order | null} next        the order as the engine now sizes it, or null when the fund is off the list
+     * @param {Order | null} [planned]   the order without this ticket's own price, when it has one in use
+     * @param {OrderTotal} [total]       the engine's total for the list as now sized
+     */
+    function show(next, planned = null, total) {
       if (isFilled) next = order;
       else if (next) order = next;
       else order = { ...order, shares: 0, cost: 0, limit: asks[t] ?? order.limit };
       const inUse = asks[t] > 0 && !isFilled;
-      el.classList.toggle('has-ask', inUse);
+      el.classList.toggle('has-price', inUse);
       el.classList.toggle('is-filled', isFilled);
       fields.quantity.value.textContent = String(order.shares);
       fields.limit.value.textContent = plain(order.limit);
       for (const f of Object.values(fields)) f.button.setAttribute('aria-label', `Copy ${f.label.toLowerCase()}, ${f.value.textContent}`);
       cost.textContent = usd(order.cost);
       input.placeholder = plain(o.close(t) ?? order.limit);
-      input.disabled = isFilled;
-      tick.checked = isFilled;
-      tick.disabled = !isFilled && order.shares === 0;
+      body.hidden = isFilled;
+      done.hidden = !isFilled;
+      doneText.textContent = isFilled ? `Filled: ${count(order.shares)} at ${plain(order.limit)}` : '';
+      panel.hidden = !moved;
+      movedLink.textContent = moved ? 'Use the planned price' : 'Price moved?';
+      mark.disabled = order.shares === 0;
       if (!isFilled && order.shares === 0 && check.hidden && !note.textContent) note.textContent = 'Nothing to buy at this price.';
       else if (note.textContent === 'Nothing to buy at this price.' && order.shares > 0) note.textContent = '';
+      const said = inUse ? sizedAgain(order, planned, Boolean(total && total.left >= 0)) : null;
+      put(again, said && [said.lead, h('strong', { text: said.order }), said.rest]);
     }
 
     // The list is sized again only after the app has recorded the change: sized sooner, the engine would
@@ -160,20 +214,26 @@ export function ordersView(o) {
       await o.onUnfilled(t);
     }
 
-    return { el, show, fill, filled: () => isFilled, order: () => order, hasText: () => input.value.trim() !== '' };
+    return { el, show, fill, filled: () => isFilled, order: () => order, inUse: () => moved || input.value.trim() !== '' };
   }
 
   /** Asks the engine for the orders again and brings every ticket up to date. */
   function sized() {
     const { orders, total } = o.size(asks);
+    /** The order a fund would have without its own price: what "in place of" names. @param {string} name */
+    const planned = (name) => {
+      if (!(asks[name] > 0)) return null;
+      const { [name]: _own, ...others } = asks;
+      return o.size(others).orders.find((x) => x.ticker === name) ?? null;
+    };
     for (const order of orders) {
       let t = tickets.get(order.ticker);
       if (!t) { t = ticket(order, false); tickets.set(order.ticker, t); list.append(t.el); }
-      t.show(order);
+      t.show(order, planned(order.ticker), total);
     }
     for (const [name, t] of tickets) {
       if (orders.some((x) => x.ticker === name)) continue;
-      if (t.filled() || t.hasText()) t.show(null);      // kept: it is done, or its ask is being typed
+      if (t.filled() || t.inUse()) t.show(null);      // kept: it is done, or its price is being typed
       else { t.el.remove(); tickets.delete(name); }
     }
     const open = [...tickets.values()].filter((t) => !t.filled() && t.order().shares > 0);
@@ -186,7 +246,14 @@ export function ordersView(o) {
   for (const done of o.filled ?? []) { const t = ticket(done, true); tickets.set(done.ticker, t); list.append(t.el); t.show(done); }
   sized();
 
+  /** @param {string} term @param {string} text */
+  const word = (term, text) => h('div', { class: 'fact' }, h('dt', { text: term }), h('dd', { text }));
   return h('div', { class: 'orders', 'data-orders': '' },
-    h('p', { class: 'quiet small', text: o.asOf ? `Limits come from the ${day(o.asOf)} close. If IBKR shows a different ask, type it and the order is sized again.` : 'If IBKR shows a different ask, type it and the order is sized again.' }),
-    list, totals, allFilled, status);
+    o.asOf && h('p', { class: 'quiet small', text: `Limit prices come from the ${day(o.asOf)} close.` }),
+    list, totals, allFilled, status,
+    h('details', { class: 'sheet-help' }, h('summary', { text: 'Help' }),
+      h('dl', { class: 'facts' },
+        word('Limit price', 'The highest price you will pay. You set it in IBKR.'),
+        word('Mark Filled', 'IBKR bought the shares. The purchase is recorded at the limit price shown.'),
+        word('Price moved?', 'Optional. Only when IBKR’s price is above the limit price and the order should still go in today.'))));
 }

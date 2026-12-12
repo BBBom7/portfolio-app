@@ -2,7 +2,7 @@
 // Measures contrast over the design tokens. WCAG AA: 4.5:1 for text, 3:1 for large text and chart marks.
 //
 // Every pair below is a color as it is used: what is drawn, and what it is drawn on. A see-through color is
-// measured as it lands on what is behind it. Each badge tile is measured at both ends with its white glyph.
+// measured as it lands on what is behind it. Each ticker pill is measured at both ends with its white ticker.
 // Edges that carry no meaning alone (a hairline, a control's outline, an empty track) are measured and shown,
 // and are held to no bar.
 //
@@ -74,14 +74,19 @@ export const PAIRS = [
   { fg: '--hero-text-2', bg: '--hero-bg', bar: 4.5, what: 'quiet text on the decision card' },
   { fg: '--gain', bg: '--bg', bar: 4.5, what: 'a gain, with its sign and arrow' },
   { fg: '--loss', bg: '--bg', bar: 4.5, what: 'a loss, with its sign and arrow' },
-  { fg: '--bg', bg: '--text', bar: 4.5, what: 'the tick inside a ticked box' },
+  { fg: '--on-fill-2', bg: '--fill-2', bar: 4.5, what: 'lettering on "Mark Filled"' },
+  { fg: '--on-step-on', bg: '--step-on', bar: 4.5, what: 'a reached dip level: its name and where it starts' },
+  { fg: '--text', bg: ['--surface', '--bg'], bar: 4.5, what: 'a dip level not reached: its name, on the step' },
+  { fg: '--text-2', bg: ['--surface', '--bg'], bar: 4.5, what: 'a dip level not reached: where it starts' },
+  { fg: '--text', bg: ['--raised', '--bg'], bar: 4.5, what: 'the quantity and the limit price on an order ticket' },
+  { fg: '--text-2', bg: ['--raised', '--bg'], bar: 4.5, what: 'the label of a field on an order ticket' },
+  { fg: '--step-on', bg: '--surface', bar: 3, what: 'a reached dip level against its card' },
+  { fg: '--on-gain', bg: '--gain', bar: 3, what: 'the check on the green dot of a filled order' },
   { fg: '--mark-edge', bg: '--bg', bar: 3, what: 'the outline of an open day-mark' },
   { fg: '--mark-fill', bg: '--bg', bar: 3, what: 'the filled day-mark against the page' },
   { fg: '--chart-line', bg: '--bg', bar: 3, what: 'a chart line' },
   { fg: '--chart-line', bg: ['--bg', '--chart-fill'], bar: 3, what: 'a chart line over its own fill' },
-  { fg: '--text', bg: '--track', bar: 3, what: 'a gauge or bar fill on its track' },
-  { fg: '--text', bg: '--surface', bar: 3, what: 'a gauge fill beside the card, and the cut a threshold makes in it' },
-  { fg: '--text-2', bg: '--surface', bar: 3, what: 'a threshold tick on a dip card' },
+  { fg: '--text', bg: '--track', bar: 3, what: 'a bar fill on its track' },
   { fg: '--text', bg: '--bg', bar: 3, what: 'a target mark, a chart\'s end dot and a purchase mark' },
   { fg: '--text-2', bg: '--bg', bar: 3, what: 'the dashed "put in" line of the projection' },
 ];
@@ -99,15 +104,15 @@ export const EDGES = [
   { fg: '--hairline', bg: '--bg', what: 'a hairline between rows' },
   { fg: '--outline', bg: '--bg', what: 'the edge of an outlined control' },
   { fg: '--closed', bg: '--bg', what: 'the dashed edge of a closed day (the day is also struck out)' },
-  { fg: '--track', bg: '--surface', what: 'the empty part of a gauge or a bar' },
+  { fg: '--track', bg: '--surface', what: 'the empty part of a bar' },
+  { fg: '--fill-2', bg: '--raised', what: '"Mark Filled" against its ticket: its lettering carries it' },
   { fg: '--scrim', bg: '--bg', what: 'the dimming behind a sheet' },
-  { fg: '--badge-shine', bg: '--surface', what: 'the line of light inside a badge' },
-  { fg: '--badge-rim', bg: '--surface', what: 'the rim inside a badge' },
-  { fg: '--logo-tile', bg: '--bg', what: 'the white tile under an official logo' },
+  { fg: '--pill-shine', bg: '--surface', what: 'the line of light inside a pill' },
+  { fg: '--pill-rim', bg: '--surface', what: 'the rim inside a pill' },
 ];
 
 /**
- * @typedef {{ kind: 'pair' | 'badge' | 'edge', scheme: 'dark' | 'light' | 'both', fg: string, bg: string, what: string, ratio: number, bar: number | null, pass: boolean }} Row
+ * @typedef {{ kind: 'pair' | 'pill' | 'edge', scheme: 'dark' | 'light' | 'both', fg: string, bg: string, what: string, ratio: number, bar: number | null, pass: boolean }} Row
  * @returns {Row[]}
  */
 export function check() {
@@ -127,13 +132,13 @@ export function check() {
       rows.push({ kind: 'edge', scheme, fg: e.fg, bg: e.bg, what: e.what, ratio: contrast(over(t[e.fg], behind), behind), bar: null, pass: true });
     }
   }
-  const glyph = over(tokens.dark['--on-badge'], '#000000');
+  const ticker = over(tokens.dark['--on-pill'], '#000000');
   for (const [name, value] of Object.entries(tokens.dark)) {
-    const m = /^linear-gradient\(165deg, (#[0-9A-Fa-f]{6}), (#[0-9A-Fa-f]{6})\)$/.exec(value);
-    if (!name.startsWith('--badge-') || !m) continue;
-    for (const [end, stop] of [['lighter end', m[1]], ['darker end', m[2]]]) {
-      const ratio = contrast(glyph, stop);
-      rows.push({ kind: 'badge', scheme: 'both', fg: '--on-badge', bg: `${name}, ${end} ${stop}`, what: 'a white glyph on a badge tile', ratio, bar: 4.5, pass: ratio >= 4.5 });
+    const m = /^linear-gradient\(180deg, (#[0-9A-Fa-f]{6}), (#[0-9A-Fa-f]{6})\)$/.exec(value);
+    if (!name.startsWith('--pill-') || !m) continue;
+    for (const [end, stop] of [['base', m[1]], ['deep shade', m[2]]]) {
+      const ratio = contrast(ticker, stop);
+      rows.push({ kind: 'pill', scheme: 'both', fg: '--on-pill', bg: `${name}, ${end} ${stop}`, what: 'a white ticker on a pill', ratio, bar: 4.5, pass: ratio >= 4.5 });
     }
   }
   return rows;
@@ -145,8 +150,8 @@ if (isMain) {
   const line = (/** @type {Row} */ r) => `${r.pass ? (r.bar ? 'pass' : '    ') : 'FAIL'}  ${r.ratio.toFixed(2).padStart(5)}:1  ${r.bar ? `needs ${String(r.bar).padEnd(3)}` : 'no bar   '}  ${r.scheme.padEnd(5)}  ${r.fg} on ${r.bg}  (${r.what})`;
   console.log('Text and chart pairs');
   for (const r of rows.filter((x) => x.kind === 'pair')) console.log(line(r));
-  console.log('\nBadge tiles with their white glyph');
-  for (const r of rows.filter((x) => x.kind === 'badge')) console.log(line(r));
+  console.log('\nTicker pills with their white ticker');
+  for (const r of rows.filter((x) => x.kind === 'pill')) console.log(line(r));
   console.log('\nEdges that carry no meaning alone (shown, held to no bar)');
   for (const r of rows.filter((x) => x.kind === 'edge')) console.log(line(r));
   const failed = rows.filter((r) => !r.pass);

@@ -15,24 +15,27 @@ const hundredth = (n) => Math.round(n * 100) / 100;
 /** @param {number} n @param {number} lo @param {number} hi */
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 
+/** The three dip levels, as the steps of the gauge name them. */
+const STEP_NAMES = ['Good', 'Very good', 'Exceptional'];
+
 /**
- * A dip gauge, as shares of its track in percent. The track runs from no drop to 1.2 times the exceptional
- * threshold, so the three ticks always sit at the same places and the fill shows how far the drop went. A
- * level set by the three-month drop is drawn against the three-month thresholds, which are 1.5 times as far.
+ * A dip gauge: three steps, one for each level, each with the drop it starts at. A level set by the
+ * three-month drop is shown against the three-month thresholds, which are 1.5 times as far. The steps reached
+ * are the engine's level, read as it is: nothing here compares the drop with a threshold again.
  *
- * @param {Pick<Dip, 't1' | 't2' | 't3' | 'set_by' | 'set_drop'>} dip
- * @returns {{ thresholds: number[], max: number, ticks: number[], fill: number, period: '1 month' | '3 months' }}
+ * @param {Pick<Dip, 't1' | 't2' | 't3' | 'set_by' | 'level'>} dip
+ * @returns {{ thresholds: number[], period: '1 month' | '3 months', steps: Array<{ name: string, from: number, reached: boolean }>, next: { name: string, at: number } | null }}
+ *   `next` is the level after the one reached, or null at the deepest
  */
 export function gauge(dip) {
   const k = dip.set_by === '3m' ? 1.5 : 1;
   const thresholds = [dip.t1, dip.t2, dip.t3].map((t) => t * k);
-  const max = thresholds[2] * 1.2;
-  const drop = Number.isFinite(dip.set_drop) ? dip.set_drop : 0;
+  const level = clamp(Math.trunc(Number(dip.level)) || 0, 0, 3);
   return {
-    thresholds, max,
-    ticks: thresholds.map((t) => tenth((t / max) * 100)),
-    fill: max > 0 ? tenth(clamp((drop / max) * 100, 0, 100)) : 0,
+    thresholds,
     period: dip.set_by === '3m' ? '3 months' : '1 month',
+    steps: thresholds.map((from, i) => ({ name: STEP_NAMES[i], from, reached: i < level })),
+    next: level < 3 ? { name: STEP_NAMES[level], at: thresholds[level] } : null,
   };
 }
 

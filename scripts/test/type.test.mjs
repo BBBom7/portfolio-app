@@ -109,19 +109,28 @@ test('nothing turns tabular figures off or brings in another typeface', () => {
   }
 });
 
-test('every weight is one of the plan\'s three', () => {
+// One more weight exists, by B's direction of 12 Dec 2026: the ticker in a pill is 650. It is a token, and only
+// the pill may use it.
+test('every weight is one of the plan\'s three, but for the ticker in a pill', () => {
+  let pills = 0;
   for (const f of sheets.filter((s) => s !== 'tokens.css')) {
     for (const r of rules(read(`app/css/${f}`))) {
       const w = value(r.body, 'font-weight');
+      if (w === 'var(--pill-weight)') { assert.equal(r.selector, '.ticker-pill', `${f}: "${r.selector}" uses the pill's weight`); pills += 1; continue; }
       if (w !== undefined) assert.match(w, /^(?:400|500|600|var\(--type-(?:hero|headline|title|body|caption)-weight\))$/, `${f}: "${r.selector}" has the weight ${w}`);
     }
   }
+  assert.equal(pills, 1);
+  const root = rules(read('app/css/tokens.css')).find((r) => r.selector === ':root');
+  assert.ok(root);
+  assert.equal(value(root.body, '--pill-weight'), '650');
+  assert.equal(value(root.body, '--pill-tracking'), '0.02em');
 });
 
 // Sentence case for headings and labels, as on the design canvas; Title Case only on buttons and tabs (decided
 // 12 Dec 2026). "Add to Home Screen" is the iPhone's own name for its command and keeps its capitals.
 test('headings, fact labels and sheet titles are in sentence case', () => {
-  const OWN_NAMES = /\b(?:CapitalOS|GitHub|Home Screen|IBKR|Logo\.dev|Face ID|Muscat|London|iPhone|Apple Passwords|S&P|RULES\.md|January|February|March|April|May|June|July|August|September|October|November|December)\b/g;
+  const OWN_NAMES = /\b(?:CapitalOS|GitHub|Home Screen|IBKR|Face ID|Muscat|London|iPhone|Apple Passwords|S&P|RULES\.md|January|February|March|April|May|June|July|August|September|October|November|December)\b/g;
   const views = ['app.js', 'main.js', 'install.js', ...readdirSync(join(REPO, 'app/js/views')).map((f) => `views/${f}`)];
   let found = 0;
   for (const file of views) {

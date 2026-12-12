@@ -49,6 +49,11 @@
   --hero-text-2: #9AA3B2;
   --hero-line: rgb(255 255 255 / 8%);
   --hero-shadow: none;
+  --fill-2: #2A3240;        /* "Mark Filled": a filled button that is not the one brass action */
+  --on-fill-2: #F2F4F8;
+  --step-on: #F2F4F8;       /* a dip level that has been reached */
+  --on-step-on: #0A0D13;
+  --on-gain: #0A0D13;       /* the check on the green dot of a filled order */
 
   /* As drawn on the design canvas. Quiet parts that carry no meaning alone: a bar's empty track, the area under
      a line, the edge of an outlined control, the dashed edge of a closed day. */
@@ -60,15 +65,15 @@
   /* What dims the screen behind a sheet. */
   --scrim: rgb(0 0 0 / 60%);
 
-  /* Shapes and spacing, the same in both color schemes. Depth comes from the surface steps and the hairline,
-     never from a drop shadow. Spacing sits on a 4-point grid. */
+  /* Shapes and spacing, the same in both color schemes. Depth comes from the surface steps and the hairline.
+     Two drop shadows exist, both B's: under the ink card in the light scheme, and one soft pixel under a pill. Spacing sits on a 4-point grid. */
   --r-card: 20px;
   --r-sheet: 28px;
   --r-button: 16px;
   --r-mark: 12px;
   --r-small: 7px;   /* a tick box */
   --r-bar: 3px;     /* a bar, its track, a sheet's grip */
-  --r-badge: 31%;   /* a fund badge: 10 px on a 32 px tile, as drawn on the design canvas */
+  --r-pill: 999px;  /* a ticker pill: fully round ends */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -78,27 +83,30 @@
   --space-8: 32px;
   --space-gutter: 20px;
 
-  /* Fund badge tiles, the same in both color schemes: thirteen colors as drawn on the design canvas, each
-     darker than brass, each keeping a white glyph at 4.5:1 or better on all of it. A badge identifies a fund
-     and means nothing else. The plain tile is for a fund with no badge of its own. */
-  --on-badge: #FFFFFF;
-  --badge-shine: rgb(255 255 255 / 24%);   /* a line of light along the tile's top edge, inside it */
-  --badge-rim: rgb(255 255 255 / 7%);
-  --logo-tile: #FFFFFF;                     /* what an official logo sits on, in both color schemes */
-  --badge-blue: linear-gradient(165deg, #1C75D6, #0057AC);
-  --badge-indigo: linear-gradient(165deg, #3955B8, #213697);
-  --badge-teal: linear-gradient(165deg, #088185, #016264);
-  --badge-green: linear-gradient(165deg, #00873C, #01662C);
-  --badge-cyan: linear-gradient(165deg, #017EA4, #025F7D);
-  --badge-purple: linear-gradient(165deg, #8A469E, #6C287F);
-  --badge-rose: linear-gradient(165deg, #C94467, #A6204B);
-  --badge-amber: linear-gradient(165deg, #BB5704, #904202);
-  --badge-olive: linear-gradient(165deg, #667A28, #4A5C00);
-  --badge-emerald: linear-gradient(165deg, #02856A, #03644F);
-  --badge-red: linear-gradient(165deg, #CD4131, #AA1A0D);
-  --badge-magenta: linear-gradient(165deg, #BD4292, #9B1E74);
-  --badge-violet: linear-gradient(165deg, #7557C9, #5A38A8);
-  --badge-plain: linear-gradient(165deg, #5B6472, #454D5A);
+  /* Ticker pills, the same in both color schemes, on a light surface and on ink: thirteen colors, each a fall
+     from its base to its deep shade, each darker than brass, each keeping the white ticker at 4.5:1 or better
+     on all of it. A pill identifies a fund and means nothing else. The plain one is for a fund the data gives
+     no color. The weight and the soft shadow under a pill are B's, of 12 Dec 2026, and are the pill's alone. */
+  --on-pill: #FFFFFF;
+  --pill-weight: 650;
+  --pill-tracking: 0.02em;
+  --pill-shine: rgb(255 255 255 / 28%);   /* a line of light along the top edge, inside the pill */
+  --pill-rim: rgb(255 255 255 / 8%);
+  --pill-shadow: 0 1px 1px rgb(11 14 20 / 20%);
+  --pill-blue: linear-gradient(180deg, #1C75D6, #0057AC);
+  --pill-indigo: linear-gradient(180deg, #3955B8, #213697);
+  --pill-teal: linear-gradient(180deg, #088185, #016264);
+  --pill-green: linear-gradient(180deg, #00873C, #01662C);
+  --pill-cyan: linear-gradient(180deg, #017EA4, #025F7D);
+  --pill-purple: linear-gradient(180deg, #8A469E, #6C287F);
+  --pill-rose: linear-gradient(180deg, #C94467, #A6204B);
+  --pill-amber: linear-gradient(180deg, #BB5704, #904202);
+  --pill-olive: linear-gradient(180deg, #667A28, #4A5C00);
+  --pill-emerald: linear-gradient(180deg, #02856A, #03644F);
+  --pill-red: linear-gradient(180deg, #CD4131, #AA1A0D);
+  --pill-magenta: linear-gradient(180deg, #BD4292, #9B1E74);
+  --pill-violet: linear-gradient(180deg, #7557C9, #5A38A8);
+  --pill-plain: linear-gradient(180deg, #5B6472, #454D5A);
 
   /* Type, the same in both color schemes. The plan's five sizes; tracking as drawn on the design canvas.
      Sizes and weights are separate tokens because the font shorthand would set figures back to proportional. */
@@ -134,7 +142,7 @@
 
   /* Direction 8, "Ink hero card" (B, 12 Dec 2026). The buying day is ink with a brass number, sessions to come
      are outlined in ink, and the decision card on Today is the one dark object on the light page, with a soft
-     shadow under it: the only drop shadow in the app. The logo's brass is a deeper one here; as a logotype and
+     shadow under it. The logo's brass is a deeper one here; as a logotype and
      as decoration it is held to no contrast bar, and neither it nor the dot ever carries text. */
   --brand: #C99A3E;
   --brand-dot: #D9A54A;
@@ -148,6 +156,11 @@
   --hero-text-2: #9AA3B2;
   --hero-line: rgb(255 255 255 / 8%);
   --hero-shadow: 0 18px 40px -22px rgb(11 14 20 / 60%);
+  --fill-2: #0B0E14;
+  --on-fill-2: #FFFFFF;
+  --step-on: #0B0E14;
+  --on-step-on: #FFFFFF;
+  --on-gain: #FFFFFF;
 
   /* The light counterparts of the canvas values. Not drawn on the canvas. */
   --track: #E1E4EA;

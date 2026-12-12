@@ -126,15 +126,25 @@ form { display: grid; gap: 0.75rem; }
 .decision-detail { color: var(--text-2); line-height: 1.4; }
 .decision .window { margin: 8px 0 0; }
 
-/* The dip gauge, a bullet chart in the text color: the drop as a bar, with a cut at each threshold. */
-.gauge, .target-bar { position: relative; height: 14px; }
-.gauge-track, .gauge-fill, .bar-track, .bar-fill { position: absolute; left: 0; top: 4px; height: 6px; border-radius: var(--r-bar); }
-.gauge-track, .bar-track { right: 0; background: var(--track); }
-.gauge-fill, .bar-fill { width: var(--fill); background: var(--text); }
-/* A threshold: a quiet line across the bar, standing a little above and below it so it shows past the fill too. */
-.gauge-tick { position: absolute; left: var(--at); top: 0; width: 2px; height: 14px; margin-left: -1px; background: var(--text-2); }
+/* A target bar: the weight as a bar in the text color, with the target as a line across it. */
+.target-bar { position: relative; height: 14px; }
+.bar-track, .bar-fill { position: absolute; left: 0; top: 4px; height: 6px; border-radius: var(--r-bar); }
+.bar-track { right: 0; background: var(--track); }
+.bar-fill { width: var(--fill); background: var(--text); }
+/* A dip's three levels as steps. A step the drop has reached is filled. */
+.steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.step { display: grid; align-content: center; gap: 3px; min-width: 0; min-height: 52px; padding: 8px 9px; border: 1px solid var(--hairline); border-radius: var(--r-mark); background: var(--bg); line-height: 1.15; }
+.step strong { font-size: 13px; font-weight: 600; }
+.step span { font-size: 11px; color: var(--text-2); }
+.step[data-reached="yes"] { border-color: var(--step-on); background: var(--step-on); color: var(--on-step-on); }
+.step[data-reached="yes"] span { color: var(--on-step-on); }
+.steps.compact { gap: 4px; }
+.steps.compact .step { min-height: 30px; padding: 6px 2px; justify-items: center; border-radius: var(--r-small); }
+.steps.compact .step span { font-weight: 500; }
+.steps-line { font-size: 13px; line-height: 1.4; color: var(--text-2); }
 .dip-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
 .dip-level { font-size: var(--type-caption-size); font-weight: 600; }
+.dip-card .dip-level { margin-top: -2px; }
 .dip-drop { display: flex; align-items: baseline; gap: 6px; }
 .dip-drop .figure { font-size: 26px; font-weight: 600; letter-spacing: -0.03em; line-height: 1; }
 .dip-drop .quiet { font-size: var(--type-caption-size); white-space: nowrap; }
@@ -164,7 +174,6 @@ form { display: grid; gap: 0.75rem; }
 .roll-space { visibility: hidden; }
 .roll-strip { position: absolute; left: 0; right: 0; top: 0; display: grid; transform: translateY(calc(var(--digit, 0) * -10%)); transition: transform 300ms cubic-bezier(0.2, 0.8, 0.2, 1); }
 .roll-strip span { display: block; height: 1em; line-height: 1; text-align: center; }
-.roll-cents { font-size: 0.5em; font-weight: 500; letter-spacing: -0.03em; color: var(--text-2); }
 
 /* The tab bar: five places, the current one in brass. */
 .tabs {
@@ -199,33 +208,46 @@ form { display: grid; gap: 0.75rem; }
 .sheet-body { overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--space-gutter) var(--space-5); }
 .sheet-status { min-height: 1.4em; margin-top: var(--space-2); font-size: 13px; color: var(--text-2); text-align: center; }
 
-/* Order tickets: every field copies at a tap, one field takes the live ask, one box is ticked when it fills. */
+/* Order tickets: what to type into IBKR. The quantity and the limit price are large and copy at a tap. */
 .tickets { display: grid; gap: var(--space-2); margin-top: var(--space-3); }
-.ticket { display: grid; gap: var(--space-2); padding: 11px 14px 12px; border: 1px solid var(--hairline); border-radius: var(--r-card); background: var(--raised); }
+.ticket { display: grid; gap: var(--space-3); padding: 14px; border: 1px solid var(--hairline); border-radius: var(--r-card); background: var(--raised); }
 .ticket-head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); }
-.ticket-cost { font-size: var(--type-title-size); font-weight: 600; }
-.ticket-fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; margin: 0 -6px; }
-.copy { display: grid; justify-content: start; justify-items: start; align-content: center; gap: 3px; width: auto; min-height: 44px; padding: 0 6px; border: 0; border-radius: var(--r-mark); text-align: left; }
-.copy-ticker { margin-left: -6px; gap: 2px; line-height: 1.2; }
-.copy-ticker strong { font-size: 16px; font-weight: 600; }
-.copy-ticker .quiet { font-weight: 400; }
-.ticket-plain { display: grid; align-content: center; gap: 3px; min-height: 44px; padding: 0 6px; }
+.ticket-cost { flex: none; font-size: var(--type-title-size); font-weight: 600; }
+.ticket-body { display: grid; gap: var(--space-2); }
+.ticket-lead, .ticket-where { font-size: 13px; color: var(--text-2); }
+.ticket-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+.copy { justify-content: space-between; gap: var(--space-2); min-height: 64px; padding: 8px 8px 8px 12px; border: 0; border-radius: var(--r-mark); background: var(--bg); text-align: left; }
+.copy-text { display: grid; gap: 3px; min-width: 0; }
 .copy-key { font-size: 11px; font-weight: 400; color: var(--text-2); }
-.copy-value { display: inline-flex; align-items: center; gap: 4px; font-size: 14px; font-weight: 600; }
-.copy-value .icon { color: var(--text-2); }
-.ticket-row { display: flex; align-items: center; gap: var(--space-2); }
-.ask { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: var(--space-2); height: 44px; padding: 0 12px; border: 1px solid var(--outline); border-radius: var(--r-mark); background: var(--bg); font-size: 13px; }
-.ask input { flex: 1 1 auto; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 0; background: transparent; font-size: 15px; font-weight: 600; outline: none; }
-.ask input::placeholder { color: var(--text-2); opacity: 1; }
-.ask:focus-within { outline: 2px solid var(--text); outline-offset: 2px; }
-.ticket.has-ask .ask { border-color: var(--text); }
-.filled { flex: none; display: flex; align-items: center; gap: 7px; height: 44px; font-size: 14px; font-weight: 500; color: var(--text); }
-input[type="checkbox"] { flex: none; appearance: none; -webkit-appearance: none; width: 22px; height: 22px; min-height: 0; margin: 0; padding: 0; border: 1.5px solid var(--text-2); border-radius: var(--r-small); background: transparent; }
-input[type="checkbox"]:checked { border-color: var(--text); background: var(--text); }
-input[type="checkbox"]:checked::after { content: ""; display: block; width: 100%; height: 100%; background: var(--bg); clip-path: polygon(22% 52%, 30% 44%, 43% 57%, 70% 28%, 78% 36%, 43% 73%); }
-input[type="checkbox"]:disabled { opacity: 0.45; }
-.ticket.is-filled { background: transparent; }
-.ticket.is-filled .ticket-fields, .ticket.is-filled .ask, .ticket.is-filled .ticket-cost { color: var(--text-2); }
+.big-value { font-size: 22px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.1; }
+.copy-mark { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border: 1px solid var(--hairline); border-radius: var(--r-small); background: var(--raised); color: var(--text-2); }
+/* "Price moved?": the field for IBKR's price, and what the engine sized with it. */
+.ticket-moved { display: grid; gap: var(--space-2); padding-top: var(--space-3); border-top: 1px dashed var(--outline); }
+.price-now { display: grid; gap: 6px; font-size: 12px; color: var(--text-2); }
+.price-now input { font-size: 17px; font-weight: 600; background: var(--bg); }
+.price-now input::placeholder { color: var(--text-2); opacity: 1; font-weight: 400; }
+.ticket.has-price .price-now input { border-color: var(--text); }
+.ticket-sized { font-size: 13px; line-height: 1.4; color: var(--text-2); }
+.ticket-sized strong { font-weight: 600; color: var(--text); }
+.ticket-sized:empty { display: none; }
+.ticket-foot { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); }
+/* A quiet text button, and a filled button that is not the one brass action. */
+button.link { width: auto; min-height: 44px; padding: 0; border: 0; border-radius: var(--r-small); font-size: 14px; font-weight: 500; color: var(--text-2); text-decoration: underline; text-underline-offset: 3px; }
+button.solid { width: auto; min-height: 44px; padding: 0 18px; border-color: var(--fill-2); border-radius: var(--r-mark); background: var(--fill-2); color: var(--on-fill-2); font-size: 15px; }
+/* A filled order folds to one line. */
+.ticket.is-filled { gap: var(--space-1); background: transparent; }
+.ticket-done { display: flex; align-items: center; gap: var(--space-2); font-size: 14px; color: var(--text-2); }
+.done-check { flex: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--gain); color: var(--on-gain); }
+.done-check .icon { stroke-width: 2.6; }
+.done-links { display: flex; gap: var(--space-4); margin-left: auto; }
+/* The words on the sheet, one step down. */
+.sheet-help { margin-top: var(--space-3); font-size: 13px; color: var(--text-2); }
+.sheet-help summary { display: inline-flex; align-items: center; min-height: 44px; font-weight: 500; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; list-style: none; }
+.sheet-help summary::-webkit-details-marker { display: none; }
+.sheet-help .facts { display: grid; gap: var(--space-3); margin: 0; }
+.sheet-help .fact { display: grid; gap: 2px; padding: 0; border: 0; }
+.sheet-help dt { font-weight: 600; color: var(--text); }
+.sheet-help dd { margin: 0; line-height: 1.4; font-weight: 400; text-align: left; }
 .ticket-note { font-size: 13px; color: var(--text-2); }
 .ticket-note:empty { display: none; }
 .ticket-check { display: grid; gap: var(--space-2); padding: 10px 12px; border: 1px solid var(--text-2); border-radius: var(--r-mark); font-size: 14px; }
@@ -239,13 +261,9 @@ input[type="checkbox"]:disabled { opacity: 0.45; }
   .roll-strip, .sheet, .sheet-scrim { transition: none; }
 }
 
-/* A fund badge: a white glyph on the fund's colored tile. */
-.badge { flex: none; display: grid; place-items: center; width: var(--badge-size, 32px); height: var(--badge-size, 32px); border-radius: var(--r-badge); background: var(--tile); box-shadow: inset 0 1px 0 var(--badge-shine), inset 0 0 0 1px var(--badge-rim); color: var(--on-badge); }
-.badge svg { width: 58%; height: 58%; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
-.badge { position: relative; overflow: hidden; }
-/* An official logo, once it has arrived, covers the badge on a white tile. */
-.badge-logo { position: absolute; inset: 0; width: 100%; height: 100%; padding: 12%; object-fit: contain; background: var(--logo-tile); }
-.badge-letters { fill: currentColor; stroke: none; font-size: 9.5px; font-weight: 600; letter-spacing: -0.3px; text-anchor: middle; }
+/* A ticker pill: the fund's ticker in white on the fund's own color, then the fund's name in the quiet color. */
+.ticker-pill { flex: none; display: inline-flex; align-items: center; justify-self: start; height: 30px; padding: 0 12px; border-radius: var(--r-pill); background: var(--pill-fill, var(--pill-plain)); box-shadow: inset 0 1px 0 var(--pill-shine), inset 0 0 0 1px var(--pill-rim), var(--pill-shadow); color: var(--on-pill); font-size: 13px; font-weight: var(--pill-weight); letter-spacing: var(--pill-tracking); line-height: 1; white-space: nowrap; }
+.fund-label { min-width: 0; font-size: 14px; font-weight: 400; line-height: 1.25; color: var(--text-2); }
 
 /* ---------- Screens (Phase 4, step 8) ---------- */
 .screen-title { margin: var(--space-2) 0 var(--space-4); font-size: 24px; font-weight: 600; letter-spacing: -0.02em; }
@@ -308,10 +326,8 @@ button.plain, .button.plain { border-color: var(--outline); }
 /* Dips. */
 .dip-list { display: grid; gap: var(--space-3); }
 .dip-full { gap: var(--space-3); padding: 16px; }
-.dip-full .dip-level { margin-left: auto; font-size: 13px; }
+.dip-full .dip-level { flex: none; margin-left: auto; font-size: 13px; }
 .dip-full .dip-drop .figure { font-size: 34px; }
-/* The three thresholds, in the order of the gauge's cuts. */
-.gauge-scale { margin-top: -4px; font-size: var(--type-caption-size); line-height: 1.4; }
 .facts.tight { margin: 0; }
 .facts.tight .fact { padding: 0.45rem 0; font-size: 14px; }
 
