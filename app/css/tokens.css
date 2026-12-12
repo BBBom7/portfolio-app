@@ -1,0 +1,57 @@
+/*
+ * CapitalOS design tokens: brass on ink.
+ *
+ * Dark is the default. The light color scheme applies when the page's root element carries data-scheme="light".
+ * Every color in the app is one of these tokens: no other style sheet holds a color value, and a test keeps it so
+ * (scripts/test/tokens.test.mjs).
+ *
+ * Brass (--accent) marks the brand, the buying window and the one action to take. It is never a warning, an error,
+ * stale data, a dip level or a gauge: those are drawn in the text colors, with an icon where they need one.
+ * Gain and loss always come with a sign and an arrow, never as color alone.
+ */
+:root {
+  color-scheme: dark;
+
+  /* The plan's table. */
+  --bg: #0A0D13;
+  --surface: #11151D;
+  --raised: #181D27;
+  --text: #F2F4F8;
+  --text-2: #9AA3B2;
+  --accent: #E7B45B;
+  --on-accent: #0A0D13;
+  --gain: #34D399;
+  --loss: #F87171;
+  --hairline: rgb(255 255 255 / 8%);
+
+  /* As drawn on the design canvas. Quiet parts that carry no meaning alone: a bar's empty track, the area under
+     a line, the edge of an outlined control, the dashed edge of a closed day. */
+  --track: #232A36;
+  --chart-line: #C9CED8;
+  --chart-fill: rgb(255 255 255 / 4.5%);
+  --outline: rgb(255 255 255 / 22%);
+  --closed: rgb(255 255 255 / 20%);
+}
+
+:root[data-scheme="light"] {
+  color-scheme: light;
+
+  /* The plan's table. */
+  --bg: #F6F7F9;
+  --surface: #FFFFFF;
+  --raised: #FFFFFF;
+  --text: #0B0E14;
+  --text-2: #5B6472;
+  --accent: #86610F;
+  --on-accent: #FFFFFF;
+  --gain: #059669;
+  --loss: #DC2626;
+  --hairline: rgb(0 0 0 / 8%);
+
+  /* The light counterparts of the canvas values. Not drawn on the canvas. */
+  --track: #E1E4EA;
+  --chart-line: #4A5261;
+  --chart-fill: rgb(0 0 0 / 4%);
+  --outline: rgb(0 0 0 / 22%);
+  --closed: rgb(0 0 0 / 24%);
+}

@@ -1,0 +1,102 @@
+// The design tokens (Phase 4, step 1). The colors of both color schemes are the plan's table, value for value,
+// and they live in one file. Brass marks the brand, the buying window and the one action to take, and nothing
+// else: every rule that uses it is on the list below, so a new use is a reviewed change to this test.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { REPO } from '../site-files.mjs';
+
+const read = (/** @type {string} */ p) => readFileSync(join(REPO, p), 'utf8');
+const noComments = (/** @type {string} */ css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
+
+/**
+ * The custom properties of one rule, by name.
+ * @param {string} css
+ * @param {string} selector
+ * @returns {Record<string, string>}
+ */
+function tokens(css, selector) {
+  const at = css.indexOf(`${selector} {`);
+  assert.ok(at >= 0, `no "${selector}" rule`);
+  const body = css.slice(css.indexOf('{', at) + 1, css.indexOf('}', at));
+  return Object.fromEntries([...body.matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
+}
+
+/**
+ * Every rule of a style sheet as its selector and its declarations. Enough for these checks: the rules inside
+ * an at-rule are read as rules of their own.
+ * @param {string} css
+ * @returns {Array<{ selector: string, body: string }>}
+ */
+function rules(css) {
+  return [...noComments(css).matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ selector: m[1].replace(/\s+/g, ' ').trim(), body: m[2] }));
+}
+
+const sheet = noComments(read('app/css/tokens.css'));
+const dark = tokens(sheet, ':root');
+const light = tokens(sheet, ':root[data-scheme="light"]');
+
+// The plan's table, "Visual system: CapitalOS, brass on ink".
+const TABLE = /** @type {const} */ ([
+  ['--bg', '#0A0D13', '#F6F7F9'],
+  ['--surface', '#11151D', '#FFFFFF'],
+  ['--raised', '#181D27', '#FFFFFF'],
+  ['--text', '#F2F4F8', '#0B0E14'],
+  ['--text-2', '#9AA3B2', '#5B6472'],
+  ['--accent', '#E7B45B', '#86610F'],
+  ['--on-accent', '#0A0D13', '#FFFFFF'],
+  ['--gain', '#34D399', '#059669'],
+  ['--loss', '#F87171', '#DC2626'],
+  ['--hairline', 'rgb(255 255 255 / 8%)', 'rgb(0 0 0 / 8%)'],
+]);
+
+test('the colors of both color schemes are the plan\'s table, value for value', () => {
+  for (const [name, d, l] of TABLE) {
+    assert.equal(dark[name], d, `${name}, dark`);
+    assert.equal(light[name], l, `${name}, light`);
+  }
+});
+
+test('dark is the default, and each scheme tells the browser which one it is', () => {
+  assert.match(sheet, /:root \{[^}]*color-scheme: dark;/);
+  assert.match(sheet, /:root\[data-scheme="light"\] \{[^}]*color-scheme: light;/);
+});
+
+test('the light scheme defines every color token the dark one does, and no other', () => {
+  assert.deepEqual(Object.keys(light).sort(), Object.keys(dark).filter((n) => !n.startsWith('--r-') && !n.startsWith('--space-')).sort());
+});
+
+test('the page loads the tokens before the styles that use them', () => {
+  const page = read('app/index.html');
+  const at = (/** @type {string} */ href) => page.indexOf(`<link rel="stylesheet" href="${href}">`);
+  assert.ok(at('css/tokens.css') > 0, 'tokens.css is not linked');
+  assert.ok(at('css/tokens.css') < at('css/app.css'), 'tokens.css must come first');
+});
+
+test('colors are written in tokens.css only: no other style sheet holds a color value', () => {
+  const others = readdirSync(join(REPO, 'app/css')).filter((f) => f.endsWith('.css') && f !== 'tokens.css');
+  assert.ok(others.includes('app.css'));
+  for (const file of others) {
+    const css = noComments(read(`app/css/${file}`));
+    assert.deepEqual(css.match(/#[0-9a-fA-F]{3,8}\b|\b(?:rgb|rgba|hsl|hsla|oklch|oklab|color-mix)\(/g) ?? [], [], `${file} holds a color value`);
+  }
+});
+
+// Brass: the brand (the name and the current tab, as drawn on the design canvas), the buying window, and the one
+// action to take. Never a warning, an error, stale data, a dip level or a gauge.
+const BRASS = new Set([
+  '.gate h1',
+  '.shell > header h1',
+  '.cover h1',
+  '.shell > nav a[aria-current="page"]',
+  'button.primary, .button.primary',
+]);
+
+test('brass is used only where the list above allows it', () => {
+  for (const file of readdirSync(join(REPO, 'app/css')).filter((f) => f.endsWith('.css') && f !== 'tokens.css')) {
+    const using = rules(read(`app/css/${file}`)).filter((r) => /var\(--(?:accent|on-accent)\)/.test(r.body)).map((r) => r.selector);
+    assert.ok(using.length > 0, `${file}: the scan found no use of brass at all`);
+    for (const selector of using) assert.ok(BRASS.has(selector), `${file}: "${selector}" uses brass and is not on the list`);
+  }
+});
