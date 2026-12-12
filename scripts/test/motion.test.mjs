@@ -29,9 +29,14 @@ test('with Reduce Motion on, nothing moves: every rule that moves has a rule tha
   }
 });
 
-test('between screens the page cross-fades, while the app bar and the tab bar hold still', () => {
-  assert.match(moving, /\.tabs \{[^}]*view-transition-name: tabs;/);
-  assert.match(moving, /\.shell > header \{[^}]*view-transition-name: bar;/);
-  assert.match(moving, /::view-transition-old\(root\), ::view-transition-new\(root\) \{[^}]*animation-duration: \d+ms;/);
-  assert.match(calm, /::view-transition-group\(\*\), ::view-transition-old\(\*\), ::view-transition-new\(\*\) \{[^}]*animation: none/);
+// Decided 12 Dec 2026: no view transition between screens. In WebKit's test build it crashed the page after a
+// save and left a tab tap doing nothing after a sheet closed. To be tried again after a check on the real phone.
+test('one screen gives way to the next at once: nothing asks the browser for a view transition', () => {
+  assert.doesNotMatch(css, /view-transition/);
+  for (const file of ['app/js/app.js', 'app/js/main.js', 'app/js/views/sheet.js']) assert.doesNotMatch(readFileSync(join(REPO, file), 'utf8'), /startViewTransition/, file);
+});
+
+test('the sheet still slides and the digits still roll', () => {
+  assert.match(moving, /\.sheet \{[^}]*transition: transform \d+ms/);
+  assert.match(moving, /\.roll-strip \{[^}]*transition: transform \d+ms/);
 });

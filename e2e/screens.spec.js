@@ -290,15 +290,14 @@ test.describe('motion', () => {
     if (real) document.startViewTransition = (/** @type {any} */ update) => { /** @type {any} */ (window).transitions += 1; return real(update); };
   });
 
-  test('going from one screen to another is one view transition, and the screen that arrives is whole', async ({ page }) => {
+  test('one screen gives way to the next at once, with no view transition, and the screen that arrives is whole', async ({ page }) => {
     await countTransitions(page);
     await page.goto('./?demo=1');
-    test.skip(!(await page.evaluate(() => /** @type {any} */ (window).canTransition)), 'This browser build has no view transitions.');
     await tab(page, 'Portfolio').click();
     await expect(page.locator('[data-view="portfolio"]')).toBeVisible();
     await tab(page, 'Dips').click();
     await expect(page.locator('[data-view="dips"]')).toBeVisible();
-    expect(await page.evaluate(() => /** @type {any} */ (window).transitions)).toBe(2);
+    expect(await page.evaluate(() => /** @type {any} */ (window).transitions)).toBe(0);
     await expect(page.locator('[data-view]')).toHaveCount(1);
     await expect(tab(page, 'Dips')).toHaveAttribute('aria-current', 'page');
   });

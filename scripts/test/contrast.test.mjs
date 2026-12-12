@@ -28,11 +28,10 @@ test('every color token is either checked or named as an edge that carries no me
   for (const name of Object.keys(light)) if (/^#|^rgb\(/.test(light[name])) assert.ok(used.has(name), `${name} (light) is in no check`);
 });
 
-// The plan's own table gives the light color scheme a gain green that cannot pass as text. It is kept as the
-// plan gives it until B decides (asked on 12 Dec 2026). This list is that one known failure, and nothing else.
-const KNOWN = ['light: gain on bg'];
+// Nothing is known to fail. The plan's first light gain green did (3.52:1); B replaced it on 12 Dec 2026.
+const KNOWN = /** @type {string[]} */ ([]);
 
-test('every text and chart pair passes in both color schemes, but for the one pair the plan\'s table itself fails', () => {
+test('every text and chart pair passes in both color schemes', () => {
   const rows = check();
   assert.ok(rows.filter((r) => r.kind === 'pair').length >= 30);
   const failing = rows.filter((r) => r.kind !== 'edge' && !r.pass).map((r) => `${r.scheme}: ${r.fg.replace('--', '')} on ${r.bg.replace('--', '')}`);

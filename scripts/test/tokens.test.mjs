@@ -37,7 +37,8 @@ const sheet = noComments(read('app/css/tokens.css'));
 const dark = tokens(sheet, ':root');
 const light = tokens(sheet, ':root[data-scheme="light"]');
 
-// The plan's table, "Visual system: CapitalOS, brass on ink".
+// The plan's table, "Visual system: CapitalOS, brass on ink", with one value B changed on 12 Dec 2026: the light
+// gain green is #047857, because the table's #059669 measures 3.5:1 on the light background and text needs 4.5:1.
 const TABLE = /** @type {const} */ ([
   ['--bg', '#0A0D13', '#F6F7F9'],
   ['--surface', '#11151D', '#FFFFFF'],
@@ -46,7 +47,7 @@ const TABLE = /** @type {const} */ ([
   ['--text-2', '#9AA3B2', '#5B6472'],
   ['--accent', '#E7B45B', '#86610F'],
   ['--on-accent', '#0A0D13', '#FFFFFF'],
-  ['--gain', '#34D399', '#059669'],
+  ['--gain', '#34D399', '#047857'],
   ['--loss', '#F87171', '#DC2626'],
   ['--hairline', 'rgb(255 255 255 / 8%)', 'rgb(0 0 0 / 8%)'],
 ]);

@@ -447,16 +447,9 @@ export function createApp(root) {
       cover(document.visibilityState === 'hidden');
       if (document.visibilityState === 'visible') void sync();
     });
-    addEventListener('hashchange', () => {
-      if (gate) return;
-      closeSheets();
-      const go = () => { draw(); window.scrollTo(0, 0); };
-      // From one screen to the next the page cross-fades, where the browser can and the phone has not asked for
-      // less motion. Otherwise the next screen is simply there.
-      const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-      if (!still && typeof document.startViewTransition === 'function') document.startViewTransition(go);
-      else go();
-    });
+    // One screen gives way to the next at once. A view transition was tried and taken out on 12 Dec 2026: see
+    // scripts/test/motion.test.mjs.
+    addEventListener('hashchange', () => { if (!gate) { closeSheets(); draw(); window.scrollTo(0, 0); } });
     let demo = demoInAddress();
     if (demo === null) { try { demo = localStorage.getItem(DEMO_FLAG) === '1'; } catch { demo = false; } }
     await (demo ? openDemo() : begin());

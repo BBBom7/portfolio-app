@@ -326,15 +326,3 @@ input[role="switch"]:checked::after { background: var(--bg); transform: translat
 @media (prefers-reduced-motion: reduce) {
   input[role="switch"]::after, input[role="switch"]:checked::after { transition: none; }
 }
-
-/* ---------- Motion between screens (Phase 4, step 9) ---------- */
-/* The screen cross-fades. The app bar and the tab bar hold still, and the portfolio's value moves to its place
-   on the screen that arrives. */
-.shell > header { view-transition-name: bar; }
-.tabs { view-transition-name: tabs; }
-.hero-button { view-transition-name: hero; }
-::view-transition-old(root), ::view-transition-new(root) { animation-duration: 200ms; }
-::view-transition-group(hero) { animation-duration: 260ms; }
-@media (prefers-reduced-motion: reduce) {
-  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none; }
-}
