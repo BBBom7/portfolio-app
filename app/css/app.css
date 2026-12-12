@@ -18,7 +18,7 @@ a { color: var(--text); }
 
 /* The name as the logo sets it: one weight, tight, with "OS" in brass. */
 .wordmark { letter-spacing: -0.04em; }
-.wordmark span { color: var(--accent); }
+.wordmark span { color: var(--brand); }
 
 /* The screens before the data: setup, token, unlock. */
 .gate {
@@ -67,11 +67,11 @@ button:disabled { opacity: 0.6; }
 .daymarks [data-kind="closed"], .daymarks [data-kind="past"] { color: var(--text-2); }
 .daymarks [data-kind="closed"] .daymark { border: 1px dashed var(--closed); font-weight: 500; text-decoration: line-through; }
 .daymarks [data-kind="past"] .daymark { border: 1px solid var(--outline); font-weight: 500; }
-.daymarks [data-kind="open"] .daymark { border-color: var(--accent); }
-.daymarks [data-kind="today"] .daymark, .daymarks [data-kind="next"] .daymark { background: var(--accent); color: var(--on-accent); }
+.daymarks [data-kind="open"] .daymark { border-color: var(--mark-edge); }
+.daymarks [data-kind="today"] .daymark, .daymarks [data-kind="next"] .daymark { background: var(--mark-fill); color: var(--on-mark); }
 .window-caption { display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--text-2); }
 /* The buying session is open: a brass dot, as brass marks the buying window. */
-.open-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+.open-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--brand-dot); }
 
 .facts { margin: 0 0 0.5rem; display: grid; gap: 0.1rem; }
 .fact { display: flex; justify-content: space-between; gap: 1rem; padding: 0.6rem 0; border-bottom: 1px solid var(--hairline); }
@@ -173,7 +173,9 @@ form { display: grid; gap: 0.75rem; }
   background: var(--bg); border-top: 1px solid var(--hairline);
 }
 .tab { position: relative; display: grid; justify-items: center; align-content: center; gap: 3px; height: 46px; font-size: 10px; font-weight: 500; color: var(--text-2); text-decoration: none; }
-.tab[aria-current="page"] { color: var(--accent); font-weight: 600; }
+.tab[aria-current="page"] { color: var(--tab-current); font-weight: 600; }
+/* In the light scheme the current tab's label is ink, with a small brass dot before it. The dot has no size in the dark scheme. */
+.tab[aria-current="page"] > span:not(.tab-dot)::before { content: ""; display: inline-block; width: var(--tab-dot-size); height: var(--tab-dot-size); margin-right: calc(var(--tab-dot-size) * 0.67); border-radius: 50%; background: var(--brand-dot); vertical-align: 0.06em; }
 .tab-dot { position: absolute; top: 4px; left: 50%; margin-left: 9px; width: 7px; height: 7px; border-radius: 50%; background: var(--text); }
 
 /* A bottom sheet: it rises over the screen and follows the finger when pulled down by its top. */
@@ -280,7 +282,8 @@ button.plain, .button.plain { border-color: var(--outline); }
 .glossary dd { margin: 3px 0 0; font-size: 14px; line-height: 1.45; color: var(--text-2); }
 
 /* Today. */
-.orders-card { gap: 0; padding: 2px 16px 16px; }
+/* The decision card. In the light scheme it is ink: everything inside takes the card's own text and line colors. */
+.orders-card { --surface: var(--hero-bg); --text: var(--hero-text); --text-2: var(--hero-text-2); --hairline: var(--hero-line); gap: 0; padding: 2px 16px 16px; color: var(--hero-text); box-shadow: var(--hero-shadow); }
 .order-rows { list-style: none; margin: 0; padding: 0; }
 .order-rows li { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); min-height: 56px; border-bottom: 1px solid var(--hairline); }
 .order-sum { display: grid; justify-items: end; gap: 2px; line-height: 1.2; white-space: nowrap; }

@@ -37,6 +37,11 @@ test('every text and chart pair passes in both color schemes', () => {
   const failing = rows.filter((r) => r.kind !== 'edge' && !r.pass).map((r) => `${r.scheme}: ${r.fg.replace('--', '')} on ${r.bg.replace('--', '')}`);
   assert.deepEqual(failing, KNOWN);
   for (const r of rows.filter((x) => x.kind === 'pair')) assert.ok(r.bar === 4.5 || r.bar === 3, `${r.fg} on ${r.bg} has no bar`);
+  // direction 8, as its brief measures it: brass on ink 10.2:1, the ink card's quiet text 7.6:1
+  const light = (/** @type {string} */ fg, /** @type {string} */ bg) => Number(rows.find((r) => r.scheme === 'light' && r.fg === fg && r.bg === bg)?.ratio.toFixed(1));
+  assert.equal(light('--on-accent', '--accent'), 10.2);
+  assert.equal(light('--on-mark', '--mark-fill'), 10.2);
+  assert.equal(light('--hero-text-2', '--hero-bg'), 7.6);
 });
 
 test('a white glyph keeps 4.5:1 on both ends of every badge tile', () => {

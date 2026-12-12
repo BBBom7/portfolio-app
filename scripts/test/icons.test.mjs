@@ -75,7 +75,7 @@ test('the logo\'s sources are what the script writes, in ink, the text color and
     assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="[-0-9. ]+">/);
     // "#fff" and "#000" belong to the mask that cuts the C where it runs behind the O; they are never drawn.
     const colors = new Set((svg.match(/#[0-9A-Fa-f]{3,8}\b/g) ?? []).filter((c) => c !== '#fff' && c !== '#000'));
-    for (const c of colors) assert.ok(['#0A0D13', '#161B25', '#F2F4F8', '#E7B45B', '#0B0E14', '#86610F'].includes(c), `brand/${s.file} holds the color ${c}`);
+    for (const c of colors) assert.ok(['#0A0D13', '#161B25', '#F2F4F8', '#E7B45B', '#0B0E14', '#C99A3E'].includes(c), `brand/${s.file} holds the color ${c}`);
     assert.doesNotMatch(svg, /<(?:script|image|text|foreignObject|style)\b|href=|url\((?!#)/, `brand/${s.file} holds more than shapes`);
   }
 });

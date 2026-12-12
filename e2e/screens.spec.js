@@ -340,7 +340,7 @@ test.describe('the buying session', () => {
     await expect(caption(page)).toHaveText('Open now until 20:15, Muscat time.');
     const dot = caption(page).locator('.open-dot');
     await expect(dot).toHaveCount(1);
-    expect(await dot.evaluate((el) => { const p = document.createElement('span'); document.body.append(p); p.style.color = getComputedStyle(document.documentElement).getPropertyValue('--accent'); const brass = getComputedStyle(p).color; p.remove(); return getComputedStyle(el).backgroundColor === brass; })).toBe(true);
+    expect(await dot.evaluate((el) => { const p = document.createElement('span'); document.body.append(p); p.style.color = getComputedStyle(document.documentElement).getPropertyValue('--brand-dot'); const brass = getComputedStyle(p).color; p.remove(); return getComputedStyle(el).backgroundColor === brass; })).toBe(true);
 
     await page.clock.fastForward('01:45:00');   // 16:16 in London
     await expect(caption(page)).toHaveText('February. London is closed on the weekend.');
@@ -445,5 +445,62 @@ test.describe('the Info screen', () => {
     await page.keyboard.press('Escape');
     await view.getByRole('button', { name: 'Add to Home Screen' }).click();
     await expect(page.locator('.install')).toBeVisible();
+  });
+});
+
+// The light color scheme as B chose it on 12 Dec 2026: direction 8, "Ink hero card".
+test.describe('the light color scheme', () => {
+  const INK = 'rgb(11, 14, 20)', BRASS = 'rgb(231, 180, 91)';
+  /** @param {Page} page @param {'light' | 'dark'} choice */
+  async function openToday(page, choice) {
+    await page.clock.setSystemTime(new Date(BUY_DAY));
+    await page.addInitScript((c) => localStorage.setItem('capitalos-appearance', c), choice);
+    await page.goto('./?demo=1');
+    await expect(page.locator('[data-view="today"]')).toBeVisible();
+  }
+  const style = (/** @type {import('@playwright/test').Locator} */ el, /** @type {string} */ pseudo = '') => el.evaluate((node, p) => {
+    const s = getComputedStyle(node, p || null);
+    return { color: s.color, background: s.backgroundColor, border: s.borderTopColor, shadow: s.boxShadow, width: s.width };
+  }, pseudo);
+
+  test('the decision card is ink on the light page, with light text, a brass button with ink lettering, and a soft shadow', async ({ page }) => {
+    await openToday(page, 'light');
+    const card = page.locator('.orders-card');
+    const drawn = await style(card);
+    expect(drawn.background).toBe(INK);
+    expect(drawn.color).toBe('rgb(242, 244, 248)');
+    expect(drawn.shadow).not.toBe('none');
+    expect((await style(card.locator('.quiet').first())).color).toBe('rgb(154, 163, 178)');
+    const button = card.getByRole('button', { name: 'See Orders' });
+    expect(await style(button)).toMatchObject({ background: BRASS, color: INK });
+    // the page itself stays light
+    expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(246, 247, 249)');
+  });
+
+  test('the buying day is ink with a brass number, sessions to come are outlined in ink, and the name\'s brass is the logo\'s', async ({ page }) => {
+    await openToday(page, 'light');
+    expect(await style(page.locator('.daymarks [data-kind="today"] .daymark'))).toMatchObject({ background: INK, color: BRASS });
+    expect((await style(page.locator('.daymarks [data-kind="open"] .daymark').first())).border).toBe(INK);
+    expect((await style(page.locator('.wordmark span'))).color).toBe('rgb(201, 154, 62)');
+  });
+
+  test('the current tab is ink with a small brass dot before its label; other tabs are quiet', async ({ page }) => {
+    await openToday(page, 'light');
+    const label = tab(page, 'Today').locator('span').first();
+    expect((await style(tab(page, 'Today'))).color).toBe(INK);
+    expect(await style(label, '::before')).toMatchObject({ background: 'rgb(217, 165, 74)', width: '6px' });
+    expect((await style(tab(page, 'Portfolio'))).color).toBe('rgb(91, 100, 114)');
+    expect((await style(tab(page, 'Portfolio').locator('span').first(), '::before')).width).not.toBe('6px');
+  });
+
+  test('the dark scheme is as it was: a plain card with no shadow, a brass current tab with no dot, a brass buying day', async ({ page }) => {
+    await openToday(page, 'dark');
+    const card = await style(page.locator('.orders-card'));
+    expect(card).toMatchObject({ background: 'rgb(17, 21, 29)', color: 'rgb(242, 244, 248)', shadow: 'none' });
+    expect((await style(tab(page, 'Today'))).color).toBe(BRASS);
+    expect((await style(tab(page, 'Today').locator('span').first(), '::before')).width).toBe('0px');
+    expect(await style(page.locator('.daymarks [data-kind="today"] .daymark'))).toMatchObject({ background: BRASS, color: 'rgb(10, 13, 19)' });
+    expect((await style(page.locator('.wordmark span'))).color).toBe(BRASS);
+    expect(await style(page.getByRole('button', { name: 'See Orders' }))).toMatchObject({ background: BRASS, color: 'rgb(10, 13, 19)' });
   });
 });

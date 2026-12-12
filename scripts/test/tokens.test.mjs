@@ -37,16 +37,17 @@ const sheet = noComments(read('app/css/tokens.css'));
 const dark = tokens(sheet, ':root');
 const light = tokens(sheet, ':root[data-scheme="light"]');
 
-// The plan's table, "Visual system: CapitalOS, brass on ink", with one value B changed on 12 Dec 2026: the light
-// gain green is #047857, because the table's #059669 measures 3.5:1 on the light background and text needs 4.5:1.
+// The plan's table, "Visual system: CapitalOS, brass on ink", with the values B changed on 12 Dec 2026 for the
+// light color scheme: the gain green is #047857 (the table's #059669 measures 3.5:1 on the light background), and
+// the accent is the dark scheme's own brass with ink lettering. The table's dark brown light accent was rejected.
 const TABLE = /** @type {const} */ ([
   ['--bg', '#0A0D13', '#F6F7F9'],
   ['--surface', '#11151D', '#FFFFFF'],
   ['--raised', '#181D27', '#FFFFFF'],
   ['--text', '#F2F4F8', '#0B0E14'],
   ['--text-2', '#9AA3B2', '#5B6472'],
-  ['--accent', '#E7B45B', '#86610F'],
-  ['--on-accent', '#0A0D13', '#FFFFFF'],
+  ['--accent', '#E7B45B', '#E7B45B'],
+  ['--on-accent', '#0A0D13', '#0B0E14'],
   ['--gain', '#34D399', '#047857'],
   ['--loss', '#F87171', '#DC2626'],
   ['--hairline', 'rgb(255 255 255 / 8%)', 'rgb(0 0 0 / 8%)'],
@@ -57,6 +58,52 @@ test('the colors of both color schemes are the plan\'s table, value for value', 
     assert.equal(dark[name], d, `${name}, dark`);
     assert.equal(light[name], l, `${name}, light`);
   }
+});
+
+// Where brass and ink go, by role. In the dark scheme every role is the brass it always was. In the light scheme
+// (direction 8, "Ink hero card", docs/design/light-accent in the data repository): the buying day is ink with a
+// brass number, open sessions are outlined in ink, the button is brass with ink lettering, the decision card on
+// Today is ink, the current tab's label is ink with a small brass dot, and the logo's brass is a deeper one.
+const ROLES = /** @type {const} */ ([
+  ['--brand', '#E7B45B', '#C99A3E'],
+  ['--brand-dot', '#E7B45B', '#D9A54A'],
+  ['--tab-current', '#E7B45B', '#0B0E14'],
+  ['--tab-dot-size', '0px', '6px'],
+  ['--mark-fill', '#E7B45B', '#0B0E14'],
+  ['--on-mark', '#0A0D13', '#E7B45B'],
+  ['--mark-edge', '#E7B45B', '#0B0E14'],
+  ['--hero-bg', '#11151D', '#0B0E14'],
+  ['--hero-text', '#F2F4F8', '#F2F4F8'],
+  ['--hero-text-2', '#9AA3B2', '#9AA3B2'],
+  ['--hero-line', 'rgb(255 255 255 / 8%)', 'rgb(255 255 255 / 8%)'],
+  ['--hero-shadow', 'none', '0 18px 40px -22px rgb(11 14 20 / 60%)'],
+]);
+
+test('brass and ink by role: the dark scheme as it always was, the light scheme as direction 8 draws it', () => {
+  for (const [name, d, l] of ROLES) {
+    assert.equal(dark[name], d, `${name}, dark`);
+    assert.equal(light[name], l, `${name}, light`);
+  }
+  // in the dark scheme nothing changed: each role is the surface, text or brass that was drawn before
+  assert.equal(dark['--hero-bg'], dark['--surface']);
+  assert.equal(dark['--hero-text'], dark['--text']);
+  assert.equal(dark['--hero-text-2'], dark['--text-2']);
+  assert.equal(dark['--hero-line'], dark['--hairline']);
+  for (const role of ['--brand', '--brand-dot', '--tab-current', '--mark-fill', '--mark-edge']) assert.equal(dark[role], dark['--accent'], role);
+  assert.equal(dark['--on-mark'], dark['--on-accent']);
+});
+
+test('the light accent B rejected appears nowhere in this repository', () => {
+  const rejected = new RegExp('#8661' + '0f', 'i');   // written in two pieces, so that this file does not hold it either
+  /** @param {string} dir @returns {string[]} */
+  const walk = (dir) => readdirSync(join(REPO, dir), { withFileTypes: true }).flatMap((e) => {
+    if (['node_modules', '.git', 'test-results', 'site', 'coverage', 'playwright-report'].includes(e.name)) return [];
+    const path = dir ? `${dir}/${e.name}` : e.name;
+    return e.isDirectory() ? walk(path) : /\.(?:css|js|mjs|json|html|svg|md|webmanifest|yml|txt)$/.test(e.name) ? [path] : [];
+  });
+  const files = walk('');
+  assert.ok(files.length > 100, 'the scan read too few files');
+  for (const file of files) assert.doesNotMatch(read(file), rejected, file);
 });
 
 test('dark is the default, and each scheme tells the browser which one it is', () => {
@@ -89,6 +136,7 @@ test('colors are written in tokens.css only: no other style sheet holds a color 
 const BRASS = new Set([
   '.wordmark span',
   '.tab[aria-current="page"]',
+  '.tab[aria-current="page"] > span:not(.tab-dot)::before',
   'button.primary, .button.primary',
   // the buying window: its sessions, and the buying day
   '.daymarks [data-kind="open"] .daymark',
@@ -98,7 +146,7 @@ const BRASS = new Set([
 
 test('brass is used only where the list above allows it', () => {
   for (const file of readdirSync(join(REPO, 'app/css')).filter((f) => f.endsWith('.css') && f !== 'tokens.css')) {
-    const using = rules(read(`app/css/${file}`)).filter((r) => /var\(--(?:accent|on-accent)\)/.test(r.body)).map((r) => r.selector);
+    const using = rules(read(`app/css/${file}`)).filter((r) => /var\(--(?:accent|on-accent|brand|brand-dot|tab-current|mark-fill|on-mark|mark-edge)\)/.test(r.body)).map((r) => r.selector);
     assert.ok(using.length > 0, `${file}: the scan found no use of brass at all`);
     for (const selector of using) assert.ok(BRASS.has(selector), `${file}: "${selector}" uses brass and is not on the list`);
   }
@@ -128,13 +176,19 @@ test('every corner radius is a shape token: no style sheet writes its own', () =
   }
 });
 
-test('no drop shadows: depth comes from surface steps and hairlines', () => {
+// One drop shadow is allowed, by B's direction of 12 Dec 2026: the ink decision card on Today in the light color
+// scheme. It is a token, none in the dark scheme, and only that card may use it.
+test('no drop shadows but one: the ink decision card in the light scheme', () => {
+  let heroes = 0;
   for (const file of readdirSync(join(REPO, 'app/css')).filter((f) => f.endsWith('.css'))) {
     for (const r of rules(read(`app/css/${file}`))) {
       assert.doesNotMatch(r.body, /text-shadow|drop-shadow\(/, `${file}: "${r.selector}"`);
-      for (const m of r.body.matchAll(/box-shadow\s*:\s*([^;]+)/g)) {
+      for (const m of r.body.matchAll(/(?:^|[;\s])box-shadow\s*:\s*([^;]+)/g)) {
+        if (m[1].trim() === 'var(--hero-shadow)') { assert.equal(r.selector, '.orders-card', `${file}: "${r.selector}" uses the card's shadow`); heroes += 1; continue; }
         for (const layer of m[1].split(/,(?![^(]*\))/)) assert.match(layer, /^\s*(?:none|inset\b)/, `${file}: "${r.selector}" has a drop shadow`);
       }
     }
   }
+  assert.equal(heroes, 1);
+  assert.equal(dark['--hero-shadow'], 'none');
 });

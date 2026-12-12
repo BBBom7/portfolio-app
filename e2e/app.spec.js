@@ -602,12 +602,13 @@ test.describe('the buying window', () => {
     const probe = document.createElement('span');
     document.body.append(probe);
     const color = (/** @type {string} */ token) => { probe.style.color = root.getPropertyValue(token); return getComputedStyle(probe).color; };
-    const accent = color('--accent'), onAccent = color('--on-accent');
+    // by role, so the same checks hold in both color schemes: the buying day's fill and number, and a session's edge
+    const fill = color('--mark-fill'), onFill = color('--on-mark'), edge = color('--mark-edge');
     const out = all.map((li) => {
       const s = getComputedStyle(/** @type {Element} */ (li.querySelector('.daymark')));
       return {
         struck: s.textDecorationLine === 'line-through', edge: s.borderTopStyle,
-        brassEdge: s.borderTopColor === accent, brassFill: s.backgroundColor === accent, inkText: s.color === onAccent,
+        brassEdge: s.borderTopColor === edge, brassFill: s.backgroundColor === fill, inkText: s.color === onFill,
       };
     });
     probe.remove();
@@ -724,7 +725,7 @@ test.describe('the logo', () => {
       const root = getComputedStyle(document.documentElement), probe = document.createElement('span');
       document.body.append(probe);
       const color = (/** @type {string} */ token) => { probe.style.color = root.getPropertyValue(token); return getComputedStyle(probe).color; };
-      const out = { capital: getComputedStyle(h1).color, os: getComputedStyle(/** @type {Element} */ (h1.querySelector('span'))).color, text: color('--text'), accent: color('--accent') };
+      const out = { capital: getComputedStyle(h1).color, os: getComputedStyle(/** @type {Element} */ (h1.querySelector('span'))).color, text: color('--text'), accent: color('--brand') };
       probe.remove();
       return out;
     });

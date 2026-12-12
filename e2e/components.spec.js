@@ -151,7 +151,7 @@ test.describe('the tab bar', () => {
     await expect(nav.getByRole('link')).toHaveText(['Today', 'Portfolio', 'Dips', 'Activity', 'Info']);
     const today = nav.getByRole('link', { name: 'Today' });
     await expect(today).toHaveAttribute('aria-current', 'page');
-    expect(await today.evaluate((el) => getComputedStyle(el).color)).toBe(await tokenColor(page, '--accent'));
+    expect(await today.evaluate((el) => getComputedStyle(el).color)).toBe(await tokenColor(page, '--tab-current'));
     expect(await nav.getByRole('link', { name: 'Portfolio' }).evaluate((el) => getComputedStyle(el).color)).toBe(await tokenColor(page, '--text-2'));
     const dot = nav.getByRole('img', { name: `${result.dips.length} dips open` });
     await expect(dot).toBeVisible();

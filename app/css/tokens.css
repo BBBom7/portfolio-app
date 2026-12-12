@@ -5,7 +5,7 @@
  * Every color in the app is one of these tokens: no other style sheet holds a color value, and a test keeps it so
  * (scripts/test/tokens.test.mjs).
  *
- * Brass (--accent) marks the brand, the buying window and the one action to take. It is never a warning, an error,
+ * Brass marks the brand, the buying window and the one action to take. It is never a warning, an error,
  * stale data, a dip level or a gauge: those are drawn in the text colors, with an icon where they need one.
  * Gain and loss always come with a sign and an arrow, never as color alone.
  */
@@ -34,6 +34,21 @@
   --gain: #34D399;
   --loss: #F87171;
   --hairline: rgb(255 255 255 / 8%);
+
+  /* Brass and ink by role. In this scheme each is the brass, surface or text it always was; the light scheme
+     gives the roles their own values. */
+  --brand: #E7B45B;         /* "OS" in the name */
+  --brand-dot: #E7B45B;     /* the dot that says the buying session is open */
+  --tab-current: #E7B45B;   /* the current tab */
+  --tab-dot-size: 0px;      /* no dot beside the current tab's label: its brass says it */
+  --mark-fill: #E7B45B;     /* the buying day */
+  --on-mark: #0A0D13;
+  --mark-edge: #E7B45B;     /* a session still to come */
+  --hero-bg: #11151D;       /* the decision card on Today: a card like any other */
+  --hero-text: #F2F4F8;
+  --hero-text-2: #9AA3B2;
+  --hero-line: rgb(255 255 255 / 8%);
+  --hero-shadow: none;
 
   /* As drawn on the design canvas. Quiet parts that carry no meaning alone: a bar's empty track, the area under
      a line, the edge of an outlined control, the dashed edge of a closed day. */
@@ -111,11 +126,28 @@
   --raised: #FFFFFF;
   --text: #0B0E14;
   --text-2: #5B6472;
-  --accent: #86610F;
-  --on-accent: #FFFFFF;
+  --accent: #E7B45B;      /* the one button: the dark scheme's own brass, with ink lettering */
+  --on-accent: #0B0E14;
   --gain: #047857;   /* not the plan's #059669, which is 3.5:1 on this background: B's choice, 12 Dec 2026 */
   --loss: #DC2626;
   --hairline: rgb(0 0 0 / 8%);
+
+  /* Direction 8, "Ink hero card" (B, 12 Dec 2026). The buying day is ink with a brass number, sessions to come
+     are outlined in ink, and the decision card on Today is the one dark object on the light page, with a soft
+     shadow under it: the only drop shadow in the app. The logo's brass is a deeper one here; as a logotype and
+     as decoration it is held to no contrast bar, and neither it nor the dot ever carries text. */
+  --brand: #C99A3E;
+  --brand-dot: #D9A54A;
+  --tab-current: #0B0E14;
+  --tab-dot-size: 6px;
+  --mark-fill: #0B0E14;
+  --on-mark: #E7B45B;
+  --mark-edge: #0B0E14;
+  --hero-bg: #0B0E14;
+  --hero-text: #F2F4F8;
+  --hero-text-2: #9AA3B2;
+  --hero-line: rgb(255 255 255 / 8%);
+  --hero-shadow: 0 18px 40px -22px rgb(11 14 20 / 60%);
 
   /* The light counterparts of the canvas values. Not drawn on the canvas. */
   --track: #E1E4EA;

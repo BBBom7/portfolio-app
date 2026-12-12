@@ -67,12 +67,16 @@ export const PAIRS = [
   { fg: '--text-2', bg: '--bg', bar: 4.5, what: 'quiet text and tab labels on the page' },
   { fg: '--text-2', bg: '--surface', bar: 4.5, what: 'quiet text on a card or a sheet' },
   { fg: '--text-2', bg: '--raised', bar: 4.5, what: 'quiet text on an order ticket' },
-  { fg: '--accent', bg: '--bg', bar: 4.5, what: 'the current tab, and "OS" in the name' },
-  { fg: '--on-accent', bg: '--accent', bar: 4.5, what: 'text on the brass button and on the filled day-mark' },
+  { fg: '--tab-current', bg: '--bg', bar: 4.5, what: 'the current tab\'s label and icon' },
+  { fg: '--on-accent', bg: '--accent', bar: 4.5, what: 'lettering on the brass button' },
+  { fg: '--on-mark', bg: '--mark-fill', bar: 4.5, what: 'the number on the filled day-mark' },
+  { fg: '--hero-text', bg: '--hero-bg', bar: 4.5, what: 'text on the decision card' },
+  { fg: '--hero-text-2', bg: '--hero-bg', bar: 4.5, what: 'quiet text on the decision card' },
   { fg: '--gain', bg: '--bg', bar: 4.5, what: 'a gain, with its sign and arrow' },
   { fg: '--loss', bg: '--bg', bar: 4.5, what: 'a loss, with its sign and arrow' },
   { fg: '--bg', bg: '--text', bar: 4.5, what: 'the tick inside a ticked box' },
-  { fg: '--accent', bg: '--bg', bar: 3, what: 'the outline of an open day-mark' },
+  { fg: '--mark-edge', bg: '--bg', bar: 3, what: 'the outline of an open day-mark' },
+  { fg: '--mark-fill', bg: '--bg', bar: 3, what: 'the filled day-mark against the page' },
   { fg: '--chart-line', bg: '--bg', bar: 3, what: 'a chart line' },
   { fg: '--chart-line', bg: ['--bg', '--chart-fill'], bar: 3, what: 'a chart line over its own fill' },
   { fg: '--text', bg: '--track', bar: 3, what: 'a gauge or bar fill on its track' },
@@ -82,8 +86,16 @@ export const PAIRS = [
   { fg: '--text-2', bg: '--bg', bar: 3, what: 'the dashed "put in" line of the projection' },
 ];
 
-/** Edges that carry no meaning alone: measured and shown, held to no bar. */
+/**
+ * Edges and marks that carry no meaning alone: measured and shown, held to no bar. The logo's brass is here too:
+ * WCAG holds a logotype to no contrast bar, and the dots only sit beside words that say the same.
+ */
 export const EDGES = [
+  { fg: '--brand', bg: '--bg', what: '"OS" in the name: a logotype' },
+  { fg: '--brand-dot', bg: '--bg', what: 'the dot before the current tab\'s label, and before "Open now"' },
+  { fg: '--accent', bg: '--bg', what: 'the brass button against the page: its ink lettering carries it' },
+  { fg: '--hero-line', bg: '--hero-bg', what: 'a row line on the decision card' },
+  { fg: '--hero-bg', bg: '--bg', what: 'the decision card against the page: a card\'s fill, like any other card\'s' },
   { fg: '--hairline', bg: '--bg', what: 'a hairline between rows' },
   { fg: '--outline', bg: '--bg', what: 'the edge of an outlined control' },
   { fg: '--closed', bg: '--bg', what: 'the dashed edge of a closed day (the day is also struck out)' },

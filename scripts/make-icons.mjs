@@ -180,7 +180,7 @@ export function png(icon) {
 /** @type {Source[]} */
 export const SOURCES = [
   { file: 'monogram.svg', mark: 'regular', c: hex(TEXT), o: hex(BRASS) },
-  { file: 'monogram-on-light.svg', mark: 'regular', c: '#0B0E14', o: '#86610F' },
+  { file: 'monogram-on-light.svg', mark: 'regular', c: '#0B0E14', o: '#C99A3E' },
   { file: 'monogram-one-color.svg', mark: 'regular', c: 'currentColor', o: 'currentColor' },
   { file: 'monogram-small.svg', mark: 'small', c: hex(TEXT), o: hex(BRASS) },
   { file: 'icon.svg', mark: 'regular', c: hex(TEXT), o: hex(BRASS), tile: ICONS[4] },
