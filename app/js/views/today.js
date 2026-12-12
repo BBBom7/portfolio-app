@@ -63,10 +63,10 @@ export function decide(action, orders, total, holidays) {
 function moveFigure(move, over, id) {
   const up = move.usd >= 0;
   return figure([arrow(up ? 'up' : 'down'), `${up ? '+' : MINUS}${usd(Math.abs(move.usd))} ${over}`], () => ({
-    title: over === 'today' ? 'Move Today' : 'Move This Month',
+    title: over === 'today' ? 'Move today' : 'Move this month',
     inputs: [
       [`Value on ${day(move.to)}`, usd(move.toValue)], [`Value on ${day(move.from)}`, usd(move.fromValue)],
-      ['Paid In Since Then', usd(move.paidIn)],
+      ['Paid in since then', usd(move.paidIn)],
       ['Move', `${up ? '+' : MINUS}${usd(Math.abs(move.usd))}`],
     ],
     note: 'The change in value between the two closes, less what was paid in for purchases since the first of them.',
@@ -103,7 +103,7 @@ export function todayView({ result, asOf, holidays, now, series, moves, badge, o
         h('div', { class: 'fund-id' }, badge(o.ticker, 36), h('span', { class: 'fund-names' }, h('strong', { text: o.ticker }), o.label && h('span', { class: 'quiet small', text: o.label }))),
         h('p', { class: 'order-sum' },
           figure(usd(o.cost), () => ({
-            title: `${o.ticker} Order`,
+            title: `${o.ticker} order`,
             inputs: [['Shares', shares(o.shares)], [`Price on ${day(asOf)}`, usd(o.price, 4)], ['Limit', usd(o.limit)], ['Cost', usd(o.cost)]],
             rule: 'orders',
           }), { class: 'strong' }),
@@ -111,8 +111,8 @@ export function todayView({ result, asOf, holidays, now, series, moves, badge, o
       total && h('p', { class: 'orders-foot' },
         h('span', { class: 'quiet', text: `Fees about ${usd(total.fees)}` }),
         h('span', null, h('span', { class: 'quiet', text: 'Total ' }), figure(usd(total.spend + total.fees), () => ({
-          title: 'Order Total',
-          inputs: [['Amount to Invest', usd(total.amount)], ['Cost of the Orders', usd(total.spend)], ['Fees', usd(total.fees)], ['Total', usd(total.spend + total.fees)], ['Left Over', usd(total.left)]],
+          title: 'Order total',
+          inputs: [['Amount to invest', usd(total.amount)], ['Cost of the orders', usd(total.spend)], ['Fees', usd(total.fees)], ['Total', usd(total.spend + total.fees)], ['Left over', usd(total.left)]],
           rule: 'orders',
         }), { id: 'orders-total', class: 'strong' }))),
       h('button', { type: 'button', class: 'primary', 'data-open': 'orders', text: 'See Orders', onclick: (/** @type {Event} */ e) => onSeeOrders(/** @type {HTMLElement} */ (e.currentTarget)) })),
@@ -121,10 +121,10 @@ export function todayView({ result, asOf, holidays, now, series, moves, badge, o
       h('p', { class: 'quiet label', text: 'Portfolio value' }),
       h('div', { class: 'value-row' },
         figure(hero, () => ({
-          title: 'Portfolio Value',
+          title: 'Portfolio value',
           inputs: [
             ...result.positions.filter((p) => p.shares > 0).map((p) => /** @type {[string, string]} */ ([`${p.ticker}: ${shares(p.shares)} \u00d7 ${usd(p.price, 4)}`, usd(p.value)])),
-            ['Total', usd(summary.total)], ['Invested', usd(summary.invested)], summary.gain_pct != null && ['Gain', `${usd(summary.gain)} (${percent(summary.gain_pct)})`], ['Prices From', day(asOf)],
+            ['Total', usd(summary.total)], ['Invested', usd(summary.invested)], summary.gain_pct != null && ['Gain', `${usd(summary.gain)} (${percent(summary.gain_pct)})`], ['Prices from', day(asOf)],
           ],
           rule: 'totals',
         }), { class: 'hero-button', label: `Portfolio value, ${usd(summary.total)}` })),

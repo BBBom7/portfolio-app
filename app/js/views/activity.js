@@ -11,7 +11,7 @@ import { icon } from './icons.js';
 
 /** @import { StoredBuy } from '../merge.js' */
 
-const HOW = [['manual', 'Manual'], ['filled', 'Filled'], ['bonus', 'Dip Bonus']];
+const HOW = [['manual', 'Manual'], ['filled', 'Filled'], ['bonus', 'Dip bonus']];
 /** @param {unknown} how */
 const howLabel = (how) => HOW.find(([value]) => value === how)?.[1] ?? 'Manual';
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -57,7 +57,7 @@ export function activityView({ buys, waiting, ready, badge }) {
         h('h3', { text: g.title }),
         figure(usd(g.total), () => ({
           title: g.title,
-          inputs: [...g.buys.map((b) => /** @type {[string, string]} */ ([`${day(b.date)} ${b.ticker}`, usd(cost(b))])), ['Total, Fees Included', usd(g.total)]],
+          inputs: [...g.buys.map((b) => /** @type {[string, string]} */ ([`${day(b.date)} ${b.ticker}`, usd(cost(b))])), ['Total, fees included', usd(g.total)]],
           note: 'Every purchase dated in the month, dip bonuses included.',
           rule: 'month',
         }), { id: `month-${g.ym}`, class: 'strong' })),
@@ -139,5 +139,5 @@ export function purchaseForm({ buy, plan, fee, today, draft = null, onSave, onDe
     }
   });
 
-  return h('section', { 'data-view': 'purchase' }, h('h2', { class: 'screen-title', text: buy ? 'Edit Purchase' : 'Add Purchase' }), form);
+  return h('section', { 'data-view': 'purchase' }, h('h2', { class: 'screen-title', text: buy ? 'Edit purchase' : 'Add purchase' }), form);
 }

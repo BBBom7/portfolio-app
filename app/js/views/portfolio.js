@@ -31,9 +31,9 @@ const fundBehind = (p, asOf) => ({
   title: p.label ? `${p.ticker} ${p.label}` : p.ticker,
   inputs: /** @type {Array<[string, string] | false>} */ ([
     ['Shares', shares(p.shares)], [`Price on ${day(asOf)}`, usd(p.price, 4)], ['Value', usd(p.value)],
-    ['Invested', usd(p.invested)], p.shares > 0 && ['Average Cost', usd(p.avg_price, 4)], p.shares > 0 && ['Gain', gainText(p.gain, p.gain_pct)],
+    ['Invested', usd(p.invested)], p.shares > 0 && ['Average cost', usd(p.avg_price, 4)], p.shares > 0 && ['Gain', gainText(p.gain, p.gain_pct)],
     ['Weight', weight(p.weight)], ['Target', weight(p.target)], ['Gap', gapText(p.gap_usd)],
-    p.month != null && ['One-Month Change', percent(p.month)], p.quarter != null && ['Three-Month Change', percent(p.quarter)], ['Status', p.status],
+    p.month != null && ['One-month change', percent(p.month)], p.quarter != null && ['Three-month change', percent(p.quarter)], ['Status', p.status],
   ]),
   rule: 'funds',
 });
@@ -59,20 +59,20 @@ export function portfolioView({ result, asOf, series, badge }) {
     h('section', { class: 'value-block' },
       h('p', { class: 'quiet label', text: 'Portfolio value' }),
       figure(hero, () => ({
-        title: 'Portfolio Value',
-        inputs: [['Total', usd(summary.total)], ['Invested', usd(summary.invested)], ['Gain', gainText(summary.gain, summary.gain_pct)], ['Funds Owned', String(summary.owned)], ['Prices From', day(asOf)]],
+        title: 'Portfolio value',
+        inputs: [['Total', usd(summary.total)], ['Invested', usd(summary.invested)], ['Gain', gainText(summary.gain, summary.gain_pct)], ['Funds owned', String(summary.owned)], ['Prices from', day(asOf)]],
         rule: 'totals',
       }), { class: 'hero-button', label: `Portfolio value, ${usd(summary.total)}` }),
       summary.invested > 0 && h('p', { class: 'moves' }, figure([arrow(up ? 'up' : 'down'), `${gainText(summary.gain, summary.gain_pct)} since purchase`], () => ({
         title: 'Gain',
-        inputs: [['Value', usd(summary.total)], ['Invested, Fees Included', usd(summary.invested)], ['Gain', gainText(summary.gain, summary.gain_pct)]],
+        inputs: [['Value', usd(summary.total)], ['Invested, fees included', usd(summary.invested)], ['Gain', gainText(summary.gain, summary.gain_pct)]],
         rule: 'totals',
       }), { id: 'gain', class: up ? 'move gain' : 'move loss' }))),
 
     series.points.length > 1 && h('section', { class: 'chart-block' },
-      h('h3', { text: 'Value Since the First Purchase' }),
+      h('h3', { text: 'Value since the first purchase' }),
       h('button', { type: 'button', class: 'chart-button', 'aria-haspopup': 'dialog', 'aria-label': 'Value since the first purchase. Show the purchases.', onclick: (/** @type {Event} */ e) => explain({
-        title: 'Purchases on the Line',
+        title: 'Purchases on the line',
         inputs: [...series.purchases.map((b) => /** @type {[string, string]} */ ([day(b.date), usd(b.usd)])), ['Put in', usd(lastPoint.putIn)], ['Value', usd(lastPoint.value)]],
         note: 'Each mark on the line is a day with a purchase, at its cost with fees. The dashed line adds them up.',
         rule: 'totals',
@@ -81,7 +81,7 @@ export function portfolioView({ result, asOf, series, badge }) {
       h('p', { class: 'quiet small', text: `A mark for each purchase. The dashed line is the ${usd(lastPoint.putIn, 0)} put in.` })),
 
     h('section', null,
-      h('h3', { text: 'Mix by Sleeve' }),
+      h('h3', { text: 'Mix by sleeve' }),
       h('ul', { class: 'targets' }, result.sleeves.map((s) => {
         const gap = (s.target - s.weight) / 100 * summary.total;
         return targetRow({ name: s.sleeve, weight: s.weight, target: s.target, gapUsd: summary.total > 0 ? gap : null, scale: sleeveScale, id: `sleeve-${s.sleeve}`,
@@ -97,13 +97,13 @@ export function portfolioView({ result, asOf, series, badge }) {
       })))),
 
     result.projection.length > 1 && facts && h('section', { class: 'chart-block' },
-      h('h3', { text: `${facts.years}-Year Projection` }),
+      h('h3', { text: `${facts.years}-year projection` }),
       projectionBand(result.projection, `Projected value over ${facts.years} years: from ${usd(facts.end_low, 0)} to ${usd(facts.end_high, 0)}, around ${usd(facts.end_mid, 0)}`),
       h('dl', { class: 'trio' }, [['Low', facts.end_low, '4% a year'], ['Middle', facts.end_mid, '7% a year'], ['High', facts.end_high, '10% a year']].map(([label, value, rate]) => h('div', null,
         h('dt', { text: String(label) }),
         h('dd', null, figure(usd(Number(value), 0), () => ({
-          title: `${label} Outcome`,
-          inputs: [['Growth', String(rate)], ['Years', String(facts.years)], ['Monthly Amount', usd(facts.monthly, 0)], ['Put In', usd(facts.put_in, 0)], ['Value at the End', usd(Number(value), 0)]],
+          title: `${label} outcome`,
+          inputs: [['Growth', String(rate)], ['Years', String(facts.years)], ['Monthly amount', usd(facts.monthly, 0)], ['Put in', usd(facts.put_in, 0)], ['Value at the end', usd(Number(value), 0)]],
           note: 'An illustration of steady investing, not a forecast.',
           rule: 'projection',
         }), { id: `projection-${String(label).toLowerCase()}`, class: 'strong' }))))),

@@ -24,7 +24,7 @@ if (framed()) {
   createApp(root).start().catch((e) => {
     fill(root, h('main', { class: 'gate', 'data-screen': 'error' },
       wordmark(),
-      h('h2', { text: 'Not Started' }),
+      h('h2', { text: 'Not started' }),
       h('p', { role: 'alert', text: `The app could not start in this browser: ${e instanceof Error ? e.message : String(e)}` }),
       h('p', { text: 'Private browsing blocks the storage the offline copy needs.' })));
   });

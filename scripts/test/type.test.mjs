@@ -117,3 +117,26 @@ test('every weight is one of the plan\'s three', () => {
     }
   }
 });
+
+// Sentence case for headings and labels, as on the design canvas; Title Case only on buttons and tabs (decided
+// 12 Dec 2026). "Add to Home Screen" is the iPhone's own name for its command and keeps its capitals.
+test('headings, fact labels and sheet titles are in sentence case', () => {
+  const OWN_NAMES = /\b(?:CapitalOS|GitHub|Home Screen|IBKR|Logo\.dev|Face ID|Muscat|London|iPhone|Apple Passwords|S&P|RULES\.md|January|February|March|April|May|June|July|August|September|October|November|December)\b/g;
+  const views = ['app.js', 'main.js', 'install.js', ...readdirSync(join(REPO, 'app/js/views')).map((f) => `views/${f}`)];
+  let found = 0;
+  for (const file of views) {
+    const code = read(`app/js/${file}`);
+    const texts = [
+      ...[...code.matchAll(/h\('h[23]', \{[^}]*?text: '([^']+)'/g)].map((m) => m[1]),      // headings
+      ...[...code.matchAll(/\bfact\('([^']+)'/g)].map((m) => m[1]),                        // fact labels
+      ...[...code.matchAll(/\btitle: '([^']+)'/g)].map((m) => m[1]),                       // sheet titles
+      ...[...code.matchAll(/\[\s*'([A-Z][^']+)', (?:usd|percent|weight|shares|day|String|gainText|gapText|range|`)/g)].map((m) => m[1]),   // a sheet's inputs
+    ];
+    for (const text of texts) {
+      found += 1;
+      const rest = text.replace(OWN_NAMES, '').replace(/^\S+/, '');
+      assert.doesNotMatch(rest, /\b[A-Z][a-z]/, `${file}: "${text}" is not in sentence case`);
+    }
+  }
+  assert.ok(found > 60, `the scan read only ${found} headings and labels`);
+});

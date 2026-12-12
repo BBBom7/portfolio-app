@@ -50,7 +50,7 @@ const sameBytes = (a, b) => a.byteLength === b.byteLength && new Uint8Array(a).e
 export function setupScreen({ onKey, onDemo, now, installFirst }) {
   const body = h('div', { class: 'stack' });
   const alert = alertBox();
-  const root = h('main', { class: 'gate', 'data-screen': 'setup' }, wordmark(), h('h2', { text: 'Unlock Method' }), body, alert);
+  const root = h('main', { class: 'gate', 'data-screen': 'setup' }, wordmark(), h('h2', { text: 'Unlock method' }), body, alert);
   const stamp = () => now().toISOString();
 
   /** @param {() => Promise<void>} step */
@@ -149,7 +149,7 @@ export function tokenScreen({ onToken, onCancel = null }) {
   const input = /** @type {HTMLInputElement} */ (h('input', { id: 'token', type: 'password', ...QUIET }));
   return h('main', { class: 'gate', 'data-screen': 'token' },
     wordmark(),
-    h('h2', { text: 'GitHub Token' }),
+    h('h2', { text: 'GitHub token' }),
     h('div', { class: 'stack' },
       h('p', { text: 'A fine-grained token with only portfolio-data selected and Contents set to read and write. It is checked, then stored encrypted on this phone.' }),
       h('label', { for: 'token', text: 'Token' }),

@@ -42,12 +42,12 @@ const dipBehind = (d, asOf) => {
   return {
     title: `${d.ticker} ${d.level_name}`,
     inputs: /** @type {Array<[string, string] | false>} */ ([
-      ['One-Month Change', percent(d.month)], ['Three-Month Change', percent(d.quarter)],
-      [`Thresholds Over ${g.period === '1 month' ? 'One Month' : 'Three Months'}`, g.thresholds.map(pct).join(', ')],
-      ['Level Set By', `${g.period === '1 month' ? 'One-month' : 'Three-month'} drop of ${pct(d.set_drop)}`],
-      ['Monthly Amount', usd(d.monthly, 0)], ['Range Before the Cap', range(d.base_low, d.base_high, (n) => usd(n, 0))],
-      ['Cap', d.cap_usd == null ? 'None' : usd(d.cap_usd, 0)], ['Suggested Extra', d.no_extra ? 'None' : range(d.range_low, d.range_high, (n) => usd(n, 0))],
-      [`Limit, From the ${day(asOf)} Close`, usd(d.limit)], ['Weight', `${weight(d.weight)} of a ${weight(d.target)} target`],
+      ['One-month change', percent(d.month)], ['Three-month change', percent(d.quarter)],
+      [`Thresholds over ${g.period === '1 month' ? 'one month' : 'three months'}`, g.thresholds.map(pct).join(', ')],
+      ['Level set by', `${g.period === '1 month' ? 'One-month' : 'Three-month'} drop of ${pct(d.set_drop)}`],
+      ['Monthly amount', usd(d.monthly, 0)], ['Range before the cap', range(d.base_low, d.base_high, (n) => usd(n, 0))],
+      ['Cap', d.cap_usd == null ? 'None' : usd(d.cap_usd, 0)], ['Suggested extra', d.no_extra ? 'None' : range(d.range_low, d.range_high, (n) => usd(n, 0))],
+      [`Limit, from the ${day(asOf)} close`, usd(d.limit)], ['Weight', `${weight(d.weight)} of a ${weight(d.target)} target`],
     ]),
     rule: 'dips',
   };
