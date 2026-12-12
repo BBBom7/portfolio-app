@@ -18,7 +18,9 @@ jobs:
   #    download and the tests. It can read the repository and nothing else, and nothing it leaves behind is
   #    published.
   test:
-    runs-on: ubuntu-latest
+    # Ubuntu 24.04 by name: it is the newest image Playwright 1.60.0 can install a browser on. "ubuntu-latest" is
+    # 26.04 since November 2026, and the browser download fails there. Move this with the Playwright version.
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     steps:

@@ -118,3 +118,18 @@ test('WebKit runs beside them in CI: ten minutes at most, and no job waits for i
   for (const text of [...Object.values(ci.jobs), ...Object.values(deploy.jobs)]) assert.doesNotMatch(text, /^ {4}needs:.*webkit/m);
   assert.doesNotMatch(read('.github/workflows/deploy.yml'), /webkit/i);
 });
+
+// Found 12 Dec 2026, on the first push of these workflows: GitHub's "ubuntu-latest" is Ubuntu 26.04, and
+// Playwright 1.60.0 cannot install a browser there ("Playwright does not support chromium on ubuntu26.04-x64").
+// Ubuntu 24.04 is the newest it supports. So each job that downloads a browser names that image.
+test('each job that downloads a browser runs on Ubuntu 24.04, the newest this Playwright supports', () => {
+  const browserJobs = /** @type {const} */ ([['deploy test', deploy.jobs.test], ['CI check', ci.jobs.check], ['CI webkit', ci.jobs.webkit]]);
+  for (const [name, job] of browserJobs) {
+    assert.match(job, /playwright install/, name);
+    assert.match(job, /^ {4}runs-on: ubuntu-24\.04$/m, name);
+  }
+  const all = { ...Object.fromEntries(Object.entries(deploy.jobs).map(([n, t]) => [`deploy ${n}`, t])), ...Object.fromEntries(Object.entries(ci.jobs).map(([n, t]) => [`CI ${n}`, t])) };
+  for (const [name, job] of Object.entries(all)) {
+    if (/playwright/.test(job)) assert.ok(browserJobs.some(([known]) => known === name), `${name} downloads a browser and is not in this test`);
+  }
+});

@@ -10,7 +10,9 @@ permissions:
 
 jobs:
   check:
-    runs-on: ubuntu-latest
+    # Ubuntu 24.04 by name: it is the newest image Playwright 1.60.0 can install a browser on. "ubuntu-latest" is
+    # 26.04 since November 2026, and the browser download fails there. Move this with the Playwright version.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -27,7 +29,7 @@ jobs:
     # The same browser tests in WebKit, the engine behind Safari, as a second opinion. Its test build hangs at
     # the end of a run and misreports cut-off requests on the development PC, so it gates nothing: no job waits
     # for it, a failure here does not fail CI, and it is stopped after ten minutes. Read its log for the result.
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     continue-on-error: true
     steps:
