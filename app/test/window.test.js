@@ -64,7 +64,7 @@ test('a named month is shown whatever the date: a late month shows its own windo
   const next = buyingWindow('2027-02-03', [], '2027-03');
   assert.equal(next.ym, '2027-03');
   assert.deepEqual(kinds(next), ['next', 'open', 'open', 'open', 'open', 'closed', 'closed']);
-  assert.equal(next.nextDay, 'Monday, March 1');
+  assert.equal(next.nextDay, 'Monday, 01 Mar 2027');
   assert.equal(buyingWindow('2027-03-07', []).nextDay, null);
   assert.throws(() => buyingWindow('2027-02-10', [], 'March'), /month/);
 });

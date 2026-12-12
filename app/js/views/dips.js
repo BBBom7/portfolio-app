@@ -79,7 +79,7 @@ export function dipsView({ result, asOf, status, badge, onBought }) {
           figure(`${MINUS}${pct(d.set_drop)}`, () => dipBehind(d, asOf), { class: 'figure', id: `dip-${d.ticker}` }),
           h('span', { class: 'quiet', text: g.period })),
         dipGauge(d),
-        h('p', { class: 'gauge-scale quiet' }, ['Good', 'Very good', 'Exceptional'].map((name, i) => h('span', { text: `${name} ${pct(g.thresholds[i])}` }))),
+        h('p', { class: 'gauge-scale quiet', 'data-scale': '', text: `Marks: good from ${pct(g.thresholds[0])}, very good from ${pct(g.thresholds[1])}, exceptional from ${pct(g.thresholds[2])}.` }),
         h('dl', { class: 'facts tight' },
           other != null && h('div', { class: 'fact' }, h('dt', { text: d.set_by === '1m' ? 'Three months' : 'One month' }), h('dd', { text: percent(other) })),
           h('div', { class: 'fact' }, h('dt', { text: 'Suggested extra' }), h('dd', { 'data-extra': '', text: d.no_extra ? `None: ${noExtraReason(d)}` : range(d.range_low, d.range_high, (n) => usd(n, 0)) })),

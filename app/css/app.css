@@ -305,7 +305,7 @@ button.plain, .button.plain { border-color: var(--outline); }
 .dip-full .dip-level { margin-left: auto; font-size: 13px; }
 .dip-full .dip-drop .figure { font-size: 34px; }
 /* The three thresholds, in the order of the gauge's cuts. */
-.gauge-scale { display: flex; justify-content: space-between; gap: var(--space-2); margin-top: -4px; font-size: 11px; white-space: nowrap; }
+.gauge-scale { margin-top: -4px; font-size: var(--type-caption-size); line-height: 1.4; }
 .facts.tight { margin: 0; }
 .facts.tight .fact { padding: 0.45rem 0; font-size: 14px; }
 
@@ -314,7 +314,7 @@ button.plain, .button.plain { border-color: var(--outline); }
 .purchases { list-style: none; margin: 0; padding: 0; }
 .purchases li { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); padding: 12px 0; border-bottom: 1px solid var(--hairline); }
 .purchase-side { display: grid; justify-items: end; gap: 4px; white-space: nowrap; }
-.purchase-side a { display: inline-flex; align-items: center; min-height: 32px; font-size: 14px; }
+.purchase-side .pill { min-height: 30px; }
 
 /* Info. */
 .switch-row { display: flex; justify-content: space-between; align-items: center; gap: var(--space-4); padding: 0.6rem 0; border-bottom: 1px solid var(--hairline); color: var(--text); font-size: var(--type-body-size); }

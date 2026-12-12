@@ -69,7 +69,7 @@ function seeOrders(e) {
 
 const scale = barScale(result.positions);
 document.getElementById('cases')?.append(
-  kase('header-buy', decisionHeader({ date: 'Tuesday, February 2', pricesFrom: day(files.prices.asOf), decision: 'Buy now', detail: `${result.buy_plan.length} orders, ${usd(result.order_total[0].spend + result.order_total[0].fees, 0)} with fees.`, today: action.today_iso, holidays: HOLIDAYS }),
+  kase('header-buy', decisionHeader({ date: 'Tuesday, 02 Feb 2027', pricesFrom: day(files.prices.asOf), decision: 'Buy now', detail: `${result.buy_plan.length} orders, ${usd(result.order_total[0].spend + result.order_total[0].fees, 0)} with fees.`, today: action.today_iso, holidays: HOLIDAYS }),
     h('button', { type: 'button', class: 'primary', 'data-open': 'orders', text: 'See Orders', onclick: seeOrders })),
   kase('hero', h('p', null, hero), h('button', { type: 'button', 'data-next': '', text: 'Next Figure', onclick: () => { shown = (shown + 1) % values.length; roll(hero, usd(values[shown]), 'hero'); } })),
   kase('sparkline', sparkline(series.points.slice(-30).map((p) => p.value), 'Portfolio value over the last 30 trading days'), chartSpan(day(series.points.at(-30)?.date), day(series.points.at(-1)?.date))),

@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { decide, monthAfter } from '../js/views/today.js';
+import { decide, monthAfter, weekdayDate } from '../js/views/today.js';
 import { RULES, ruleAnchor, rulesUrl } from '../js/views/figure.js';
 import { byMonth } from '../js/views/activity.js';
 import { heldBack } from '../js/views/dips.js';
@@ -22,11 +22,13 @@ test('the decision in words, for each state of the month', () => {
 });
 
 test('a month that is done looks ahead: next month\'s window and its first buying day', () => {
-  assert.deepEqual(decide(action({ state: 'done' }), [], TOTAL, []), { decision: 'Done for February', detail: 'Next buying day is Monday, March 1.', month: '2027-03', buy: false });
+  assert.deepEqual(decide(action({ state: 'done' }), [], TOTAL, []), { decision: 'Done for February', detail: 'Next buying day is Monday, 01 Mar 2027.', month: '2027-03', buy: false });
   // December is done: the window shown is January's, and New Year's Day is closed
-  assert.deepEqual(decide(action({ state: 'done', ym: '2026-12', today_iso: '2026-12-12' }), [], TOTAL, ['2027-01-01']), { decision: 'Done for December', detail: 'Next buying day is Monday, January 4.', month: '2027-01', buy: false });
+  assert.deepEqual(decide(action({ state: 'done', ym: '2026-12', today_iso: '2026-12-12' }), [], TOTAL, ['2027-01-01']), { decision: 'Done for December', detail: 'Next buying day is Monday, 04 Jan 2027.', month: '2027-01', buy: false });
   assert.equal(monthAfter('2026-12'), '2027-01');
   assert.equal(monthAfter('2027-09'), '2027-10');
+  assert.equal(weekdayDate('2027-02-02'), 'Tuesday, 02 Feb 2027');
+  assert.equal(weekdayDate('2026-12-12'), 'Saturday, 12 Dec 2026');
 });
 
 test('every rule a figure links to is a heading in RULES.md, at the address GitHub gives it', () => {

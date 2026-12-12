@@ -68,7 +68,7 @@ export function activityView({ buys, waiting, ready, badge }) {
         h('p', { class: 'purchase-side' },
           h('strong', { text: usd(cost(b)) }),
           b.id && waiting.has(b.id) && h('span', { class: 'mark', text: 'Waiting to sync' }),
-          b.id && h('a', { href: `#purchase/${b.id}`, 'aria-label': `Edit the ${day(b.date)} ${b.ticker} purchase`, text: 'Edit' }))))))));
+          b.id && h('a', { class: 'pill', href: `#purchase/${b.id}`, 'aria-label': `Edit the ${day(b.date)} ${b.ticker} purchase`, text: 'Edit' }))))))));
 }
 
 /**

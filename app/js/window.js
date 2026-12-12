@@ -36,7 +36,7 @@ const list = (parts) => (parts.length < 2 ? parts.join('') : `${parts.slice(0, -
  * @param {string[]} holidays London market holidays
  * @param {string} [named]    YYYY-MM, the month whose window to show
  * @returns {{ ym: string, month: string, days: WindowDay[], caption: string, label: string, nextDay: string | null }}
- *   nextDay is the marked day in words ("Monday, March 1"), or null when no session is left
+ *   nextDay is the marked day with its weekday ("Monday, 01 Mar 2027"), or null when no session is left
  */
 export function buyingWindow(today, holidays, named) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(today);
@@ -66,6 +66,6 @@ export function buyingWindow(today, holidays, named) {
   const state = !on ? 'No session is left in this window.' : on.kind === 'today' ? `Today is ${inWords}, a buying day.` : `The next buying day is ${inWords}.`;
   return {
     ym, month: MONTHS[month - 1], days, caption: `${MONTHS[month - 1]}. ${closed}`, label: `${MONTHS[month - 1]} 1 to 7. ${closed} ${state}`,
-    nextDay: on ? `${WEEKDAYS[weekday(on.date)]}, ${MONTHS[month - 1]} ${on.day}` : null,
+    nextDay: on ? `${WEEKDAYS[weekday(on.date)]}, ${String(on.day).padStart(2, '0')} ${MONTHS[month - 1].slice(0, 3)} ${year}` : null,
   };
 }

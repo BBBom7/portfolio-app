@@ -637,7 +637,8 @@ test.describe('the buying window', () => {
     await page.getByRole('button', { name: 'All Filled' }).click();
     await page.getByRole('button', { name: 'Close' }).click();
     await expect(fact(page, 'state')).toHaveText('Done for February');
-    await expect(page.locator('.decision-detail')).toHaveText('Next buying day is Monday, March 1.');
+    await expect(page.locator('.decision-detail')).toHaveText('Next buying day is Monday, 01 Mar 2027.');
+    await expect(page.locator('.decision-date')).toHaveText('Tuesday, 02 Feb 2027');
     await expect(page.locator('[data-window]')).toHaveAttribute('data-window', '2027-03');
     expect(await kinds(page)).toEqual(['next', 'open', 'open', 'open', 'open', 'closed', 'closed']);
     await expect(page.getByRole('img', { name: 'March 1 to 7. London is closed on the weekend. The next buying day is Monday the 1st.' })).toBeVisible();

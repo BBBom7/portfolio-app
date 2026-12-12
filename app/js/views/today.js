@@ -19,7 +19,11 @@ import { dipCard } from './gauge.js';
 /** @import { Move, valueSeries } from '../chart.js' */
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const MINUS = '\u2212';
+
+/** A date with its weekday: "Tuesday, 02 Feb 2027". @param {string} iso YYYY-MM-DD */
+export const weekdayDate = (iso) => `${WEEKDAYS[new Date(`${iso}T00:00:00Z`).getUTCDay()]}, ${day(iso)}`;
 
 /** @param {string} ym YYYY-MM @returns {string} the month after */
 export const monthAfter = (ym) => {
@@ -91,7 +95,7 @@ export function todayView({ result, asOf, holidays, series, moves, badge, onSeeO
   const last = series.points.slice(-30);
 
   return h('section', { 'data-view': 'today' },
-    decisionHeader({ date: action.today, pricesFrom: asOf ? day(asOf) : '', decision: d.decision, detail: d.detail, today: action.today_iso, holidays, month: d.month }),
+    decisionHeader({ date: weekdayDate(action.today_iso), pricesFrom: asOf ? day(asOf) : '', decision: d.decision, detail: d.detail, today: action.today_iso, holidays, month: d.month }),
 
     d.buy && orders.length > 0 && h('section', { class: 'card orders-card', 'aria-label': 'Orders' },
       h('ul', { class: 'order-rows' }, orders.map((o) => h('li', { 'data-order': o.ticker },
