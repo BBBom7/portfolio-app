@@ -1,9 +1,10 @@
 // The six screens as B uses them: every Phase 3 function reachable, every figure opening what is behind it,
 // the month's orders marked filled from the sheet, and the deferred minors M2 and M8.
-import { test, expect, app, setUp, unlock, setHidden, choosePassphrase, enterToken, demo, VALUE, NOW, TOKEN } from './helpers.js';
+import { test, expect, app, setUp, unlock, setHidden, choosePassphrase, enterToken, addPurchase, demo, VALUE, NOW, TOKEN } from './helpers.js';
 import { demoFiles } from '../app/js/demo.js';
 import { compute } from '../app/js/model.js';
-import { usd } from '../app/js/format.js';
+import { usd, day as dayWords } from '../app/js/format.js';
+import { moves, valueSeries } from '../app/js/chart.js';
 
 /** @typedef {import('@playwright/test').Page} Page */
 
@@ -42,6 +43,59 @@ test.describe('the screen map', () => {
     await expect(page.getByRole('button', { name: 'Start Over' })).toBeVisible();
     await unlock(page, words);
     await expect(fact(page, 'value')).toHaveText(VALUE);
+  });
+});
+
+test.describe('the moves on Today', () => {
+  const MINUS = '−';
+  /** The figure as Today writes it. @param {{ usd: number }} m @param {string} over */
+  const said = (m, over) => `${m.usd >= 0 ? '+' : MINUS}${usd(Math.abs(m.usd))} ${over}`;
+
+  for (const when of [NOW, BUY_DAY]) {
+    test(`"today" and "this month" are the value's change less what was paid in, as worked out from the data (${when.slice(0, 10)})`, async ({ page }) => {
+      await page.clock.setSystemTime(new Date(when));
+      await page.goto('./?demo=1');
+      const files = demoFiles(when);
+      const m = moves(valueSeries({ plan: files.plan, prices: files.prices, holdings: files.holdings ?? [], buys: files.buys }));
+      // the demo has both figures, and neither is zero: the test reads real numbers
+      expect(m.day && m.month).toBeTruthy();
+      const day = /** @type {NonNullable<typeof m.day>} */ (m.day), month = /** @type {NonNullable<typeof m.month>} */ (m.month);
+      expect(day.usd).not.toBe(0);
+      expect(month.usd).not.toBe(0);
+      await expect(fact(page, 'move-day')).toHaveText(said(day, 'today'));
+      await expect(fact(page, 'move-month')).toHaveText(said(month, 'this month'));
+      await expect(fact(page, 'move-day')).toHaveClass(day.usd >= 0 ? /gain/ : /loss/);
+      await expect(fact(page, 'move-month')).toHaveClass(month.usd >= 0 ? /gain/ : /loss/);
+
+      // what is behind each: the two values, what was paid in between, and the move
+      for (const [id, mv, title] of /** @type {const} */ ([['move-day', day, 'Move today'], ['move-month', month, 'Move this month']])) {
+        await fact(page, id).click();
+        const sheet = dialog(page);
+        await expect(sheet).toHaveAccessibleName(title);
+        await expect(sheet.locator('dt')).toHaveText([`Value on ${dayWords(mv.to)}`, `Value on ${dayWords(mv.from)}`, 'Paid in since then', 'Move']);
+        await expect(sheet.locator('dd')).toHaveText([usd(mv.toValue), usd(mv.fromValue), usd(mv.paidIn), `${mv.usd >= 0 ? '+' : MINUS}${usd(Math.abs(mv.usd))}`]);
+        await sheet.getByRole('button', { name: 'Close' }).click();
+        await expect(sheet).toHaveCount(0);
+      }
+    });
+  }
+
+  test('a purchase made this month is taken out of "this month" as money paid in, not counted as a gain', async ({ page }) => {
+    await page.clock.setSystemTime(new Date(NOW));
+    await page.goto('./?demo=1');
+    // bought on 08 Feb, a day with prices: inside this month, and the day before the last close
+    const bought = { date: '2027-02-08', ticker: 'DEMB', shares: 4, price: 41.5, fee: Number(demo.settings.fee_per_order_usd) || 0 };
+    await addPurchase(page, { fund: bought.ticker, shares: String(bought.shares), price: String(bought.price), date: bought.date });
+    await tab(page, 'Today').click();
+    const files = demoFiles(NOW);
+    const m = moves(valueSeries({ plan: files.plan, prices: files.prices, holdings: files.holdings ?? [], buys: [...files.buys, bought] }));
+    const day = /** @type {NonNullable<typeof m.day>} */ (m.day), month = /** @type {NonNullable<typeof m.month>} */ (m.month);
+    expect(month.paidIn).toBeCloseTo(bought.shares * bought.price + bought.fee, 6);
+    expect(day.paidIn).toBe(0);   // it landed on the day "today" is told against, so it is in both of its values
+    await expect(fact(page, 'move-day')).toHaveText(said(day, 'today'));
+    await expect(fact(page, 'move-month')).toHaveText(said(month, 'this month'));
+    await fact(page, 'move-month').click();
+    await expect(dialog(page).locator('dd').nth(2)).toHaveText(usd(month.paidIn));
   });
 });
 
