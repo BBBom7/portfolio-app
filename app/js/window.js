@@ -89,8 +89,9 @@ export function sessionNote(now, holidays) {
   const at = new Date(now).getTime();
   const london = localParts(at, 'Europe/London');
   if (!isTradingDay(london.date, holidays)) return null;
-  // How far London's clock is ahead of UTC right now, in minutes: 0 in winter, 60 in summer.
-  const ahead = Math.round((Date.parse(`${london.date}T${london.time}:00Z`) - at) / 60000);
+  // How far London's clock is ahead of UTC right now, in minutes: 0 in winter, 60 in summer. London's time is
+  // read to the minute, so it is compared with this moment cut to its minute: the seconds never shift it.
+  const ahead = Math.round((Date.parse(`${london.date}T${london.time}:00Z`) - (at - (at % 60000))) / 60000);
   /** @param {string} time a London time today @returns {number} that moment */
   const moment = (time) => Date.parse(`${london.date}T${time}:00Z`) - ahead * 60000;
   /** @param {string} time a London time @returns {string} the same moment on Muscat's clock, HH:MM */

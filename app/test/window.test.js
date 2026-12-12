@@ -88,6 +88,25 @@ test('in summer London is an hour ahead, so the session is 17:30 to 19:15 in Mus
   assert.equal(sessionNote('2027-06-01T15:15:00Z', []), null);
 });
 
+// A phone's clock has seconds. The line is the same at :00, :30 and :59 of a minute, in both periods.
+test('the line and the moment it changes do not move with the seconds of the clock, in winter or in summer', () => {
+  for (const s of ['00', '29', '30', '45', '59']) {
+    assert.deepEqual(sessionNote(`2027-02-02T09:00:${s}Z`, []), { state: 'before', text: 'Opens today at 18:30, Muscat time.', changesAt: '2027-02-02T14:30:00.000Z' }, `09:00:${s} GMT`);
+    assert.deepEqual(sessionNote(`2027-02-02T14:29:${s}Z`, []), { state: 'before', text: 'Opens today at 18:30, Muscat time.', changesAt: '2027-02-02T14:30:00.000Z' }, `14:29:${s} GMT`);
+    assert.deepEqual(sessionNote(`2027-02-02T14:30:${s}Z`, []), { state: 'open', text: 'Open now until 20:15, Muscat time.', changesAt: '2027-02-02T16:15:00.000Z' }, `14:30:${s} GMT`);
+    assert.deepEqual(sessionNote(`2027-02-02T16:14:${s}Z`, []), { state: 'open', text: 'Open now until 20:15, Muscat time.', changesAt: '2027-02-02T16:15:00.000Z' }, `16:14:${s} GMT`);
+    assert.equal(sessionNote(`2027-02-02T16:15:${s}Z`, []), null, `16:15:${s} GMT`);
+    assert.deepEqual(sessionNote(`2027-06-01T08:00:${s}Z`, []), { state: 'before', text: 'Opens today at 17:30, Muscat time.', changesAt: '2027-06-01T13:30:00.000Z' }, `09:00:${s} BST`);
+    assert.deepEqual(sessionNote(`2027-06-01T13:29:${s}Z`, []), { state: 'before', text: 'Opens today at 17:30, Muscat time.', changesAt: '2027-06-01T13:30:00.000Z' }, `14:29:${s} BST`);
+    assert.deepEqual(sessionNote(`2027-06-01T13:30:${s}Z`, []), { state: 'open', text: 'Open now until 19:15, Muscat time.', changesAt: '2027-06-01T15:15:00.000Z' }, `14:30:${s} BST`);
+    assert.deepEqual(sessionNote(`2027-06-01T15:14:${s}Z`, []), { state: 'open', text: 'Open now until 19:15, Muscat time.', changesAt: '2027-06-01T15:15:00.000Z' }, `16:14:${s} BST`);
+    assert.equal(sessionNote(`2027-06-01T15:15:${s}Z`, []), null, `16:15:${s} BST`);
+  }
+  // and to the millisecond, just before each change
+  assert.equal(sessionNote('2027-02-02T14:29:59.999Z', [])?.state, 'before');
+  assert.equal(sessionNote('2027-06-01T15:14:59.999Z', [])?.text, 'Open now until 19:15, Muscat time.');
+});
+
 test('the clocks change on the last Sunday of March: the Friday before is winter time, the Monday after is summer time', () => {
   assert.equal(sessionNote('2027-03-26T15:00:00Z', [])?.text, 'Open now until 20:15, Muscat time.');
   assert.equal(sessionNote('2027-03-29T14:00:00Z', [])?.text, 'Open now until 19:15, Muscat time.');
