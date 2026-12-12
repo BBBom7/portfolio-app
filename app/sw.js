@@ -4,7 +4,7 @@
 //
 // This worker holds the app only. It stores no data file, never touches a request to another site (the GitHub
 // API, logo images), and never sees the owner's data, which the page keeps encrypted.
-const VERSION = 'capitalos-45261f7b3aeb';
+const VERSION = 'capitalos-d5e9234c040b';
 const PRECACHE = [
   './',
   'index.html',
@@ -47,6 +47,8 @@ const PRECACHE = [
   'engine/sleeves.js',
   'engine/summary.js',
   'engine/types.js',
+  'fonts/Geist-Variable.woff2',
+  'fonts/OFL.txt',
   'icons/apple-touch-icon-180.png',
   'icons/icon-192.png',
   'icons/icon-512.png',

@@ -64,7 +64,7 @@ test('dark is the default, and each scheme tells the browser which one it is', (
 });
 
 test('the light scheme defines every color token the dark one does, and no other', () => {
-  assert.deepEqual(Object.keys(light).sort(), Object.keys(dark).filter((n) => !n.startsWith('--r-') && !n.startsWith('--space-')).sort());
+  assert.deepEqual(Object.keys(light).sort(), Object.keys(dark).filter((n) => !/^--(?:r-|space-|type-|font$)/.test(n)).sort());
 });
 
 test('the page loads the tokens before the styles that use them', () => {

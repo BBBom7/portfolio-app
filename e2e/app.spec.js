@@ -579,6 +579,45 @@ test.describe('demo mode', () => {
   });
 });
 
+test.describe('type', () => {
+  test('the text is set in Geist, loaded from this site alone, and every digit takes the same width', async ({ page, request, seen }) => {
+    await page.goto('./?demo=1');
+    await expect(fact(page, 'value')).toHaveText(VALUE);
+    expect((await request.get('fonts/Geist-Variable.woff2')).headers()['content-type']).toBe('font/woff2');
+    expect(await (await request.get('fonts/OFL.txt')).text()).toContain('SIL OPEN FONT LICENSE Version 1.1');
+
+    const got = await page.evaluate(async () => {
+      await document.fonts.ready;
+      const figure = /** @type {HTMLElement} */ (document.querySelector('[data-fact="value"]'));
+      const width = (/** @type {string} */ text, /** @type {string} */ family) => {
+        const span = document.createElement('span');
+        span.textContent = text;
+        span.style.cssText = `display: inline-block; white-space: nowrap; ${family ? `font-family: ${family};` : ''}`;
+        figure.append(span);
+        const w = span.getBoundingClientRect().width;
+        span.remove();
+        return w;
+      };
+      return {
+        loaded: [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family.replace(/["']/g, '')),
+        family: getComputedStyle(figure).fontFamily.split(',')[0].replace(/["']/g, '').trim(),
+        figures: getComputedStyle(figure).fontVariantNumeric,
+        ones: width('1111111111', ''),
+        zeros: width('0000000000', ''),
+        words: width('Portfolio value', ''),
+        wordsInAnotherFace: width('Portfolio value', 'monospace'),
+      };
+    });
+    expect(got.loaded).toEqual(['Geist']);
+    expect(got.family).toBe('Geist');
+    expect(got.figures).toBe('tabular-nums');
+    expect(got.ones).toBeGreaterThan(0);
+    expect(got.ones).toBe(got.zeros);
+    expect(got.words).not.toBe(got.wordsInAnotherFace);
+    expect([...seen.hosts]).toEqual([SITE_HOST]);
+  });
+});
+
 test.describe('install', () => {
   test('the page carries the manifest, the worker controls it, and every address works under /portfolio-app/', async ({ page, request }) => {
     test.skip(!hasWorker(), 'Needs the service worker, which Playwright supports in Chromium only.');

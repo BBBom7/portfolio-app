@@ -9,6 +9,17 @@
  * stale data, a dip level or a gauge: those are drawn in the text colors, with an icon where they need one.
  * Gain and loss always come with a sign and an arrow, never as color alone.
  */
+
+/* Geist Sans, version 1.9.2, from github.com/vercel/geist-font: one variable file for every weight, served from
+   this site. Its license, the SIL Open Font License 1.1, is fonts/OFL.txt. */
+@font-face {
+  font-family: "Geist";
+  src: url("../fonts/Geist-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   color-scheme: dark;
 
@@ -46,6 +57,22 @@
   --space-6: 24px;
   --space-8: 32px;
   --space-gutter: 20px;
+
+  /* Type, the same in both color schemes. The plan's five sizes; tracking as drawn on the design canvas.
+     Sizes and weights are separate tokens because the font shorthand would set figures back to proportional. */
+  --font: "Geist", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --type-hero-size: 56px;
+  --type-hero-weight: 600;
+  --type-hero-tracking: -0.045em;
+  --type-headline-size: 46px;
+  --type-headline-weight: 600;
+  --type-headline-tracking: -0.04em;
+  --type-title-size: 17px;
+  --type-title-weight: 600;
+  --type-body-size: 16px;
+  --type-body-weight: 400;
+  --type-caption-size: 12px;
+  --type-caption-weight: 500;
 }
 
 :root[data-scheme="light"] {
