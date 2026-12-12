@@ -6,6 +6,7 @@
  * @module app/views/badge
  */
 import { h, s } from '../dom.js';
+import { logoFor } from '../logos.js';
 
 /**
  * The glyphs: 24-unit line drawings, round ends. Each entry is a list of shapes; a shape with `fill` is solid.
@@ -52,16 +53,32 @@ export function badgeFor(ticker, file) {
 }
 
 /**
+ * A fund's badge. When official logos are on and the fund's issuer has one, the logo is asked for and, once
+ * it has arrived, covers the badge. Until then, and if it never arrives, the badge shows.
+ *
  * @param {string} ticker
- * @param {Parameters<typeof badgeFor>[1]} file
- * @param {number} [size]  the tile's side in pixels: 32 in lists, 36 on tickets
+ * @param {Parameters<typeof badgeFor>[1] & Parameters<typeof logoFor>[1]} file  data/badges.json
+ * @param {object} [o]
+ * @param {number} [o.size]  the tile's side in pixels: 32 in lists, 36 on tickets
+ * @param {{ on: boolean, online: boolean } | null} [o.logos]  the Settings switch and the connection; null for badges only
  * @returns {HTMLElement} decoration beside the fund's name, which a screen reader reads instead
  */
-export function badge(ticker, file, size = 32) {
-  const b = badgeFor(ticker, file);
+export function badge(ticker, file, { size = 32, logos = null } = {}) {
+  const b = badgeFor(ticker, file), address = logos ? logoFor(ticker, file, logos) : null;
   const drawing = b.glyph === 'text'
     ? [s('text', { class: 'badge-letters', x: 12, y: 15.4, text: b.text })]
     : GLYPHS[b.glyph].map(([tag, attrs]) => s(tag, 'fill' in attrs ? { ...attrs, fill: 'currentColor', stroke: 'none' } : attrs));
-  return h('span', { class: 'badge', 'data-badge': ticker, 'data-glyph': b.glyph, 'data-hue': b.hue ?? 'plain', 'aria-hidden': 'true', vars: { '--badge-size': `${size}px`, '--tile': `var(--badge-${b.hue ?? 'plain'})` } },
+  const el = h('span', { class: 'badge', 'data-badge': ticker, 'data-glyph': b.glyph, 'data-hue': b.hue ?? 'plain', 'aria-hidden': 'true', vars: { '--badge-size': `${size}px`, '--tile': `var(--badge-${b.hue ?? 'plain'})` } },
     s('svg', { viewBox: '0 0 24 24', focusable: 'false' }, drawing));
+  if (address) {
+    // Asked with no referrer and no cookie, so the service learns the issuer's domain and nothing about the
+    // page that asked. Hidden until it has arrived; taken away if it does not.
+    const logo = h('img', { class: 'badge-logo', alt: '', hidden: true, referrerpolicy: 'no-referrer', crossorigin: 'anonymous', decoding: 'async',
+      onload: () => { logo.hidden = false; el.dataset.logo = 'shown'; },
+      onerror: () => { logo.remove(); el.dataset.logo = 'none'; } });
+    el.dataset.logo = 'asked';
+    el.append(logo);
+    logo.setAttribute('src', address);
+  }
+  return el;
 }

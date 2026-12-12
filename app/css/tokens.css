@@ -69,6 +69,7 @@
   --on-badge: #FFFFFF;
   --badge-shine: rgb(255 255 255 / 24%);   /* a line of light along the tile's top edge, inside it */
   --badge-rim: rgb(255 255 255 / 7%);
+  --logo-tile: #FFFFFF;                     /* what an official logo sits on, in both color schemes */
   --badge-blue: linear-gradient(165deg, #1C75D6, #0057AC);
   --badge-indigo: linear-gradient(165deg, #3955B8, #213697);
   --badge-teal: linear-gradient(165deg, #088185, #016264);

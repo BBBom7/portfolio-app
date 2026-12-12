@@ -18,8 +18,16 @@ import { badge } from '/portfolio-app/app/js/views/badge.js';
 const query = new URLSearchParams(location.search);
 const NOW = query.get('now') ?? '2027-02-02T09:00:00Z';
 if (query.get('scheme') === 'light') document.documentElement.setAttribute('data-scheme', 'light');
+// ?logos=on gives three demo funds a made-up issuer domain and the file a made-up key; ?logos=off keeps them and
+// turns the Settings switch off. Without it the file is the demo's own, which can ask the logo service nothing.
+const logoMode = query.get('logos');
 
 const files = demoFiles(NOW);
+if (logoMode) {
+  files.badges = { logos: { key: 'pk_' + 'componentpage01' }, funds: { ...files.badges.funds } };
+  for (const [t, domain] of [['DEMA', 'issuer-a.example'], ['DEMB', 'issuer-b.example'], ['DEMC', 'issuer-c.example']]) files.badges.funds[t] = { ...files.badges.funds[t], domain };
+}
+const logos = logoMode ? { on: logoMode === 'on', online: navigator.onLine } : null;
 /** The purchases, with the orders ticked on this page added as they fill. */
 let buys = [...files.buys];
 const { result } = compute(files, buys, NOW);
@@ -46,7 +54,7 @@ function seeOrders(e) {
     month: 'February', asOf: files.prices.asOf,
     size: (asks) => { const r = compute(files, buys, NOW, asks).result; return { orders: r.buy_plan, total: r.order_total[0] }; },
     close,
-    badge: (ticker) => badge(ticker, files.badges, 36),
+    badge: (ticker) => badge(ticker, files.badges, { size: 36, logos }),
     onFilled: (order) => {
       filled.push({ ticker: order.ticker, shares: order.shares, limit: order.limit });
       buys = [...buys, { id: `page-${order.ticker}`, ticker: order.ticker, date: action.today_iso, shares: order.shares, price: order.limit, fee: action.fee_usd }];
@@ -65,11 +73,11 @@ document.getElementById('cases')?.append(
     h('button', { type: 'button', class: 'primary', 'data-open': 'orders', text: 'See Orders', onclick: seeOrders })),
   kase('hero', h('p', null, hero), h('button', { type: 'button', 'data-next': '', text: 'Next Figure', onclick: () => { shown = (shown + 1) % values.length; roll(hero, usd(values[shown])); } })),
   kase('sparkline', sparkline(series.points.slice(-30).map((p) => p.value), 'Portfolio value over the last 30 trading days'), chartSpan(day(series.points.at(-30)?.date), day(series.points.at(-1)?.date))),
-  kase('dips', h('div', { class: 'dip-cards' }, result.dips.map((d) => dipCard(d, { href: '#dips', badge: badge(d.ticker, files.badges) })))),
-  kase('targets', h('ul', { class: 'targets' }, result.positions.map((p) => targetRow({ name: p.ticker, detail: p.label, weight: p.weight, target: p.target, gapUsd: p.gap_usd, scale, badge: badge(p.ticker, files.badges) })))),
+  kase('dips', h('div', { class: 'dip-cards' }, result.dips.map((d) => dipCard(d, { href: '#dips', badge: badge(d.ticker, files.badges, { logos }) })))),
+  kase('targets', h('ul', { class: 'targets' }, result.positions.map((p) => targetRow({ name: p.ticker, detail: p.label, weight: p.weight, target: p.target, gapUsd: p.gap_usd, scale, badge: badge(p.ticker, files.badges, { logos }) })))),
   kase('value-line', valueLine(series, 'Portfolio value since the first purchase, with a mark on each purchase'), chartSpan(day(series.points[0]?.date), day(series.points.at(-1)?.date))),
   kase('projection', projectionBand(result.projection, 'Projected value over 20 years: a band from the low to the high outcome around the middle one')),
-  kase('badges', h('div', { class: 'badge-sheet' }, [...Object.keys(files.badges.funds), 'NEWF'].map((t) => badge(t, files.badges, 52)))),
+  kase('badges', h('div', { class: 'badge-sheet' }, [...Object.keys(files.badges.funds), 'NEWF'].map((t) => badge(t, files.badges, { size: 52, logos })))),
   kase('tabs', h('nav', { class: 'tabs', 'aria-label': 'Main' }, tabLinks([
     { id: 'today', label: 'Today', icon: 'today', href: '#today' },
     { id: 'portfolio', label: 'Portfolio', icon: 'portfolio', href: '#portfolio' },

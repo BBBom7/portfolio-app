@@ -26,7 +26,7 @@ export const VALUE = usd(compute(demo, demo.buys, NOW).result.summary[0].total);
 /**
  * @typedef {object} Fixtures
  * @property {ReturnType<typeof createFakeGitHub>} github  the stand-in, already answering for this test's pages
- * @property {{ hosts: Set<string>, problems: string[], answers: Array<{ method: string, url: string, status: number }> }} seen
+ * @property {{ hosts: Set<string>, problems: string[], answers: Array<{ method: string, url: string, status: number }>, expected: string[] }} seen
  *   every host asked, every page error, and every answer received
  */
 
@@ -59,14 +59,15 @@ export const test = base.extend(/** @type {any} */ ({
   },
 
   seen: async ({ context, github, browserName }, use) => {
-    const seen = { hosts: new Set(), problems: /** @type {string[]} */ ([]), answers: /** @type {Array<{ method: string, url: string, status: number }>} */ ([]) };
+    const seen = { hosts: new Set(), problems: /** @type {string[]} */ ([]), answers: /** @type {Array<{ method: string, url: string, status: number }>} */ ([]), expected: /** @type {string[]} */ ([]) };
     context.on('request', (r) => { const u = new URL(r.url()); if (u.protocol.startsWith('http')) seen.hosts.add(u.host); });
     context.on('response', (r) => { if (r.url().startsWith('http')) seen.answers.push({ method: r.request().method(), url: r.url(), status: r.status() }); });
     context.on('weberror', (e) => seen.problems.push(String(e.error())));
     context.on('console', (m) => { if (/Content Security Policy|Refused to /.test(m.text())) seen.problems.push(m.text()); });
     await use(seen);
     expect(pageProblems(seen.problems, { browserName }), 'page errors or blocked content').toEqual([]);
-    for (const host of seen.hosts) expect(['api.github.com', SITE_HOST], `a request went to ${host}`).toContain(host);
+    // A test that stands in for another host (the logo service) names it in seen.expected; no other host is ever asked.
+    for (const host of seen.hosts) expect(['api.github.com', SITE_HOST, ...seen.expected], `a request went to ${host}`).toContain(host);
     // The host's name is not proof: the stand-in and the real GitHub share it. Every answer received from
     // api.github.com must be one the stand-in gave, in every browser.
     expect(notFromStandIn(seen.answers, github.log), 'answers from api.github.com that the stand-in did not give: a request left the test').toEqual([]);

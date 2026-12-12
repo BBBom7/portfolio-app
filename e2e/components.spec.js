@@ -1,6 +1,7 @@
 // Each component by itself, on a page the test server adds (e2e/pages/components.html), under the app's own
 // content security policy and with the demo's made-up funds. What the page should show is worked out here from
 // the same engine and the same demo.
+import { readFileSync } from 'node:fs';
 import { test, expect } from './helpers.js';
 import { demoFiles } from '../app/js/demo.js';
 import { compute } from '../app/js/model.js';
@@ -419,5 +420,84 @@ test.describe('fund badges', () => {
     await open(page, '&scheme=light');
     const light = await page.locator('[data-case="badges"] [data-badge]').evaluateAll((all) => all.map((n) => getComputedStyle(n).backgroundImage));
     expect(light).toEqual(dark);
+  });
+});
+
+test.describe('official logos', () => {
+  const KEY = 'pk_' + 'componentpage01';
+  /**
+   * Stands in for the logo service: a picture for issuer A, "no logo" for issuer B, a dead connection for C.
+   * @param {import('@playwright/test').BrowserContext} context
+   */
+  async function standIn(context) {
+    const asked = /** @type {Array<{ url: string, headers: Record<string, string> }>} */ ([]);
+    const picture = readFileSync(new URL('../app/icons/favicon-32.png', import.meta.url));
+    await context.route('https://img.logo.dev/**', async (route) => {
+      const req = route.request();
+      asked.push({ url: req.url(), headers: await req.allHeaders() });
+      if (req.url().includes('/issuer-a.example?')) await route.fulfill({ status: 200, contentType: 'image/png', body: picture, headers: { 'access-control-allow-origin': '*' } });
+      else if (req.url().includes('/issuer-b.example?')) await route.fulfill({ status: 404, body: '', headers: { 'access-control-allow-origin': '*' } });
+      else await route.abort('internetdisconnected');
+    });
+    return asked;
+  }
+  const mark = (/** @type {Page} */ page, /** @type {string} */ t) => page.locator(`[data-case="badges"] [data-badge="${t}"]`);
+
+  test('a logo is asked for by the issuer\'s domain alone, with no referrer and no cookie, and covers the badge once it arrives', async ({ page, context, seen }) => {
+    seen.expected.push('img.logo.dev');
+    const asked = await standIn(context);
+    await context.addCookies([{ name: 'left-behind', value: '1', domain: 'img.logo.dev', path: '/', secure: true, sameSite: 'None' }]);
+    await open(page, '&logos=on');
+
+    await expect(mark(page, 'DEMA')).toHaveAttribute('data-logo', 'shown');
+    const logo = mark(page, 'DEMA').locator('img');
+    await expect(logo).toBeVisible();
+    await expect(logo).toHaveAttribute('referrerpolicy', 'no-referrer');
+    await expect(logo).toHaveAttribute('crossorigin', 'anonymous');
+    await expect(logo).toHaveAttribute('alt', '');
+    expect(await logo.evaluate((img) => /** @type {HTMLImageElement} */ (img).naturalWidth)).toBe(32);
+    // it sits on a white tile, over the badge, which is still there under it
+    expect(await logo.evaluate((img) => getComputedStyle(img).backgroundColor)).toBe('rgb(255, 255, 255)');
+    await expect(mark(page, 'DEMA').locator('svg')).toHaveCount(1);
+
+    // no logo for issuer B, no answer from issuer C: the badge stays, and no broken picture is left
+    await expect(mark(page, 'DEMB')).toHaveAttribute('data-logo', 'none');
+    await expect(mark(page, 'DEMC')).toHaveAttribute('data-logo', 'none');
+    await expect(mark(page, 'DEMB').locator('img')).toHaveCount(0);
+    await expect(mark(page, 'DEMC').locator('img')).toHaveCount(0);
+    // a fund with no domain asks nothing
+    await expect(mark(page, 'DEMD')).not.toHaveAttribute('data-logo');
+
+    const urls = [...new Set(asked.map((a) => a.url))].sort();
+    expect(urls).toEqual(['a', 'b', 'c'].map((x) => `https://img.logo.dev/issuer-${x}.example?token=${KEY}&size=96&format=webp&fallback=404`));
+    for (const a of asked) {
+      expect(a.headers.referer, 'a referrer was sent').toBeUndefined();
+      expect(a.headers.cookie, 'a cookie was sent').toBeUndefined();
+      expect(a.url).not.toContain('localhost');
+      for (const t of ['DEMA', 'DEMB', 'DEMC']) expect(a.url, 'a fund was named to the service').not.toContain(t);
+    }
+  });
+
+  test('with logos off in Settings, or with the phone offline, the logo service is asked nothing', async ({ page, context, seen }) => {
+    void seen;   // img.logo.dev is not named as expected here: one request to it fails this test
+    const asked = await standIn(context);
+    await open(page, '&logos=off');
+    await expect(mark(page, 'DEMA')).toBeVisible();
+    await expect(page.locator('.badge img')).toHaveCount(0);
+
+    await open(page);   // the demo's own file: no key, no domain
+    await expect(page.locator('.badge img')).toHaveCount(0);
+
+    await context.setOffline(true);
+    await page.evaluate(() => window.dispatchEvent(new Event('offline')));
+    // the page is already loaded; the badges are drawn again as the app would draw them offline
+    const offline = await page.evaluate(async () => {
+      const { badge } = await import('/portfolio-app/app/js/views/badge.js');
+      const file = { logos: { key: 'pk_' + 'componentpage01' }, funds: { DEMA: { glyph: 'globe', color: 'blue', domain: 'issuer-a.example' } } };
+      return badge('DEMA', file, { logos: { on: true, online: navigator.onLine } }).querySelectorAll('img').length;
+    });
+    expect(offline).toBe(0);
+    await context.setOffline(false);
+    expect(asked).toEqual([]);
   });
 });
