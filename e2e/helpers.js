@@ -180,3 +180,27 @@ export async function addPasskeyProvider(page, { prf, largeBlob }) {
   });
   return cdp;
 }
+
+/**
+ * Makes the page's passkey say it stored the key it was given, and then answer a read with no key or with
+ * another key. For Playwright's own virtual passkey (`context.credentials.install()`), which says nothing about
+ * storing a key by itself. Call it after the page has loaded; calling it again replaces the earlier answer.
+ * @param {import('@playwright/test').Page} page
+ * @param {'none' | 'another'} readBack
+ */
+export async function claimTheWrite(page, readBack) {
+  await page.evaluate((mode) => {
+    const container = /** @type {any} */ (navigator.credentials);
+    const real = container.get.bind(container);
+    container.get = async (/** @type {any} */ options) => {
+      const cred = await real(options);
+      const asked = options?.publicKey?.extensions?.largeBlob;
+      /** @type {Record<string, unknown>} */
+      let said = {};
+      if (asked?.write) said = { largeBlob: { written: true } };
+      else if (asked?.read && mode === 'another') said = { largeBlob: { blob: crypto.getRandomValues(new Uint8Array(32)).buffer } };
+      cred.getClientExtensionResults = () => said;
+      return cred;
+    };
+  }, readBack);
+}

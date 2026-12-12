@@ -1,6 +1,6 @@
 // The app in a browser, on the assembled site, with the GitHub API replaced by a stand-in holding made-up data.
 import { execFileSync } from 'node:child_process';
-import { test, expect, app, setUp, unlock, enterToken, choosePassphrase, addPurchase, workerReady, hasWorker, setHidden, addPasskeyProvider, makeToken, demo, VALUE, TOKEN, NOW, SITE_HOST } from './helpers.js';
+import { test, expect, app, setUp, unlock, enterToken, choosePassphrase, addPurchase, workerReady, hasWorker, setHidden, addPasskeyProvider, claimTheWrite, makeToken, demo, VALUE, TOKEN, NOW, SITE_HOST } from './helpers.js';
 import { REPO } from '../scripts/site-files.mjs';
 
 const unlockScreen = (/** @type {import('@playwright/test').Page} */ page) => page.locator('[data-screen="unlock"]');
@@ -358,6 +358,56 @@ test.describe('unlock with a passkey', () => {
     await page.reload();
     await unlock(page, words);
     await expect(fact(page, 'value')).toHaveText(VALUE);
+  });
+
+  // The two tests below use Playwright's own virtual passkey, which works in every browser. It creates and
+  // answers passkeys but returns no extension result: no PRF, and not a word about storing a key. A password
+  // manager that ignores both extensions looks the same to the app.
+  test('a passkey that says nothing about storing a key: the app tries, takes no silence for a yes, explains Apple Passwords, and the passphrase then works', async ({ page, context }) => {
+    await context.credentials.install();
+    await page.goto('./');
+    await page.getByRole('button', { name: 'Set Up Face ID' }).click();
+    await page.getByRole('button', { name: 'Confirm with Face ID' }).click();
+    const status = page.locator('[data-setup-status]');
+    // it did not say it cannot hold a key, so the app offers to store one
+    await expect(status).toContainText('the unlock key is stored inside it');
+    await page.getByRole('button', { name: 'Store the Key' }).click();
+    // the passkey did not confirm the write: there is nothing to read back, and no key
+    await expect(status).toContainText('This passkey did not return an unlock key. On an iPhone the passkey must be saved in Apple Passwords.');
+    await expect(page.getByRole('button', { name: 'Read the Key Back' })).toHaveCount(0);
+    await expect(page.locator('[data-screen="token"]')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Try Again' })).toBeVisible();
+
+    const words = await choosePassphrase(page);
+    await enterToken(page, TOKEN);
+    await expect(fact(page, 'value')).toHaveText(VALUE);
+    // what was stored is the passphrase, not the passkey: after a reload the app asks for the words
+    await page.reload();
+    await unlock(page, words);
+    await expect(fact(page, 'value')).toHaveText(VALUE);
+  });
+
+  test('a key that cannot be read back is never used: the passkey says it stored the key, then returns none, then another', async ({ page, context }) => {
+    await context.credentials.install();
+    await page.goto('./');
+    const status = page.locator('[data-setup-status]');
+
+    for (const [start, readBack] of /** @type {const} */ ([['Set Up Face ID', 'none'], ['Try Again', 'another']])) {
+      await claimTheWrite(page, readBack);
+      await page.getByRole('button', { name: start }).click();
+      await page.getByRole('button', { name: 'Confirm with Face ID' }).click();
+      await page.getByRole('button', { name: 'Store the Key' }).click();
+      await expect(status).toContainText('The key is stored. One last confirmation reads it back.');
+      await page.getByRole('button', { name: 'Read the Key Back' }).click();
+      await expect(status, `read back: ${readBack}`).toContainText('This passkey did not return an unlock key.');
+      await expect(page.locator('[data-screen="token"]'), `read back: ${readBack}`).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Use a Passphrase' })).toBeVisible();
+    }
+
+    // nothing was kept: the app starts at setup again, with no unlock to ask for
+    await page.reload();
+    await expect(page.locator('[data-screen="setup"]')).toBeVisible();
+    await expect(unlockScreen(page)).toHaveCount(0);
   });
 });
 
