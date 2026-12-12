@@ -25,17 +25,15 @@ export function stepsLine(dip) {
 
 /**
  * @param {Dip} dip
- * @param {object} [o]
- * @param {boolean} [o.compact]  on a small card: each step shows only where it starts
  * @returns {HTMLElement}
  */
-export function dipSteps(dip, { compact = false } = {}) {
+export function dipSteps(dip) {
   const g = gauge(dip);
   return h('ol', {
-    class: compact ? 'steps compact' : 'steps', role: 'img',
+    class: 'steps', role: 'img',
     'aria-label': `Down ${pct(dip.set_drop)} over ${g.period}. ${g.steps.map((s) => `${s.name} from ${pct(s.from)}, ${s.reached ? 'reached' : 'not reached'}`).join('. ')}.`,
   }, g.steps.map((s) => h('li', { class: 'step', 'data-step': s.name, 'data-reached': s.reached ? 'yes' : 'no' },
-    !compact && h('strong', { text: s.name }), h('span', { text: compact ? pct(s.from) : `from ${pct(s.from)}` }))));
+    h('strong', { text: s.name }), h('span', { text: `from ${pct(s.from)}` }))));
 }
 
 /**
@@ -59,7 +57,7 @@ export function extraLine(dip) {
 }
 
 /**
- * A dip as a small card: the fund, its level, the drop that set it, the steps, and the extra it suggests.
+ * A dip as a card on Today: the fund, its level, the drop that set it, the steps, and the extra it suggests.
  *
  * @param {Dip} dip
  * @param {object} [o]
@@ -70,9 +68,8 @@ export function extraLine(dip) {
 export function dipCard(dip, { href, pill } = {}) {
   const g = gauge(dip);
   return h(href ? 'a' : 'div', { class: 'card dip-card', href, 'data-dip': dip.ticker },
-    h('div', { class: 'fund-id' }, pill ?? h('strong', { text: dip.ticker })),
-    h('p', { class: 'dip-level', text: dip.level_name }),
+    h('div', { class: 'fund-id' }, pill ?? h('strong', { text: dip.ticker }), h('span', { class: 'dip-level', text: dip.level_name })),
     h('p', { class: 'dip-drop' }, h('span', { class: 'figure', text: `${MINUS}${pct(dip.set_drop)}` }), h('span', { class: 'quiet', text: g.period })),
-    dipSteps(dip, { compact: true }),
+    dipSteps(dip),
     h('p', { class: 'quiet small', text: extraLine(dip) }));
 }

@@ -138,13 +138,10 @@ form { display: grid; gap: 0.75rem; }
 .step span { font-size: 11px; color: var(--text-2); }
 .step[data-reached="yes"] { border-color: var(--step-on); background: var(--step-on); color: var(--on-step-on); }
 .step[data-reached="yes"] span { color: var(--on-step-on); }
-.steps.compact { gap: 4px; }
-.steps.compact .step { min-height: 30px; padding: 6px 2px; justify-items: center; border-radius: var(--r-small); }
-.steps.compact .step span { font-weight: 500; }
 .steps-line { font-size: 13px; line-height: 1.4; color: var(--text-2); }
-.dip-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+.dip-cards { display: grid; gap: var(--space-3); }
 .dip-level { font-size: var(--type-caption-size); font-weight: 600; }
-.dip-card .dip-level { margin-top: -2px; }
+.dip-card .dip-level { flex: none; margin-left: auto; font-size: 13px; }
 .dip-drop { display: flex; align-items: baseline; gap: 6px; }
 .dip-drop .figure { font-size: 26px; font-weight: 600; letter-spacing: -0.03em; line-height: 1; }
 .dip-drop .quiet { font-size: var(--type-caption-size); white-space: nowrap; }
@@ -241,7 +238,8 @@ button.solid { width: auto; min-height: 44px; padding: 0 18px; border-color: var
 .done-check .icon { stroke-width: 2.6; }
 .done-links { display: flex; gap: var(--space-4); margin-left: auto; }
 /* The words on the sheet, one step down. */
-.sheet-help { margin-top: var(--space-3); font-size: 13px; color: var(--text-2); }
+.sheet-help { font-size: 13px; color: var(--text-2); }
+.sheet-help[open] { margin-bottom: var(--space-3); }
 .sheet-help summary { display: inline-flex; align-items: center; min-height: 44px; font-weight: 500; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; list-style: none; }
 .sheet-help summary::-webkit-details-marker { display: none; }
 .sheet-help .facts { display: grid; gap: var(--space-3); margin: 0; }

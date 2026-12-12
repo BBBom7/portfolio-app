@@ -250,10 +250,11 @@ export function ordersView(o) {
   const word = (term, text) => h('div', { class: 'fact' }, h('dt', { text: term }), h('dd', { text }));
   return h('div', { class: 'orders', 'data-orders': '' },
     o.asOf && h('p', { class: 'quiet small', text: `Limit prices come from the ${day(o.asOf)} close.` }),
-    list, totals, allFilled, status,
+    // The words on the tickets, one step down and before the tickets, where a first reading finds them.
     h('details', { class: 'sheet-help' }, h('summary', { text: 'Help' }),
       h('dl', { class: 'facts' },
         word('Limit price', 'The highest price you will pay. You set it in IBKR.'),
         word('Mark Filled', 'IBKR bought the shares. The purchase is recorded at the limit price shown.'),
-        word('Price moved?', 'Optional. Only when IBKR’s price is above the limit price and the order should still go in today.'))));
+        word('Price moved?', 'Optional. Only when IBKR’s price is above the limit price and the order should still go in today.'))),
+    list, totals, allFilled, status);
 }

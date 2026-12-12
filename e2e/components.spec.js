@@ -69,11 +69,13 @@ test.describe('charts', () => {
         expect(drawn.fits, `${s.name} does not fit its step at 375 points`).toBe(true);
       }
       await expect(whole.locator('.steps-line')).toHaveText(stepsLine(dip));
-      // the small card, as on Today: the level, the drop, and each step with only where it starts
+      // the card on Today: the level, the drop, and the same three steps, named
       const card = page.locator(`[data-case="dips"] [data-dip="${dip.ticker}"]`);
       await expect(card).toContainText(dip.level_name);
       await expect(card).toContainText(`−${pct(dip.set_drop)}`);
-      await expect(card.locator('.step')).toHaveText(g.steps.map((s) => pct(s.from)));
+      await expect(card.locator('.step strong')).toHaveText(g.steps.map((s) => s.name));
+      await expect(card.locator('.step span')).toHaveText(g.steps.map((s) => `from ${pct(s.from)}`));
+      for (const fits of await card.locator('.step').evaluateAll((all) => all.map((el) => el.scrollWidth <= el.clientWidth))) expect(fits).toBe(true);
       expect(await card.locator('.step[data-reached="yes"]').count()).toBe(dip.level);
       expect(await card.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     }
@@ -464,10 +466,12 @@ test.describe('order tickets', () => {
     await expect(el.locator('[data-done]')).toHaveText(`Filled: ${order?.shares} ${order?.shares === 1 ? 'share' : 'shares'} at ${typed}`);
   });
 
-  test('the sheet\'s help is one step down, in plain words', async ({ page }) => {
+  test('the sheet\'s help is one step down, before the tickets, in plain words', async ({ page }) => {
     await seeOrders(page);
     const help = page.getByRole('dialog').locator('details');
     await expect(help.locator('dl')).toBeHidden();
+    // it is found before the first ticket, not after the last
+    expect(await help.evaluate((el) => Boolean(el.compareDocumentPosition(/** @type {Element} */ (document.querySelector('[data-ticket]'))) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
     await help.locator('summary').click();
     await expect(help.locator('dt')).toHaveText(['Limit price', 'Mark Filled', 'Price moved?']);
     await expect(help.locator('dd')).toHaveText([
