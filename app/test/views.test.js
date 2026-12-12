@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { settle } from '../js/views/sheet.js';
 import { gapText, barScale } from '../js/views/bars.js';
-import { extraLine } from '../js/views/gauge.js';
+import { extraLine, noExtraReason } from '../js/views/gauge.js';
 
 test('a sheet let go closes when it is more than 30% of the way down, or flicked down, and otherwise goes back', () => {
   assert.equal(settle({ dy: 0, vy: 0, height: 600 }), 'stay');
@@ -31,5 +31,11 @@ test('the bars in one list share a scale a little past the largest weight or tar
 
 test('a dip says the most extra it suggests, or that it suggests none', () => {
   assert.equal(extraLine(/** @type {any} */ ({ no_extra: false, range_high: 750 })), 'Extra up to $750');
-  assert.equal(extraLine(/** @type {any} */ ({ no_extra: true, range_high: 0 })), 'No extra: near twice its target');
+  assert.equal(extraLine(/** @type {any} */ ({ no_extra: true, range_high: 0, capped: true, cap_usd: 120, weight: 19 })), 'No extra: near twice its target');
+});
+
+test('why a dip suggests no extra: near twice its target, nothing owned yet, or an amount too small', () => {
+  assert.equal(noExtraReason({ capped: true, cap_usd: 120, weight: 19, base_high: 750 }), 'near twice its target');
+  assert.equal(noExtraReason({ capped: true, cap_usd: 0, weight: 0, base_high: 750 }), 'nothing is owned yet');
+  assert.equal(noExtraReason({ capped: false, cap_usd: null, weight: 5, base_high: 140 }), 'the amount is too small');
 });

@@ -305,7 +305,7 @@ button.plain, .button.plain { border-color: var(--outline); }
 .dip-full .dip-level { margin-left: auto; font-size: 13px; }
 .dip-full .dip-drop .figure { font-size: 34px; }
 /* The three thresholds, in the order of the gauge's cuts. */
-.gauge-scale { display: flex; justify-content: space-between; gap: var(--space-2); margin-top: -4px; font-size: 11px; }
+.gauge-scale { display: flex; justify-content: space-between; gap: var(--space-2); margin-top: -4px; font-size: 11px; white-space: nowrap; }
 .facts.tight { margin: 0; }
 .facts.tight .fact { padding: 0.45rem 0; font-size: 14px; }
 

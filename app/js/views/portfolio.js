@@ -19,6 +19,8 @@ const MINUS = '\u2212';
 
 /** @param {number | null} n a gain or a loss, with its sign */
 const signed = (n) => (n == null ? usd(n) : `${n >= 0 ? '+' : MINUS}${usd(Math.abs(n))}`);
+/** A gain with its percent, when there is something invested to take a percent of. @param {number | null} gain @param {number | null} pct */
+const gainText = (gain, pct) => (pct == null ? signed(gain) : `${signed(gain)} (${percent(pct)})`);
 
 /**
  * Everything about one fund.
@@ -27,11 +29,11 @@ const signed = (n) => (n == null ? usd(n) : `${n >= 0 ? '+' : MINUS}${usd(Math.a
  */
 const fundBehind = (p, asOf) => ({
   title: p.label ? `${p.ticker} ${p.label}` : p.ticker,
-  inputs: /** @type {Array<[string, string]>} */ ([
+  inputs: /** @type {Array<[string, string] | false>} */ ([
     ['Shares', shares(p.shares)], [`Price on ${day(asOf)}`, usd(p.price, 4)], ['Value', usd(p.value)],
-    ['Invested', usd(p.invested)], ['Average Cost', usd(p.avg_price, 4)], ['Gain', `${signed(p.gain)} (${percent(p.gain_pct)})`],
+    ['Invested', usd(p.invested)], p.shares > 0 && ['Average Cost', usd(p.avg_price, 4)], p.shares > 0 && ['Gain', gainText(p.gain, p.gain_pct)],
     ['Weight', weight(p.weight)], ['Target', weight(p.target)], ['Gap', gapText(p.gap_usd)],
-    ['One-Month Change', percent(p.month)], ['Three-Month Change', percent(p.quarter)], ['Status', p.status],
+    p.month != null && ['One-Month Change', percent(p.month)], p.quarter != null && ['Three-Month Change', percent(p.quarter)], ['Status', p.status],
   ]),
   rule: 'funds',
 });
@@ -58,12 +60,12 @@ export function portfolioView({ result, asOf, series, badge }) {
       h('p', { class: 'quiet label', text: 'Portfolio value' }),
       figure(hero, () => ({
         title: 'Portfolio Value',
-        inputs: [['Total', usd(summary.total)], ['Invested', usd(summary.invested)], ['Gain', `${signed(summary.gain)} (${percent(summary.gain_pct)})`], ['Funds Owned', String(summary.owned)], ['Prices From', day(asOf)]],
+        inputs: [['Total', usd(summary.total)], ['Invested', usd(summary.invested)], ['Gain', gainText(summary.gain, summary.gain_pct)], ['Funds Owned', String(summary.owned)], ['Prices From', day(asOf)]],
         rule: 'totals',
       }), { class: 'hero-button', label: `Portfolio value, ${usd(summary.total)}` }),
-      h('p', { class: 'moves' }, figure([arrow(up ? 'up' : 'down'), `${signed(summary.gain)} (${percent(summary.gain_pct)}) gain`], () => ({
+      summary.invested > 0 && h('p', { class: 'moves' }, figure([arrow(up ? 'up' : 'down'), `${gainText(summary.gain, summary.gain_pct)} since purchase`], () => ({
         title: 'Gain',
-        inputs: [['Value', usd(summary.total)], ['Invested, Fees Included', usd(summary.invested)], ['Gain', `${signed(summary.gain)} (${percent(summary.gain_pct)})`]],
+        inputs: [['Value', usd(summary.total)], ['Invested, Fees Included', usd(summary.invested)], ['Gain', gainText(summary.gain, summary.gain_pct)]],
         rule: 'totals',
       }), { id: 'gain', class: up ? 'move gain' : 'move loss' }))),
 
@@ -90,7 +92,7 @@ export function portfolioView({ result, asOf, series, badge }) {
       h('h3', { text: 'Funds' }),
       h('ul', { class: 'targets' }, result.positions.map((p) => targetRow({
         name: p.ticker, detail: p.label, weight: p.weight, target: p.target, gapUsd: p.gap_usd, scale, badge: badge(p.ticker), id: p.ticker, holding: true,
-        extra: p.shares > 0 ? `${shares(p.shares)} shares, ${usd(p.value)}. Gain ${signed(p.gain)} (${percent(p.gain_pct)}).` : 'Not bought yet.',
+        extra: p.shares > 0 ? `${shares(p.shares)} shares, ${usd(p.value)}. Gain ${gainText(p.gain, p.gain_pct)}.` : 'Not bought yet.',
         behind: () => fundBehind(p, asOf),
       })))),
 

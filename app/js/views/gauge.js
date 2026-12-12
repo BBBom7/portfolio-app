@@ -30,10 +30,24 @@ export function dipGauge(dip) {
 }
 
 /**
+ * Why a dip suggests no extra, in a few words. The engine gives one flag for three cases: the cap brought the
+ * top under the floor (the fund is near twice its target), nothing is owned yet (the cap is zero), or the
+ * range itself is under the floor.
+ * @param {Pick<Dip, 'capped' | 'cap_usd' | 'weight' | 'base_high'>} dip
+ */
+export function noExtraReason(dip) {
+  if (dip.cap_usd === 0 && dip.weight === 0) return 'nothing is owned yet';
+  if (dip.capped) return 'near twice its target';
+  return 'the amount is too small';
+}
+
+/**
  * What a dip suggests, in a few words.
  * @param {Dip} dip
  */
-export const extraLine = (dip) => (dip.no_extra ? 'No extra: near twice its target' : `Extra up to ${usd(dip.range_high, 0)}`);
+export function extraLine(dip) {
+  return dip.no_extra ? `No extra: ${noExtraReason(dip)}` : `Extra up to ${usd(dip.range_high, 0)}`;
+}
 
 /**
  * A dip as a small card: the fund, its level, the drop that set it, the gauge, and the extra it suggests.

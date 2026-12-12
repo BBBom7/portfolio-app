@@ -7,7 +7,7 @@
 import { h } from '../dom.js';
 import { usd, shares, percent, weight, day } from '../format.js';
 import { gauge } from '../chart.js';
-import { dipGauge } from './gauge.js';
+import { dipGauge, noExtraReason } from './gauge.js';
 import { figure } from './figure.js';
 import { icon } from './icons.js';
 
@@ -79,13 +79,13 @@ export function dipsView({ result, asOf, status, badge, onBought }) {
           figure(`${MINUS}${pct(d.set_drop)}`, () => dipBehind(d, asOf), { class: 'figure', id: `dip-${d.ticker}` }),
           h('span', { class: 'quiet', text: g.period })),
         dipGauge(d),
-        h('p', { class: 'gauge-scale quiet' }, ['Good', 'Very good', 'Exceptional'].map((name, i) => h('span', { text: `${name} from ${pct(g.thresholds[i])}` }))),
+        h('p', { class: 'gauge-scale quiet' }, ['Good', 'Very good', 'Exceptional'].map((name, i) => h('span', { text: `${name} ${pct(g.thresholds[i])}` }))),
         h('dl', { class: 'facts tight' },
           other != null && h('div', { class: 'fact' }, h('dt', { text: d.set_by === '1m' ? 'Three months' : 'One month' }), h('dd', { text: percent(other) })),
-          h('div', { class: 'fact' }, h('dt', { text: 'Suggested extra' }), h('dd', { 'data-extra': '', text: d.no_extra ? 'None: near twice its target' : range(d.range_low, d.range_high, (n) => usd(n, 0)) })),
+          h('div', { class: 'fact' }, h('dt', { text: 'Suggested extra' }), h('dd', { 'data-extra': '', text: d.no_extra ? `None: ${noExtraReason(d)}` : range(d.range_low, d.range_high, (n) => usd(n, 0)) })),
           !d.no_extra && h('div', { class: 'fact' }, h('dt', { text: 'Shares' }), h('dd', { text: `${range(d.shares_low, d.shares, shares)} at a ${usd(d.limit)} limit` }))),
         d.capped && !d.no_extra && h('p', { class: 'quiet small', text: `Capped at ${usd(d.cap_usd, 0)}, so the fund stays under twice its target.` }),
-        d.on_orders && h('p', { class: 'quiet small', text: `Also on this month\u2019s orders: consider adding ${range(d.range_low, d.range_high, (n) => usd(n, 0))} to that order.` }),
+        d.on_orders && h('p', { class: 'quiet small', text: d.no_extra ? 'Also on this month\u2019s orders.' : `Also on this month\u2019s orders: consider adding ${range(d.range_low, d.range_high, (n) => usd(n, 0))} to that order.` }),
         held && h('p', { class: 'callout', 'data-held': '' }, icon('notice', 18), h('span', { text: held })),
         h('button', { type: 'button', class: 'plain', text: 'I Bought Some', onclick: () => onBought(d.ticker) }));
     })));

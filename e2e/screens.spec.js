@@ -177,7 +177,7 @@ test.describe('dips', () => {
     const d = dips[0], card = page.locator(`[data-dip="${d.ticker}"]`);
     await expect(card).toContainText(d.level_name);
     await expect(card.locator('.gauge')).toBeVisible();
-    await expect(card.locator('[data-extra]')).toHaveText(d.no_extra ? 'None: near twice its target' : `${usd(d.range_low, 0)} to ${usd(d.range_high, 0)}`);
+    await expect(card.locator('[data-extra]')).toHaveText(`${usd(d.range_low, 0)} to ${usd(d.range_high, 0)}`);
     await card.getByRole('button', { name: 'I Bought Some' }).click();
     await expect(page.locator('[data-view="purchase"]')).toBeVisible();
     await expect(page.getByLabel('Fund')).toHaveValue(d.ticker);

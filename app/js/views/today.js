@@ -119,7 +119,7 @@ export function todayView({ result, asOf, holidays, series, moves, badge, onSeeO
           title: 'Portfolio Value',
           inputs: [
             ...result.positions.filter((p) => p.shares > 0).map((p) => /** @type {[string, string]} */ ([`${p.ticker}: ${shares(p.shares)} \u00d7 ${usd(p.price, 4)}`, usd(p.value)])),
-            ['Total', usd(summary.total)], ['Invested', usd(summary.invested)], ['Gain', `${usd(summary.gain)} (${percent(summary.gain_pct)})`], ['Prices From', day(asOf)],
+            ['Total', usd(summary.total)], ['Invested', usd(summary.invested)], summary.gain_pct != null && ['Gain', `${usd(summary.gain)} (${percent(summary.gain_pct)})`], ['Prices From', day(asOf)],
           ],
           rule: 'totals',
         }), { class: 'hero-button', label: `Portfolio value, ${usd(summary.total)}` })),
