@@ -44,7 +44,7 @@ Object.assign(window, { filled, edited, sheetClosed: 0 });
 function seeOrders(e) {
   const view = ordersView({
     month: 'February', asOf: files.prices.asOf,
-    size: (asks) => { const r = compute(files, buys, NOW, asks).result; return { orders: r.buy_plan, total: r.order_total[0] }; },
+    size: (asks) => { const r = compute(files, buys, NOW, asks).result; return { orders: r.buy_plan, total: r.order_total[0], monthAmount: r.action[0].plan_usd }; },
     close,
     pill: (ticker) => pill(ticker, files.badges),
     onEdit: (ticker) => { edited.push(ticker); },

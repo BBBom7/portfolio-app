@@ -144,15 +144,22 @@ test.describe('the month\'s orders', () => {
     await expect(page.locator('[data-order]')).toHaveCount(0);
     await tab(page, 'Activity').click();
     await expect(page.locator('[data-month="2027-02"] [data-purchase]')).toHaveCount(orders.length);
-    // a row is the fund first, then its date and details, and it opens the purchase
+    // a row is the pill and the day, then the shares, the price and the fee; it opens the purchase
     const row = page.locator(`[data-month="2027-02"] [data-purchase]`).first();
     const ticker = (await row.locator('[data-pill]').textContent()) ?? '';
     expect(orders.map((o) => o.ticker)).toContain(ticker);
-    await expect(row.locator('.purchase-detail')).toHaveText(/^02 Feb 2027 · \d+ shares at \$[\d.,]+, fee \$[\d.]+\. Filled\.$/);
+    await expect(row.locator('.purchase-top')).toHaveText(`${ticker}02 Feb`);
+    await expect(row.locator('.purchase-detail')).toHaveText(/^\d+ shares? at \$[\d.,]+ · fee \$[\d.]+$/);
+    // the year and how it was recorded are not on the row: the month's heading has the year
+    await expect(row).not.toContainText(/2027|Filled|Manual/);
+    await expect(page.locator('[data-month="2027-02"] h3')).toHaveText('February 2027');
     await expect(page.getByRole('link', { name: 'Edit' })).toHaveCount(0);
     await row.getByRole('link').click();
     await expect(page.locator('[data-view="purchase"]')).toBeVisible();
     await expect(page.getByLabel('Fund')).toHaveValue(ticker);
+    // the purchase itself keeps the whole date and how it was recorded
+    await expect(page.getByLabel('Date')).toHaveValue('2027-02-02');
+    await expect(page.getByLabel('Type')).toHaveValue('filled');
   });
 
   test('the sheet never outlives the screen under it: it is covered while the page is hidden, and gone after a lock', async ({ page }) => {
@@ -197,7 +204,7 @@ test.describe('dips', () => {
     const d = dips[0], card = page.locator(`[data-dip="${d.ticker}"]`);
     await expect(card).toContainText(d.level_name);
     await expect(card.locator('.step strong')).toHaveText(['Good', 'Very good', 'Exceptional']);
-    await expect(card.locator('.step span')).toHaveText([/^from [\d.]+%$/, /^from [\d.]+%$/, /^from [\d.]+%$/]);
+    await expect(card.locator('.step-from')).toHaveText([/^from [\d.]+%$/, /^from [\d.]+%$/, /^from [\d.]+%$/]);
     expect(await card.locator('.step[data-reached="yes"]').count()).toBe(d.level);
     await expect(card.locator('[data-steps-line]')).toHaveText(d.level < 3 ? /^Down [\d.]+% over (?:a month|three months)\. Next level, (?:Very good|Exceptional), at [\d.]+%\.$/ : /^Down [\d.]+% over (?:a month|three months)\. The deepest level\.$/);
     // the sentence of marks and the track are gone
@@ -424,6 +431,11 @@ test.describe('appearance', () => {
     await expect(page.getByRole('button', { name: /^Appearance/ })).toHaveText('AppearanceLight');
     await expect.poll(() => github.file('data/prefs.json')).toEqual({ monthly_usd: 750, appearance: 'light' });
     await expect(fact(page, 'monthly')).toHaveText('$750');   // the monthly amount is untouched
+    // The file on GitHub has the choice, but the phone has not yet noted that it was sent. A reload now would
+    // leave the choice marked as waiting, and the phone would rightly send it again at the next sync, over the
+    // other device's choice below. The sync that sent it is still running until that note is made; the Sync Now
+    // button is off for exactly as long.
+    await expect(page.getByRole('button', { name: 'Sync Now' })).toBeEnabled();
 
     await page.reload();
     await expect(page.locator('[data-screen="unlock"]')).toBeVisible();
@@ -589,5 +601,38 @@ test.describe('the polish round of 12 Dec 2026', () => {
       await page.keyboard.press('Escape');
       await expect(dialog(page)).toHaveCount(0);
     }
+  });
+});
+
+test.describe('the second polish round of 12 Dec 2026', () => {
+  test('Info groups Monthly amount, Data status and Versions in cards like its other rows', async ({ page }) => {
+    await setUp(page);
+    await tab(page, 'Info').click();
+    const card = (/** @type {import('@playwright/test').Locator} */ el) => el.evaluate((n) => { const c = getComputedStyle(n); return [c.backgroundColor, c.borderTopLeftRadius, c.borderTopWidth].join(' '); });
+    const rows = await card(page.locator('.row-group').first());
+    for (const [group, ids] of /** @type {Array<[string, string[]]>} */ ([['monthly', ['monthly', 'token-age']], ['data-status', ['prices-as-of', 'last-job', 'last-sync', 'waiting', 'stale', 'held', 'review']], ['versions', ['rules-version', 'app-commit']]])) {
+      const el = page.locator(`[data-group="${group}"]`);
+      expect(await card(el), group).toBe(rows);
+      for (const id of ids) await expect(el.locator(`[data-fact="${id}"]`)).toBeVisible();
+      // a name on the left, its value on the right, a line between rows and none under the last
+      const lines = await el.locator('.fact').evaluateAll((all) => all.map((n) => [parseFloat(getComputedStyle(n).borderTopWidth), parseFloat(getComputedStyle(n).borderBottomWidth)]));
+      expect(lines[0]).toEqual([0, 0]);
+      for (const l of lines.slice(1)) expect(l).toEqual([1, 0]);
+    }
+    await expect(fact(page, 'monthly')).toHaveText(usd(demo.settings.monthly_usd, 0));
+    // nothing on Info is left as a bare list outside a card
+    await expect(page.locator('[data-view="info"] > dl.facts')).toHaveCount(0);
+    expect(await page.locator('[data-view="info"]').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  });
+
+  test('Portfolio says the gain "overall", and the glossary names IBKR\'s price, never the ask', async ({ page }) => {
+    await page.goto('./?demo=1');
+    await tab(page, 'Portfolio').click();
+    await expect(fact(page, 'gain')).toHaveText(/ overall$/);
+    await expect(page.locator('[data-view="portfolio"]')).not.toContainText('since purchase');
+    await tab(page, 'Info').click();
+    await page.locator('[data-row="glossary"]').click();
+    await expect(dialog(page)).toContainText('IBKR\u2019s price now');
+    await expect(dialog(page)).not.toContainText(/\bask\b/i);
   });
 });

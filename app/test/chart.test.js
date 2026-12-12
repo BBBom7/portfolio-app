@@ -11,9 +11,9 @@ test('a dip gauge is three steps, each named with where it starts; the steps up 
   assert.deepEqual(g.thresholds, [12, 20, 30]);
   assert.equal(g.period, '1 month');
   assert.deepEqual(g.steps, [
-    { name: 'Good', from: 12, reached: true },
-    { name: 'Very good', from: 20, reached: false },
-    { name: 'Exceptional', from: 30, reached: false },
+    { name: 'Good', from: 12, reached: true, current: true },
+    { name: 'Very good', from: 20, reached: false, current: false },
+    { name: 'Exceptional', from: 30, reached: false, current: false },
   ]);
   assert.deepEqual(g.next, { name: 'Very good', at: 20 });
   assert.deepEqual(gauge(dip({ level: 2, set_drop: 21 })).steps.map((s) => s.reached), [true, true, false]);
@@ -26,6 +26,14 @@ test('a level set by the three-month drop is shown against the three-month thres
   assert.deepEqual(g.steps.map((s) => s.from), [15, 22.5, 33]);
   assert.deepEqual(g.next, { name: 'Exceptional', at: 33 });
   assert.equal(g.period, '3 months');
+});
+
+test('the current level is the deepest step reached, and only that one', () => {
+  assert.deepEqual(gauge(dip({ level: 1 })).steps.map((s) => s.current), [true, false, false]);
+  assert.deepEqual(gauge(dip({ level: 2 })).steps.map((s) => s.current), [false, true, false]);
+  assert.deepEqual(gauge(dip({ level: 3 })).steps.map((s) => s.current), [false, false, true]);
+  assert.deepEqual(gauge(dip({ level: 0 })).steps.map((s) => s.current), [false, false, false]);
+  assert.deepEqual(gauge(dip({ level: 7 })).steps.map((s) => s.current), [false, false, true]);
 });
 
 test('at the deepest level every step is reached and there is no next one', () => {

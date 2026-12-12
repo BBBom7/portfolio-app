@@ -44,8 +44,8 @@ export const GLOSSARY = [
   ['Sleeve', 'A group of funds with one job in the plan: the core, growth, or a theme.'],
   ['Target', 'The share of the portfolio a fund or a sleeve is meant to hold.'],
   ['Gap', 'How many dollars a fund is under or over its target share.'],
-  ['Limit price', 'The most an order will pay for a share. Here it is the latest price to the cent, or the live ask when one is typed.'],
-  ['Live ask', 'The price sellers ask right now, read from IBKR. It replaces yesterday\u2019s close on an order ticket.'],
+  ['Limit price', 'The highest price an order will pay for a share, set in IBKR. Here it is the latest close to the cent, or IBKR\u2019s price when one is typed.'],
+  ['IBKR\u2019s price now', 'The price IBKR shows for a fund at this moment. Typed on an order ticket, it takes the place of the latest close, and the order is worked out again.'],
   ['Dip', 'A fund that has dropped far enough in one month or three to be worth optional extra cash.'],
   ['Dip bonus', 'An extra purchase made because of a dip. One a month.'],
   ['Cap', 'The most extra cash a fund may take before it passes twice its target.'],
@@ -98,7 +98,7 @@ export function infoView(f, actions) {
       navRow('Appearance', chooseAppearance, { value: current.label, id: 'appearance' }),
       !f.demo && navRow('Replace Token', () => actions.replaceToken(), { id: 'replace-token', dialog: false }),
       !f.standalone && navRow('Add to Home Screen', () => actions.showInstall(), { id: 'install' })),
-    h('dl', { class: 'facts' },
+    (f.monthly != null || f.token) && h('dl', { class: 'fact-group', 'data-group': 'monthly' },
       f.monthly != null && fact('Monthly amount', usd(f.monthly, 0), 'monthly'),
       f.token && fact('Token age', `${f.token.ageDays} days. Expires about ${day(f.token.expiresOn)}.`, 'token-age')),
 
@@ -114,7 +114,7 @@ export function infoView(f, actions) {
       }), { id: 'glossary' })),
 
     h('h3', { text: 'Data status' }),
-    h('dl', { class: 'facts' },
+    h('dl', { class: 'fact-group', 'data-group': 'data-status' },
       fact('Prices as of', day(f.asOf), 'prices-as-of'),
       s?.lastRun && fact('Last price job', dayTime(s.lastRun), 'last-job'),
       !f.demo && fact('Last sync', dayTime(f.lastSync), 'last-sync'),
@@ -124,7 +124,7 @@ export function infoView(f, actions) {
       s && fact('Funds for review', named([...new Set(review)]), 'review')),
 
     h('h3', { text: 'Versions' }),
-    h('dl', { class: 'facts' },
+    h('dl', { class: 'fact-group', 'data-group': 'versions' },
       fact('Rules version', f.rulesVersion, 'rules-version'),
       fact('App commit', f.commit ? f.commit.slice(0, 7) : 'Not published', 'app-commit'),
       s?.engineVersion && fact('Price job rules version', s.engineVersion, 'job-rules-version'),

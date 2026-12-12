@@ -7,7 +7,7 @@ import { compute } from '../app/js/model.js';
 import { gauge, valueSeries } from '../app/js/chart.js';
 import { usd } from '../app/js/format.js';
 import { stepsLine } from '../app/js/views/gauge.js';
-import { sizedAgain } from '../app/js/views/tickets.js';
+import { newOrderLine, footerLine } from '../app/js/views/tickets.js';
 
 /** @typedef {import('@playwright/test').Page} Page */
 /** @typedef {import('@playwright/test').Locator} Locator */
@@ -44,14 +44,15 @@ const along = (bar, part, edge) => bar.evaluate((el, [selector, which]) => {
 }, [part, edge]);
 
 test.describe('charts', () => {
-  test('a dip gauge is three steps, each with where it starts; the steps the engine\'s level has reached are filled, never in brass or the color of a loss', async ({ page }) => {
+  test('a dip gauge is three steps, each with where it starts; in the dark scheme a reached step is the raised surface with a check, the current one is ringed, and the rest are outlined and dim; never brass, never the color of a loss', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 });
     await open(page);
     expect(result.dips.length).toBeGreaterThan(0);
     const pct = (/** @type {number} */ n) => `${Number(n.toFixed(1))}%`;
-    const on = await tokenColor(page, '--step-on'), onText = await tokenColor(page, '--on-step-on');
-    expect(on).toBe(await tokenColor(page, '--text'));
-    for (const color of [await tokenColor(page, '--accent'), await tokenColor(page, '--loss')]) expect(on).not.toBe(color);
+    const on = await tokenColor(page, '--step-on'), onText = await tokenColor(page, '--on-step-on'), ring = await tokenColor(page, '--text');
+    expect([on, onText]).toEqual(['rgb(42, 49, 64)', 'rgb(255, 255, 255)']);
+    for (const color of [await tokenColor(page, '--accent'), await tokenColor(page, '--loss')]) for (const used of [on, onText, ring]) expect(used).not.toBe(color);
+    const dim = await tokenColor(page, '--text-2');
     for (const dip of result.dips) {
       const g = gauge(dip);
       // the whole gauge, as on Dips
@@ -61,11 +62,26 @@ test.describe('charts', () => {
       for (const [i, s] of g.steps.entries()) {
         const step = steps.nth(i);
         await expect(step.locator('strong')).toHaveText(s.name);
-        await expect(step.locator('span')).toHaveText(`from ${pct(s.from)}`);
+        await expect(step.locator('.step-from')).toHaveText(`from ${pct(s.from)}`);
         expect(s.reached).toBe(i < dip.level);
-        const drawn = await step.evaluate((el) => { const c = getComputedStyle(el); return { fill: c.backgroundColor, text: c.color, fits: el.scrollWidth <= el.clientWidth }; });
-        expect(drawn.fill).toBe(s.reached ? on : await tokenColor(page, '--bg'));
-        if (s.reached) expect(drawn.text).toBe(onText);
+        const drawn = await step.evaluate((el) => {
+          const c = getComputedStyle(el), check = el.querySelector('.step-check'), from = /** @type {Element} */ (el.querySelector('.step-from'));
+          return { fill: c.backgroundColor, text: c.color, from: getComputedStyle(from).color, edge: c.borderTopColor, ring: c.boxShadow, fits: el.scrollWidth <= el.clientWidth,
+            check: check ? { shown: getComputedStyle(check).display !== 'none' && check.getBoundingClientRect().width > 0, color: getComputedStyle(check).color, drawn: check.querySelectorAll('svg path').length } : null };
+        });
+        if (s.reached) {
+          expect([drawn.fill, drawn.text, drawn.from]).toEqual([on, onText, onText]);
+          expect(drawn.check).toEqual({ shown: true, color: onText, drawn: 1 });
+        } else {
+          // outlined and dim: the page's own dark behind it, an outline, and the quiet color for its words
+          expect([drawn.fill, drawn.text, drawn.from]).toEqual([await tokenColor(page, '--bg'), dim, dim]);
+          expect(drawn.edge).toBe('rgba(255, 255, 255, 0.22)');
+          expect(drawn.check).toBe(null);
+        }
+        // the current level, and only it, carries a 1.5 pixel ring in the text color
+        expect(s.current).toBe(i === dip.level - 1);
+        expect(await step.getAttribute('data-current')).toBe(s.current ? 'yes' : null);
+        if (s.current) expect(drawn.ring).toBe(`${ring} 0px 0px 0px 1.5px inset`); else expect(drawn.ring).toBe('none');
         expect(drawn.fits, `${s.name} does not fit its step at 375 points`).toBe(true);
       }
       await expect(whole.locator('.steps-line')).toHaveText(stepsLine(dip));
@@ -74,7 +90,7 @@ test.describe('charts', () => {
       await expect(card).toContainText(dip.level_name);
       await expect(card).toContainText(`−${pct(dip.set_drop)}`);
       await expect(card.locator('.step strong')).toHaveText(g.steps.map((s) => s.name));
-      await expect(card.locator('.step span')).toHaveText(g.steps.map((s) => `from ${pct(s.from)}`));
+      await expect(card.locator('.step-from')).toHaveText(g.steps.map((s) => `from ${pct(s.from)}`));
       for (const fits of await card.locator('.step').evaluateAll((all) => all.map((el) => el.scrollWidth <= el.clientWidth))) expect(fits).toBe(true);
       expect(await card.locator('.step[data-reached="yes"]').count()).toBe(dip.level);
       expect(await card.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
@@ -221,7 +237,7 @@ test.describe('the bottom sheet', () => {
     expect(await closed(page)).toBe(3);
   });
 
-  test('pulled by its top it follows the finger: let go a little way down it goes back, far down it closes, and a flick closes it', async ({ page }) => {
+  test('pulled by its top it follows the finger: let go a little way down it goes back, and far down it closes', async ({ page }) => {
     await open(page);
     await page.locator('[data-open="orders"]').click();
     await expect(sheet(page)).toBeVisible();
@@ -244,10 +260,64 @@ test.describe('the bottom sheet', () => {
     await expect(sheet(page)).toHaveCount(0);
     expect(await closed(page)).toBe(1);
 
-    // a short, quick flick closes it too
+  });
+
+  /**
+   * A pull made of pointer events that carry their own times. The sheet reads a flick from the times of the
+   * events, so a pull done with the test's mouse is as fast as the computer is free: on a busy one a flick
+   * arrives as a slow pull. Here each event says when it happened, and the answer does not depend on the clock.
+   * @param {Page} page
+   * @param {number[]} gaps  milliseconds before each 30-pixel move
+   * @param {number} lift    milliseconds between the last move and the finger lifting
+   */
+  const timedPull = (page, gaps, lift) => page.evaluate(([between, last]) => {
+    const grip = /** @type {HTMLElement} */ (document.querySelector('.sheet-grip')), box = grip.getBoundingClientRect();
+    const x = box.x + box.width / 2, y0 = box.y + box.height / 2;
+    let at = 5000, y = y0;
+    /** @param {string} type */
+    const send = (type) => {
+      const e = new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 41, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y });
+      Object.defineProperty(e, 'timeStamp', { value: at });
+      grip.dispatchEvent(e);
+    };
+    send('pointerdown');
+    for (const gap of /** @type {number[]} */ (between)) { at += gap; y += 30; send('pointermove'); }
+    at += /** @type {number} */ (last);
+    send('pointerup');
+    return { pulled: y - y0, height: /** @type {HTMLElement} */ (document.querySelector('.sheet')).getBoundingClientRect().height };
+  }, [gaps, lift]);
+
+  test('a short, quick flick closes it; the same short pull done slowly, or held before the finger lifts, does not', async ({ page }) => {
+    await open(page);
+    const settled = () => expect.poll(() => sheet(page).evaluate((el) => new DOMMatrixReadOnly(getComputedStyle(el).transform).m42)).toBe(0);
     await page.locator('[data-open="orders"]').click();
-    await expect.poll(() => sheet(page).evaluate((el) => new DOMMatrixReadOnly(getComputedStyle(el).transform).m42)).toBe(0);
-    await pull(page, 90, 3, true);
+    await settled();
+
+    // 90 pixels at 0.15 of a pixel a millisecond: a slow pull, well short of 30% of the sheet. It goes back.
+    const slow = await timedPull(page, [200, 200, 200], 10);
+    expect(slow.pulled).toBe(90);
+    expect(slow.height * 0.3).toBeGreaterThan(90);      // so nothing below closes by distance
+    await settled();
+    await expect(sheet(page)).toBeVisible();
+    // exactly half a pixel a millisecond is not faster than half a pixel a millisecond
+    await timedPull(page, [60, 60, 60], 10);
+    await settled();
+    await expect(sheet(page)).toBeVisible();
+    // quick, then held 81 milliseconds before the finger lifts: the finger had stopped
+    await timedPull(page, [10, 10, 10], 81);
+    await settled();
+    await expect(sheet(page)).toBeVisible();
+    expect(await closed(page)).toBe(0);
+
+    // quick, and lifted at once: a flick
+    await timedPull(page, [10, 10, 10], 5);
+    await expect(sheet(page)).toHaveCount(0);
+    expect(await closed(page)).toBe(1);
+
+    // just past the line: 30 pixels in 59 milliseconds, lifted 80 milliseconds later
+    await page.locator('[data-open="orders"]').click();
+    await settled();
+    await timedPull(page, [59, 59, 59], 80);
     await expect(sheet(page)).toHaveCount(0);
     expect(await closed(page)).toBe(2);
   });
@@ -258,11 +328,12 @@ test.describe('order tickets', () => {
   const value = (/** @type {Locator} */ el, /** @type {string} */ field) => el.locator(`[data-copy="${field}"] [data-value]`);
   const price = (/** @type {Locator} */ el) => el.getByRole('textbox');
   const moved = (/** @type {Locator} */ el) => el.locator('[data-moved]');
-  const total = (/** @type {{ orders: number, spend: number, fees: number, left: number }} */ t) => `${t.orders} ${t.orders === 1 ? 'order' : 'orders'}, ${usd(t.spend + t.fees)} with fees. ${usd(t.left)} left over.`;
+  /** The line under the tickets. @param {any} t  the engine's total @param {number} [filled] */
+  const total = (t, filled = 0) => footerLine(t, filled);
   /** What the engine sizes with these prices. @param {Record<string, number>} asks */
   const sized = (asks) => compute(files, files.buys, WHEN, asks).result;
-  /** The sentence a ticket shows once its order has been sized again. @param {any} order @param {any} planned */
-  const again = (order, planned) => { const s = sizedAgain(order, planned, true); return s ? `${s.lead}${s.order}${s.rest}` : ''; };
+  /** The sentence a ticket shows once IBKR's price has changed its order. @param {any} order @param {any} planned @param {any} t */
+  const again = (order, planned, t) => { const s = newOrderLine(order, planned, t, result.action[0].plan_usd); return s ? `${s.lead}${s.order}${s.rest}` : ''; };
 
   /** @param {Page} page */
   async function seeOrders(page) {
@@ -312,14 +383,16 @@ test.describe('order tickets', () => {
     for (const b of await el.locator('.copy, [data-moved], [data-fill]').all()) expect((/** @type {{ height: number }} */ (await b.boundingBox())).height).toBeGreaterThanOrEqual(44);
   });
 
-  test('the word "ask" is nowhere on the sheet: not in what is shown, not in what a screen reader is told', async ({ page }) => {
+  test('the words "ask", "sized again" and "budget" are nowhere on the sheet: not in what is shown, not in what a screen reader is told', async ({ page }) => {
     await seeOrders(page);
     const sheet = page.getByRole('dialog', { name: 'February orders' });
     await moved(ticket(page, orders[0].ticker)).click();
+    await ticket(page, orders[0].ticker).getByRole('textbox').fill((close(orders[0].ticker) * 1.03).toFixed(2));
+    await expect(ticket(page, orders[0].ticker).locator('[data-new-order]')).toContainText('New order: ');
     await sheet.locator('summary').click();
     const words = await sheet.evaluate((el) => [el.textContent ?? '', ...[...el.querySelectorAll('*')].flatMap((n) => [n.getAttribute('aria-label'), n.getAttribute('placeholder'), n.getAttribute('title')])].filter(Boolean).join(' \n '));
     expect(words).toContain('IBKR\u2019s price now');
-    expect(words).not.toMatch(/\bask\b/i);
+    expect(words).not.toMatch(/\bask\b|sized again|budget/i);
   });
 
   test('"Price moved?" opens a field for IBKR\'s price; a price within 5% of the close sizes the order again by the engine, and "Use the planned price" puts the planned order back', async ({ page }) => {
@@ -336,7 +409,7 @@ test.describe('order tickets', () => {
     await expect(moved(el)).toHaveText('Use the planned price');
     // opened and nothing typed: the order is still the planned one
     await expect(value(el, 'limit')).toHaveText(first.limit.toFixed(2));
-    await expect(el.locator('[data-sized]')).toHaveText('');
+    await expect(el.locator('[data-new-order]')).toHaveText('');
 
     await page.keyboard.type(typed);
     await expect(price(el)).toBeFocused();
@@ -348,8 +421,9 @@ test.describe('order tickets', () => {
     await expect(el.locator('.ticket-check')).toBeHidden();
     // one line says what changed, in the engine's figures
     expect(want.order_total[0].left).toBeGreaterThanOrEqual(0);
-    await expect(el.locator('[data-sized]')).toHaveText(again(order, first));
-    expect(again(order, first)).toMatch(/^Sized again: \d+ shares? at [\d.]+, \$[\d,.]+, in place of \d+ at [\d.]+\. The month\u2019s total stays within the budget\.$/);
+    await expect(el.locator('[data-new-order]')).toHaveText(again(order, first, want.order_total[0]));
+    expect(again(order, first, want.order_total[0])).toMatch(/^New order: \d+ shares? at [\d.]+, \$[\d,.]+ \(was \d+ at [\d.]+\)\. Still within this month\u2019s \$1,000\.$/);
+    expect(result.action[0].plan_usd).toBe(1000);
     // the other tickets are the engine's too
     for (const o of want.buy_plan) await expect(value(ticket(page, o.ticker), 'quantity')).toHaveText(String(o.shares));
 
@@ -363,7 +437,7 @@ test.describe('order tickets', () => {
     // asked for again, the field is empty
     await moved(el).click();
     await expect(price(el)).toHaveValue('');
-    await expect(el.locator('[data-sized]')).toHaveText('');
+    await expect(el.locator('[data-new-order]')).toHaveText('');
   });
 
   test('a price more than 5% from the close is not used until it is confirmed, and Clear takes it back', async ({ page }) => {
@@ -376,7 +450,7 @@ test.describe('order tickets', () => {
     // nothing has been sized on it yet
     await expect(value(el, 'limit')).toHaveText(first.limit.toFixed(2));
     await expect(value(el, 'quantity')).toHaveText(String(first.shares));
-    await expect(el.locator('[data-sized]')).toHaveText('');
+    await expect(el.locator('[data-new-order]')).toHaveText('');
     await expect(page.locator('[data-fact="orders-total"]')).toHaveText(total(result.order_total[0]));
 
     await el.getByRole('button', { name: 'Use This Price' }).click();
@@ -427,6 +501,10 @@ test.describe('order tickets', () => {
     await expect(el.locator('[data-cost]')).toHaveText(usd(second.cost));
     // the list stays put: the other orders keep their shares
     for (const o of orders.filter((x) => x.ticker !== second.ticker)) await expect(value(ticket(page, o.ticker), 'quantity')).toHaveText(String(o.shares));
+    // the line under the tickets: what is left to place, one filled, and what is left over this month
+    const rest = compute(files, [...files.buys, { id: 'x', ticker: second.ticker, date: result.action[0].today_iso, shares: second.shares, price: second.limit, fee: result.action[0].fee_usd }], WHEN).result.order_total[0];
+    await expect(page.locator('[data-fact="orders-total"]')).toHaveText(total(rest, 1));
+    expect(total(rest, 1)).toMatch(/^\d+ orders? to place, \$[\d,.]+ with fees\. 1 filled\. \$[\d,.]+ left over this month\.$/);
 
     await el.getByRole('button', { name: /^Edit/ }).click();
     expect(await page.evaluate(() => /** @type {any} */ (window).edited)).toEqual([second.ticker]);
@@ -447,6 +525,7 @@ test.describe('order tickets', () => {
     await all.click();
     expect((await filled()).map((/** @type {any} */ f) => f.ticker).sort()).toEqual(orders.map((o) => o.ticker).sort());
     for (const o of orders) await expect(ticket(page, o.ticker).locator('[data-done]')).toHaveText(/^Filled: /);
+    await expect(page.locator('[data-fact="orders-total"]')).toHaveText(`${orders.length} filled.`);
     await expect(all).toBeDisabled();
     // All Filled is the one brass action on the sheet
     expect(await all.evaluate((b) => getComputedStyle(b).backgroundColor)).toBe(await tokenColor(page, '--accent'));
@@ -464,6 +543,18 @@ test.describe('order tickets', () => {
     await el.locator('[data-fill]').click();
     expect(await page.evaluate(() => /** @type {any} */ (window).filled)).toEqual([{ ticker: first.ticker, shares: order?.shares, limit: Number(typed) }]);
     await expect(el.locator('[data-done]')).toHaveText(`Filled: ${order?.shares} ${order?.shares === 1 ? 'share' : 'shares'} at ${typed}`);
+  });
+
+  test('with one order already filled, a new order is still measured against the whole month\'s amount', async ({ page }) => {
+    await seeOrders(page);
+    const [first, second] = orders;
+    await ticket(page, second.ticker).locator('[data-fill]').click();
+    await moved(ticket(page, first.ticker)).click();
+    await price(ticket(page, first.ticker)).fill((close(first.ticker) * 1.02).toFixed(2));
+    const line = ticket(page, first.ticker).locator('[data-new-order]');
+    await expect(line).toContainText('New order: ');
+    // the engine's amount still to invest is smaller now; the month's own amount is what is named
+    await expect(line).toHaveText(/Still within this month\u2019s \$1,000\.$/);
   });
 
   test('the sheet\'s help is one step down, before the tickets, in plain words', async ({ page }) => {
@@ -487,8 +578,12 @@ test.describe('components in the light color scheme', () => {
     await open(page, '&scheme=light');
     const text = await tokenColor(page, '--text');
     expect(text).toBe('rgb(11, 14, 20)');
-    // a reached step is ink with white lettering
+    // Dips in the light scheme is as it was: a reached step is ink with white lettering and no check, a step
+    // not reached has its name in ink behind a hairline, and the current step's ring is ink on ink
     expect(await page.locator('.step[data-reached="yes"]').first().evaluate((el) => { const c = getComputedStyle(el); return [c.backgroundColor, c.color]; })).toEqual([text, 'rgb(255, 255, 255)']);
+    expect(await page.locator('.step-check').evaluateAll((all) => all.filter((el) => getComputedStyle(el).display !== 'none').length)).toBe(0);
+    expect(await page.locator('.step[data-reached="no"]').first().evaluate((el) => { const c = getComputedStyle(el); return [c.color, c.borderTopColor]; })).toEqual([text, 'rgba(0, 0, 0, 0.08)']);
+    expect(await page.locator('.step[data-current="yes"]').first().evaluate((el) => getComputedStyle(el).boxShadow)).toBe(`${text} 0px 0px 0px 1.5px inset`);
     expect(await page.locator('.bar-fill').first().evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(text);
     await page.locator('[data-open="orders"]').click();
     const sheet = page.getByRole('dialog', { name: 'February orders' });

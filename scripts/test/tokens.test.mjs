@@ -81,8 +81,15 @@ const ROLES = /** @type {const} */ ([
   // that has been reached is filled in the text color; a filled order carries a check on a green dot
   ['--fill-2', '#2A3240', '#0B0E14'],
   ['--on-fill-2', '#F2F4F8', '#FFFFFF'],
-  ['--step-on', '#F2F4F8', '#0B0E14'],
-  ['--on-step-on', '#0A0D13', '#FFFFFF'],
+  // Dips, dark scheme (B, 12 Dec 2026): a reached level is the raised surface with white lettering and a small
+  // check; the current level adds a ring in the text color; a level not reached is outlined and dim. The light
+  // scheme is as it was: ink with white lettering, no check, and a ring that cannot be seen on ink.
+  ['--step-on', '#2A3140', '#0B0E14'],
+  ['--on-step-on', '#FFFFFF', '#FFFFFF'],
+  ['--step-check', 'block', 'none'],
+  ['--step-ring', '#F2F4F8', '#0B0E14'],
+  ['--step-off-text', '#9AA3B2', '#0B0E14'],
+  ['--step-off-edge', 'rgb(255 255 255 / 22%)', 'rgb(0 0 0 / 8%)'],   // the outline in dark, the hairline in light
   ['--on-gain', '#0A0D13', '#FFFFFF'],
 ]);
 

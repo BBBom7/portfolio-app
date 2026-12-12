@@ -169,7 +169,7 @@ export function createApp(root) {
       title: `${MONTHS[Number(action.ym.slice(5, 7)) - 1]} orders`, opener, id: 'orders',
       content: ordersView({
         month: MONTHS[Number(action.ym.slice(5, 7)) - 1], asOf: s.files.prices?.asOf ?? null,
-        size: (asks) => { const r = compute(s.files, buysOf(s), now(), asks).result; return { orders: r.buy_plan, total: r.order_total[0] }; },
+        size: (asks) => { const r = compute(s.files, buysOf(s), now(), asks).result; return { orders: r.buy_plan, total: r.order_total[0], monthAmount: r.action[0].plan_usd }; },
         close: (ticker) => s.files.prices?.funds?.[ticker]?.at(-1)?.[2] ?? null,
         filled: mine().map((b) => /** @type {Order} */ ({ ticker: b.ticker, label: labels[b.ticker], shares: Number(b.shares), price: Number(b.price), limit: Number(b.price), cost: Number(b.shares) * Number(b.price) })),
         pill: pillOf(s),

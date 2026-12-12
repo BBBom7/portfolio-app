@@ -1,10 +1,12 @@
 /**
  * The dip gauge: three steps, Good, Very good and Exceptional, each with the drop it starts at. The steps the
- * drop has reached are filled, in the text color: never in brass, never in the color of a loss.
+ * drop has reached are filled: in ink in the light color scheme; in the dark one in the raised surface, with a
+ * small check, and a ring around the current level. Never in brass, never in the color of a loss.
  *
  * @module app/views/gauge
  */
 import { h } from '../dom.js';
+import { icon } from './icons.js';
 import { gauge } from '../chart.js';
 import { usd } from '../format.js';
 
@@ -32,8 +34,9 @@ export function dipSteps(dip) {
   return h('ol', {
     class: 'steps', role: 'img',
     'aria-label': `Down ${pct(dip.set_drop)} over ${g.period}. ${g.steps.map((s) => `${s.name} from ${pct(s.from)}, ${s.reached ? 'reached' : 'not reached'}`).join('. ')}.`,
-  }, g.steps.map((s) => h('li', { class: 'step', 'data-step': s.name, 'data-reached': s.reached ? 'yes' : 'no' },
-    h('strong', { text: s.name }), h('span', { text: `from ${pct(s.from)}` }))));
+  }, g.steps.map((s) => h('li', { class: 'step', 'data-step': s.name, 'data-reached': s.reached ? 'yes' : 'no', 'data-current': s.current ? 'yes' : null },
+    h('strong', { text: s.name }), h('span', { class: 'step-from', text: `from ${pct(s.from)}` }),
+    s.reached && h('span', { class: 'step-check' }, icon('check', 12)))));
 }
 
 /**

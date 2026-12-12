@@ -63,7 +63,7 @@ export function portfolioView({ result, asOf, series, pill }) {
         inputs: [['Total', usd(summary.total)], ['Invested', usd(summary.invested)], ['Gain', gainText(summary.gain, summary.gain_pct)], ['Funds owned', String(summary.owned)], ['Prices from', day(asOf)]],
         rule: 'totals',
       }), { class: 'hero-button', label: `Portfolio value, ${usd(summary.total, 0)}` }),
-      summary.invested > 0 && h('p', { class: 'moves' }, figure([arrow(up ? 'up' : 'down'), `${gainText(summary.gain, summary.gain_pct)} since purchase`], () => ({
+      summary.invested > 0 && h('p', { class: 'moves' }, figure([arrow(up ? 'up' : 'down'), `${gainText(summary.gain, summary.gain_pct)} overall`], () => ({
         title: 'Gain',
         inputs: [['Value', usd(summary.total)], ['Invested, fees included', usd(summary.invested)], ['Gain', gainText(summary.gain, summary.gain_pct)]],
         rule: 'totals',

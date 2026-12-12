@@ -51,8 +51,12 @@
   --hero-shadow: none;
   --fill-2: #2A3240;        /* "Mark Filled": a filled button that is not the one brass action */
   --on-fill-2: #F2F4F8;
-  --step-on: #F2F4F8;       /* a dip level that has been reached */
-  --on-step-on: #0A0D13;
+  --step-on: #2A3140;       /* a dip level that has been reached: the raised surface, with a small check */
+  --on-step-on: #FFFFFF;
+  --step-check: block;
+  --step-ring: #F2F4F8;     /* around the current level */
+  --step-off-text: #9AA3B2; /* a level not reached: outlined and dim */
+  --step-off-edge: rgb(255 255 255 / 22%);
   --on-gain: #0A0D13;       /* the check on the green dot of a filled order */
 
   /* As drawn on the design canvas. Quiet parts that carry no meaning alone: a bar's empty track, the area under
@@ -158,8 +162,12 @@
   --hero-shadow: 0 18px 40px -22px rgb(11 14 20 / 60%);
   --fill-2: #0B0E14;
   --on-fill-2: #FFFFFF;
-  --step-on: #0B0E14;
+  --step-on: #0B0E14;       /* ink with white lettering: no check, and a ring that ink hides */
   --on-step-on: #FFFFFF;
+  --step-check: none;
+  --step-ring: #0B0E14;
+  --step-off-text: #0B0E14;
+  --step-off-edge: rgb(0 0 0 / 8%);
   --on-gain: #FFFFFF;
 
   /* The light counterparts of the canvas values. Not drawn on the canvas. */

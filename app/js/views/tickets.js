@@ -1,7 +1,7 @@
 /**
  * The month's orders as tickets: what to type into IBKR. The quantity and the limit price copy at a tap; the
  * ticker, the exchange and the currency are listed under them for checking. If IBKR's price has moved, the
- * price is typed and the engine sizes the order again. "Mark Filled" records the purchase.
+ * price is typed and the engine works the order out again. "Mark Filled" records the purchase.
  *
  * @module app/views/tickets
  */
@@ -21,28 +21,48 @@ const plain = (n) => n.toFixed(2);
 /** @param {number} n */
 const count = (n) => `${shares(n)} ${n === 1 ? 'share' : 'shares'}`;
 
+/** An amount of money in a sentence: whole dollars as they are, anything else to the cent. @param {number} n */
+const money = (n) => usd(n, Number.isInteger(n) ? 0 : 2);
+
 /**
- * What a ticket says once IBKR's price has sized its order again. Nothing is sized here: both orders are the
- * engine's.
+ * What a ticket says once IBKR's price has changed its order. Nothing is sized here: both orders and the
+ * month's amount are the engine's.
  *
  * @param {Pick<Order, 'shares' | 'limit' | 'cost'>} order             the order at IBKR's price
  * @param {Pick<Order, 'shares' | 'limit' | 'cost'> | null} planned    the order at the stored close, when the fund had one
- * @param {boolean} within   the engine's total for the month leaves nothing overspent
+ * @param {OrderTotal | undefined} total   the engine's total for the list with this order in it
+ * @param {number | null | undefined} monthAmount  the engine's amount for the whole month, orders already filled included
  * @returns {{ lead: string, order: string, rest: string } | null} null when there is nothing new to say
  */
-export function sizedAgain(order, planned, within) {
+export function newOrderLine(order, planned, total, monthAmount) {
   if (!(order.shares > 0)) return null;
   if (planned && planned.shares === order.shares && plain(planned.limit) === plain(order.limit)) return null;
-  const replaced = planned && planned.shares > 0 ? `, in place of ${shares(planned.shares)} at ${plain(planned.limit)}.` : '.';
-  return { lead: 'Sized again: ', order: `${count(order.shares)} at ${plain(order.limit)}`, rest: `, ${usd(order.cost)}${replaced}${within ? ' The month’s total stays within the budget.' : ''}` };
+  const was = planned && planned.shares > 0 ? ` (was ${shares(planned.shares)} at ${plain(planned.limit)}).` : '.';
+  const within = total && total.left >= 0 && Number(monthAmount) > 0 ? ` Still within this month\u2019s ${money(Number(monthAmount))}.` : '';
+  return { lead: 'New order: ', order: `${count(order.shares)} at ${plain(order.limit)}`, rest: `, ${usd(order.cost)}${was}${within}` };
+}
+
+/**
+ * The line under the tickets: what is left to place, what is filled, and what is left over.
+ *
+ * @param {OrderTotal | undefined} total  the engine's total for the orders still to place
+ * @param {number} filled                 the orders marked filled
+ */
+export function footerLine(total, filled) {
+  const open = total && total.orders > 0 ? total : null;
+  return [
+    open && `${open.orders} ${open.orders === 1 ? 'order' : 'orders'} to place, ${usd(open.spend + open.fees)} with fees.`,
+    filled > 0 && `${filled} filled.`,
+    open && `${usd(open.left)} left over this month.`,
+  ].filter(Boolean).join(' ');
 }
 
 /**
  * @typedef {object} OrdersOptions
  * @property {string} month    the month being bought, in words
  * @property {string | null} asOf  the date of the close the limits come from, YYYY-MM-DD
- * @property {(asks: Record<string, number>) => { orders: Order[], total: OrderTotal | undefined }} size
- *   the engine's orders, given the prices accepted so far
+ * @property {(asks: Record<string, number>) => { orders: Order[], total: OrderTotal | undefined, monthAmount?: number | null }} size
+ *   the engine's orders, given the prices accepted so far, and its amount for the whole month
  * @property {(ticker: string) => number | null} close   a fund's last close
  * @property {Order[]} [filled]            orders already recorded this month; they open folded
  * @property {(order: Order) => void | Promise<void>} onFilled    records the order as a purchase; the list is sized again once it has
@@ -105,7 +125,7 @@ export function ordersView(o) {
     const use = h('button', { type: 'button', text: 'Use This Price', onclick: () => { asks[t] = /** @type {number} */ (parseAsk(input.value)); asking(null); sized(); } });
     const clear = h('button', { type: 'button', text: 'Clear', onclick: () => { input.value = ''; typed(); input.focus(); } });
     const check = h('div', { class: 'ticket-check', hidden: true }, h('p', { 'data-price-check': '' }), h('div', { class: 'ticket-check-buttons' }, use, clear));
-    const again = h('p', { class: 'ticket-sized', 'data-sized': '' });
+    const again = h('p', { class: 'ticket-new', 'data-new-order': '' });
     const panel = h('div', { class: 'ticket-moved', 'data-panel': '', hidden: true },
       h('label', { class: 'price-now' }, h('span', { text: 'IBKR’s price now' }), input), note, check, again);
 
@@ -175,8 +195,9 @@ export function ordersView(o) {
      * @param {Order | null} next        the order as the engine now sizes it, or null when the fund is off the list
      * @param {Order | null} [planned]   the order without this ticket's own price, when it has one in use
      * @param {OrderTotal} [total]       the engine's total for the list as now sized
+     * @param {number | null} [monthAmount]  the engine's amount for the whole month
      */
-    function show(next, planned = null, total) {
+    function show(next, planned = null, total, monthAmount) {
       if (isFilled) next = order;
       else if (next) order = next;
       else order = { ...order, shares: 0, cost: 0, limit: asks[t] ?? order.limit };
@@ -196,7 +217,7 @@ export function ordersView(o) {
       mark.disabled = order.shares === 0;
       if (!isFilled && order.shares === 0 && check.hidden && !note.textContent) note.textContent = 'Nothing to buy at this price.';
       else if (note.textContent === 'Nothing to buy at this price.' && order.shares > 0) note.textContent = '';
-      const said = inUse ? sizedAgain(order, planned, Boolean(total && total.left >= 0)) : null;
+      const said = inUse ? newOrderLine(order, planned, total, monthAmount) : null;
       put(again, said && [said.lead, h('strong', { text: said.order }), said.rest]);
     }
 
@@ -219,7 +240,7 @@ export function ordersView(o) {
 
   /** Asks the engine for the orders again and brings every ticket up to date. */
   function sized() {
-    const { orders, total } = o.size(asks);
+    const { orders, total, monthAmount } = o.size(asks);
     /** The order a fund would have without its own price: what "in place of" names. @param {string} name */
     const planned = (name) => {
       if (!(asks[name] > 0)) return null;
@@ -229,7 +250,7 @@ export function ordersView(o) {
     for (const order of orders) {
       let t = tickets.get(order.ticker);
       if (!t) { t = ticket(order, false); tickets.set(order.ticker, t); list.append(t.el); }
-      t.show(order, planned(order.ticker), total);
+      t.show(order, planned(order.ticker), total, monthAmount);
     }
     for (const [name, t] of tickets) {
       if (orders.some((x) => x.ticker === name)) continue;
@@ -237,9 +258,7 @@ export function ordersView(o) {
       else { t.el.remove(); tickets.delete(name); }
     }
     const open = [...tickets.values()].filter((t) => !t.filled() && t.order().shares > 0);
-    totals.textContent = total && total.orders > 0
-      ? `${total.orders} ${total.orders === 1 ? 'order' : 'orders'}, ${usd(total.spend + total.fees)} with fees. ${usd(total.left)} left over.`
-      : '';
+    totals.textContent = footerLine(total, [...tickets.values()].filter((t) => t.filled()).length);
     allFilled.disabled = open.length === 0;
   }
 

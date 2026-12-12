@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { settle } from '../js/views/sheet.js';
 import { gapText, barScale } from '../js/views/bars.js';
 import { extraLine, noExtraReason, stepsLine } from '../js/views/gauge.js';
-import { sizedAgain } from '../js/views/tickets.js';
+import { newOrderLine, footerLine } from '../js/views/tickets.js';
 
 test('a sheet let go closes when it is more than 30% of the way down, or flicked down, and otherwise goes back', () => {
   assert.equal(settle({ dy: 0, vy: 0, height: 600 }), 'stay');
@@ -50,17 +50,39 @@ test('the line under a dip\'s steps says the drop, its period and where the next
   assert.equal(stepsLine(/** @type {any} */ ({ ...DIP, level: 3, set_drop: 31 })), 'Down 31% over a month. The deepest level.');
 });
 
-test('an order sized again at IBKR\'s price says the new order, its cost and the order it replaces', () => {
+const TOTAL = { amount: 1000, spend: 978.15, fees: 6, left: 15.85, orders: 3 };
+
+test('an order at IBKR\'s price says the new order, its cost, the order it replaces, and that the month\'s amount still covers it', () => {
   const planned = { shares: 2, limit: 215.05, cost: 430.1 };
-  assert.deepEqual(sizedAgain({ shares: 1, limit: 217.4, cost: 217.4 }, planned, true),
-    { lead: 'Sized again: ', order: '1 share at 217.40', rest: ', $217.40, in place of 2 at 215.05. The month\u2019s total stays within the budget.' });
-  assert.deepEqual(sizedAgain({ shares: 3, limit: 140, cost: 420 }, planned, true),
-    { lead: 'Sized again: ', order: '3 shares at 140.00', rest: ', $420.00, in place of 2 at 215.05. The month\u2019s total stays within the budget.' });
-  // the budget sentence is said only when the engine's total says so
-  assert.equal(sizedAgain({ shares: 1, limit: 217.4, cost: 217.4 }, planned, false)?.rest, ', $217.40, in place of 2 at 215.05.');
+  assert.deepEqual(newOrderLine({ shares: 2, limit: 217.4, cost: 434.8 }, planned, TOTAL, 1000),
+    { lead: 'New order: ', order: '2 shares at 217.40', rest: ', $434.80 (was 2 at 215.05). Still within this month\u2019s $1,000.' });
+  assert.deepEqual(newOrderLine({ shares: 1, limit: 217.4, cost: 217.4 }, planned, TOTAL, 1000),
+    { lead: 'New order: ', order: '1 share at 217.40', rest: ', $217.40 (was 2 at 215.05). Still within this month\u2019s $1,000.' });
+  // an amount that is not whole dollars is said to the cent
+  assert.equal(newOrderLine({ shares: 3, limit: 140, cost: 420 }, planned, TOTAL, 1250.5)?.rest, ', $420.00 (was 2 at 215.05). Still within this month\u2019s $1,250.50.');
+  // the month's amount is the month's own: with one order already filled, the total's amount is only what is left
+  assert.equal(newOrderLine({ shares: 3, limit: 140, cost: 420 }, planned, { ...TOTAL, amount: 654.64 }, 1000)?.rest, ', $420.00 (was 2 at 215.05). Still within this month\u2019s $1,000.');
+  // the last sentence is said only when the engine's total says so
+  assert.equal(newOrderLine({ shares: 1, limit: 217.4, cost: 217.4 }, planned, { ...TOTAL, left: -0.01 }, 1000)?.rest, ', $217.40 (was 2 at 215.05).');
+  assert.equal(newOrderLine({ shares: 1, limit: 217.4, cost: 217.4 }, planned, undefined, 1000)?.rest, ', $217.40 (was 2 at 215.05).');
+  assert.equal(newOrderLine({ shares: 1, limit: 217.4, cost: 217.4 }, planned, TOTAL, null)?.rest, ', $217.40 (was 2 at 215.05).');
   // a fund that was not on the planned list replaces nothing
-  assert.equal(sizedAgain({ shares: 1, limit: 217.4, cost: 217.4 }, null, true)?.rest, ', $217.40. The month\u2019s total stays within the budget.');
-  // the same order as planned is not "sized again", and neither is nothing to buy
-  assert.equal(sizedAgain({ shares: 2, limit: 215.05, cost: 430.1 }, planned, true), null);
-  assert.equal(sizedAgain({ shares: 0, limit: 500, cost: 0 }, planned, true), null);
+  assert.equal(newOrderLine({ shares: 1, limit: 217.4, cost: 217.4 }, null, TOTAL, 1000)?.rest, ', $217.40. Still within this month\u2019s $1,000.');
+  // the same order as planned is not a new order, and neither is nothing to buy
+  assert.equal(newOrderLine({ shares: 2, limit: 215.05, cost: 430.1 }, planned, TOTAL, 1000), null);
+  assert.equal(newOrderLine({ shares: 0, limit: 500, cost: 0 }, planned, TOTAL, 1000), null);
+  // the old words are gone
+  for (const text of Object.values(newOrderLine({ shares: 1, limit: 217.4, cost: 217.4 }, planned, TOTAL, 1000) ?? {})) assert.doesNotMatch(text, /sized|budget/i);
+});
+
+test('the line under the tickets says what is left to place, what is filled, and what is left over this month', () => {
+  const two = { amount: 1000, spend: 644.79, fees: 4, left: 5.85, orders: 2 };
+  assert.equal(footerLine(two, 1), '2 orders to place, $648.79 with fees. 1 filled. $5.85 left over this month.');
+  assert.equal(footerLine({ ...TOTAL, spend: 983.45, left: 10.55 }, 0), '3 orders to place, $989.45 with fees. $10.55 left over this month.');
+  assert.equal(footerLine({ ...two, orders: 1 }, 2), '1 order to place, $648.79 with fees. 2 filled. $5.85 left over this month.');
+  // nothing left to place: only what is filled is said
+  assert.equal(footerLine({ ...two, orders: 0, spend: 0, fees: 0 }, 3), '3 filled.');
+  assert.equal(footerLine(undefined, 3), '3 filled.');
+  assert.equal(footerLine(undefined, 0), '');
+  assert.equal(footerLine({ ...two, orders: 0 }, 0), '');
 });

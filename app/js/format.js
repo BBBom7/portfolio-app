@@ -52,6 +52,16 @@ export function day(iso) {
 }
 
 /**
+ * A day under a heading that already names its month and year.
+ * @param {string | null | undefined} iso  YYYY-MM-DD
+ * @returns {string} DD MMM
+ */
+export function dayShort(iso) {
+  const m = /^\d{4}-(\d{2})-(\d{2})/.exec(iso ?? '');
+  return m && MONTHS[Number(m[1]) - 1] ? `${m[2]} ${MONTHS[Number(m[1]) - 1]}` : MISSING;
+}
+
+/**
  * @param {string | null | undefined} iso  a moment, ISO 8601
  * @param {string} [zone]  defaults to the phone's own time zone
  * @returns {string} DD MMM YYYY, HH:MM

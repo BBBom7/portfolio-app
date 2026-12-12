@@ -24,8 +24,8 @@ const STEP_NAMES = ['Good', 'Very good', 'Exceptional'];
  * are the engine's level, read as it is: nothing here compares the drop with a threshold again.
  *
  * @param {Pick<Dip, 't1' | 't2' | 't3' | 'set_by' | 'level'>} dip
- * @returns {{ thresholds: number[], period: '1 month' | '3 months', steps: Array<{ name: string, from: number, reached: boolean }>, next: { name: string, at: number } | null }}
- *   `next` is the level after the one reached, or null at the deepest
+ * @returns {{ thresholds: number[], period: '1 month' | '3 months', steps: Array<{ name: string, from: number, reached: boolean, current: boolean }>, next: { name: string, at: number } | null }}
+ *   `current` marks the deepest step reached; `next` is the level after it, or null at the deepest
  */
 export function gauge(dip) {
   const k = dip.set_by === '3m' ? 1.5 : 1;
@@ -34,7 +34,7 @@ export function gauge(dip) {
   return {
     thresholds,
     period: dip.set_by === '3m' ? '3 months' : '1 month',
-    steps: thresholds.map((from, i) => ({ name: STEP_NAMES[i], from, reached: i < level })),
+    steps: thresholds.map((from, i) => ({ name: STEP_NAMES[i], from, reached: i < level, current: i === level - 1 })),
     next: level < 3 ? { name: STEP_NAMES[level], at: thresholds[level] } : null,
   };
 }

@@ -4,7 +4,7 @@
  * @module app/views/activity
  */
 import { h } from '../dom.js';
-import { usd, shares, day } from '../format.js';
+import { usd, shares, day, dayShort } from '../format.js';
 import { newId, purchaseProblem } from '../merge.js';
 import { figure } from './figure.js';
 import { icon } from './icons.js';
@@ -12,12 +12,24 @@ import { icon } from './icons.js';
 /** @import { StoredBuy } from '../merge.js' */
 
 const HOW = [['manual', 'Manual'], ['filled', 'Filled'], ['bonus', 'Dip bonus']];
-/** @param {unknown} how */
-const howLabel = (how) => HOW.find(([value]) => value === how)?.[1] ?? 'Manual';
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 /** What a purchase cost, fee included. @param {StoredBuy} b */
 const cost = (b) => (Number(b.shares) || 0) * (Number(b.price) || 0) + (Number(b.fee) || 0);
+
+/**
+ * A purchase as its row says it: the day, then the shares, the price and the fee. The year is in the month's
+ * heading, and how the purchase was recorded is in the purchase itself.
+ * @param {StoredBuy} b
+ * @returns {{ day: string, detail: string }}
+ */
+export function purchaseLines(b) {
+  const n = Number(b.shares);
+  return {
+    day: /^\d{4}-\d{2}-\d{2}/.test(String(b.date ?? '')) ? dayShort(String(b.date)) : '',
+    detail: `${shares(n)} ${n === 1 ? 'share' : 'shares'} at ${usd(Number(b.price))} \u00b7 fee ${usd(Number(b.fee) || 0)}`,
+  };
+}
 
 /**
  * The purchases by month, the latest month and the latest purchase first.
@@ -62,11 +74,11 @@ export function activityView({ buys, waiting, ready, pill }) {
           rule: 'month',
         }), { id: `month-${g.ym}`, class: 'strong' })),
       h('ul', { class: 'purchases' }, g.buys.map((b) => {
+        const lines = purchaseLines(b);
         const inside = [
-          h('span', { class: 'fund-id' },
-            h('span', { class: 'fund-names' },
-              pill(String(b.ticker)),
-              h('span', { class: 'quiet small purchase-detail', text: `${day(b.date)} \u00b7 ${shares(Number(b.shares))} shares at ${usd(Number(b.price))}, fee ${usd(Number(b.fee) || 0)}. ${howLabel(b.how)}.` }))),
+          h('span', { class: 'fund-names' },
+            h('span', { class: 'purchase-top' }, pill(String(b.ticker)), lines.day && h('span', { class: 'purchase-day', text: lines.day })),
+            h('span', { class: 'quiet small purchase-detail', text: lines.detail })),
           h('span', { class: 'purchase-side' },
             h('strong', { text: usd(cost(b)) }),
             b.id && waiting.has(b.id) && h('span', { class: 'mark', text: 'Waiting to sync' })),

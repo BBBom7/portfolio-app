@@ -133,11 +133,15 @@ form { display: grid; gap: 0.75rem; }
 .bar-fill { width: var(--fill); background: var(--text); }
 /* A dip's three levels as steps. A step the drop has reached is filled. */
 .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
-.step { display: grid; align-content: center; gap: 3px; min-width: 0; min-height: 52px; padding: 8px 9px; border: 1px solid var(--hairline); border-radius: var(--r-mark); background: var(--bg); line-height: 1.15; }
-.step strong { font-size: 13px; font-weight: 600; }
-.step span { font-size: 11px; color: var(--text-2); }
+.step { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; align-items: center; gap: 3px 4px; min-width: 0; min-height: 52px; padding: 8px 9px; border: 1px solid var(--step-off-edge); border-radius: var(--r-mark); background: var(--bg); color: var(--step-off-text); line-height: 1.15; }
+.step strong { grid-column: 1 / -1; font-size: 13px; font-weight: 600; }
+.step-from { font-size: 11px; color: var(--text-2); }
 .step[data-reached="yes"] { border-color: var(--step-on); background: var(--step-on); color: var(--on-step-on); }
-.step[data-reached="yes"] span { color: var(--on-step-on); }
+.step[data-reached="yes"] .step-from { color: var(--on-step-on); }
+/* In the dark color scheme a reached level carries a small check, and the current level a ring. */
+.step-check { display: var(--step-check); line-height: 0; }
+.step-check .icon { stroke-width: 2.6; }
+.step[data-current="yes"] { box-shadow: inset 0 0 0 1.5px var(--step-ring); }
 .steps-line { font-size: 13px; line-height: 1.4; color: var(--text-2); }
 .dip-cards { display: grid; gap: var(--space-3); }
 .dip-level { font-size: var(--type-caption-size); font-weight: 600; }
@@ -224,9 +228,9 @@ form { display: grid; gap: 0.75rem; }
 .price-now input { font-size: 17px; font-weight: 600; background: var(--bg); }
 .price-now input::placeholder { color: var(--text-2); opacity: 1; font-weight: 400; }
 .ticket.has-price .price-now input { border-color: var(--text); }
-.ticket-sized { font-size: 13px; line-height: 1.4; color: var(--text-2); }
-.ticket-sized strong { font-weight: 600; color: var(--text); }
-.ticket-sized:empty { display: none; }
+.ticket-new { font-size: 13px; line-height: 1.4; color: var(--text-2); }
+.ticket-new strong { font-weight: 600; color: var(--text); }
+.ticket-new:empty { display: none; }
 .ticket-foot { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); }
 /* A quiet text button, and a filled button that is not the one brass action. */
 button.link { width: auto; min-height: 44px; padding: 0; border: 0; border-radius: var(--r-small); font-size: 14px; font-weight: 500; color: var(--text-2); text-decoration: underline; text-underline-offset: 3px; }
@@ -335,7 +339,9 @@ button.plain, .button.plain { border-color: var(--outline); }
 .purchases li { border-bottom: 1px solid var(--hairline); }
 /* A purchase is one row that opens it: the fund, then its date and details, its cost, and a chevron. */
 .purchase-row { display: flex; align-items: center; gap: var(--space-3); min-height: 60px; padding: 10px 0; color: inherit; text-decoration: none; }
-.purchase-row .fund-id { flex: 1 1 auto; }
+.purchase-row .fund-names { flex: 1 1 auto; gap: 6px; }
+.purchase-top { display: flex; align-items: center; gap: 10px; }
+.purchase-day { font-size: 14px; color: var(--text-2); }
 .purchase-detail { line-height: 1.35; }
 .purchase-side { flex: none; display: grid; justify-items: end; gap: 4px; white-space: nowrap; }
 .purchase-row > .icon { color: var(--text-2); }
@@ -354,6 +360,12 @@ input[role="switch"]:checked::after { background: var(--bg); transform: translat
 /* Info: grouped rows. A row that opens something ends in a chevron. */
 .row-group { list-style: none; margin: 0 0 var(--space-3); padding: 0 var(--space-4); border: 1px solid var(--hairline); border-radius: var(--r-card); background: var(--surface); }
 .row-group > li + li { border-top: 1px solid var(--hairline); }
+/* Facts in the same card as the rows: a name and its value, nothing to open. */
+.fact-group { margin: 0 0 var(--space-3); padding: 0 var(--space-4); border: 1px solid var(--hairline); border-radius: var(--r-card); background: var(--surface); }
+.fact-group .fact { align-items: center; min-height: 52px; padding: 10px 0; border-bottom: 0; }
+.fact-group .fact + .fact { border-top: 1px solid var(--hairline); }
+.fact-group dt { flex: none; color: var(--text); }
+.fact-group dd { min-width: 0; font-weight: 400; color: var(--text-2); overflow-wrap: anywhere; }
 .nav-row { justify-content: flex-start; gap: var(--space-3); min-height: 52px; padding: 0; border: 0; border-radius: 0; font-weight: 400; text-align: left; }
 .nav-row .row-value { margin-left: auto; color: var(--text-2); }
 .nav-row .icon { color: var(--text-2); }

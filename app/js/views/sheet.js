@@ -83,8 +83,10 @@ export function openSheet({ title, content, behind = sheets.behind, host = sheet
   top.addEventListener('pointerdown', (e) => {
     if (e.target instanceof Element && e.target.closest('button')) return;
     pull = { id: e.pointerId, y: e.clientY, last: e.clientY, at: e.timeStamp, vy: 0 };
-    top.setPointerCapture(e.pointerId);
     sheet.classList.add('pulled');
+    // Capturing keeps the pull with the sheet when the finger leaves its top. A pointer that has already gone
+    // cannot be captured; the pull then simply ends where the finger left.
+    try { top.setPointerCapture(e.pointerId); } catch { /* not an active pointer */ }
   });
   top.addEventListener('pointermove', (e) => {
     if (!pull || e.pointerId !== pull.id) return;

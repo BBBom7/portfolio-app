@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { decide, monthAfter, weekdayDate } from '../js/views/today.js';
 import { RULES, ruleAnchor, rulesUrl } from '../js/views/figure.js';
-import { byMonth } from '../js/views/activity.js';
+import { byMonth, purchaseLines } from '../js/views/activity.js';
+import { dayShort } from '../js/format.js';
 import { heldBack } from '../js/views/dips.js';
 import { GLOSSARY } from '../js/views/info.js';
 
@@ -74,4 +75,25 @@ test('a dip says why no alert is sent for its fund, when the jobs hold one back'
 test('the glossary says each word once, in a sentence', () => {
   assert.equal(new Set(GLOSSARY.map(([word]) => word)).size, GLOSSARY.length);
   for (const [word, meaning] of GLOSSARY) assert.ok(meaning.endsWith('.') && meaning.length > 30, word);
+});
+
+test('a day inside its month is said without the year', () => {
+  assert.equal(dayShort('2026-12-17'), '17 Dec');
+  assert.equal(dayShort('2026-11-05'), '05 Nov');
+  assert.equal(dayShort('2027-02-29T10:00:00Z'), '29 Feb');   // read as written, never moved by a time zone
+  for (const bad of [null, undefined, '', '2026-13-01', 'soon']) assert.equal(dayShort(bad), 'Not available');
+});
+
+test('a purchase row says the day, then the shares, the price and the fee; the year and how it was recorded stay in the purchase', () => {
+  assert.deepEqual(purchaseLines({ id: 'a', date: '2026-12-17', ticker: 'DEMD', shares: 10, price: 18.16, fee: 2, how: 'manual' }), { day: '17 Dec', detail: '10 shares at $18.16 \u00b7 fee $2.00' });
+  assert.deepEqual(purchaseLines({ id: 'b', date: '2026-12-16', ticker: 'DEMA', shares: 1, price: 92.79, fee: 0, how: 'filled' }), { day: '16 Dec', detail: '1 share at $92.79 \u00b7 fee $0.00' });
+  assert.deepEqual(purchaseLines({ id: 'c', date: '2026-11-05', ticker: 'DEME', shares: 1234.5, price: 10.6349, fee: 2, how: 'bonus' }), { day: '05 Nov', detail: '1,234.5 shares at $10.63 \u00b7 fee $2.00' });
+  // one read from an old file with no date says no day
+  assert.equal(purchaseLines(/** @type {any} */ ({ ticker: 'DEMA', shares: 2, price: 5 })).day, '');
+  for (const row of [purchaseLines({ id: 'a', date: '2026-12-17', ticker: 'DEMD', shares: 10, price: 18.16, fee: 2, how: 'manual' })]) assert.doesNotMatch(`${row.day} ${row.detail}`, /2026|Manual|Filled|bonus/i);
+});
+
+test('the glossary never says "ask": the ticket calls it IBKR\'s price now', () => {
+  for (const [word, meaning] of GLOSSARY) assert.doesNotMatch(`${word} ${meaning}`, /\bask\b/i, word);
+  assert.ok(GLOSSARY.some(([word]) => word === 'IBKR\u2019s price now'));
 });

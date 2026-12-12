@@ -217,7 +217,7 @@ The one-month and three-month changes that Dip watch reads are worked out from s
   - **on or before:** the last trading day on or before it;
   - **on or after:** the first trading day on or after it.
 - A reading whose day has no stored open has no change. With no close at all there are no readings.
-- Which reading the price job uses isn't chosen yet. It will be the one that matches the reference figures, and it will be recorded here.
+- The price job uses **nearest**. Decided December 12, 2026. The other two readings are still returned, so they can be compared.
 
 Example: the latest close is 90 on Wednesday, March 31, 2027. Thirty days back is Monday, March 1, which opened at 100: a change of −10%. From Tuesday, March 30, thirty days back is Sunday, February 28: "on or before" is Friday, February 26, while "nearest" and "on or after" are Monday, March 1.
 
@@ -302,7 +302,7 @@ Code: [job/](job/). Tests: [job/test/](job/test/). Decided December 11, 2026. Th
 
 **S&P 500 record.** The record high is stored once, from a starting value kept with the data, and raised whenever a stored close exceeds it. It is never lowered, and a held close doesn't raise it. Example: a record of 5,500 stays through closes of 5,000 and becomes 5,600 after a close of 5,600.
 
-**Which reading of rule 9 the jobs use:** the trading day nearest the date, until the three readings have been compared with the reference figures.
+**Which reading of rule 9 the jobs use:** nearest, the trading day nearest the date. Decided December 12, 2026.
 
 Tests: "the close of a trading day is expected from 17:00 London time"; "month end"; "holidays: over Christmas the last close stays the expected one"; "a repeat run costs nothing and changes nothing"; "call budget" (four tests); "bars: a repeat adds nothing; a different value for a stored day is kept beside the first"; "bars: a missing high or low is stored as null and reported"; "split adjustment" (three tests); "a split: stored days are re-adjusted"; "a split after an earlier large move"; "every day whose bar changed in a run is listed for review"; "a failed fund keeps its last value and is stale"; "a fund that is not in USD is not fetched"; "currencies are checked again after a week"; "held" (five tests); "S&P 500 plausibility"; "cross-check" (three tests); "the S&P 500 record is raised by a higher close and never lowered".
 

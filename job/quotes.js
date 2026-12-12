@@ -15,7 +15,7 @@ import { periodChange } from '../engine/index.js';
 const bars = (rows) => rows.map(([date, open, close]) => ({ date, open, close }));
 
 /**
- * Until a reading is chosen against the reference figures, the trading day nearest the date is used.
+ * The trading day nearest the date is used: the "nearest" reading of rule 9, decided December 12, 2026.
  *
  * @param {Array<{ ticker: string }>} plan
  * @param {Prices} prices
