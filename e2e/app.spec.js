@@ -88,13 +88,15 @@ test.describe('purchases', () => {
     await expect.poll(() => github.file('data/buys.json').length).toBe(demo.buys.length + 1);
     const id = github.file('data/buys.json').at(-1).id;
 
-    await page.locator(`[data-purchase="${id}"]`).getByRole('link', { name: 'Edit' }).click();
+    // the whole row opens the purchase: there is no separate Edit
+    await expect(page.locator(`[data-purchase="${id}"]`).getByRole('link')).toHaveCount(1);
+    await page.locator(`[data-purchase="${id}"]`).getByRole('link').click();
     await page.getByLabel('Shares').fill('3');
     await page.getByRole('button', { name: 'Save' }).click();
     await expect.poll(() => github.file('data/buys.json').at(-1).shares).toBe(3);
     expect(github.file('data/buys.json')).toHaveLength(demo.buys.length + 1);
 
-    await page.locator(`[data-purchase="${id}"]`).getByRole('link', { name: 'Edit' }).click();
+    await page.locator(`[data-purchase="${id}"]`).getByRole('link').click();
     page.once('dialog', (d) => d.accept());
     await page.getByRole('button', { name: 'Delete' }).click();
     await expect(page.locator(`[data-purchase="${id}"]`)).toHaveCount(0);

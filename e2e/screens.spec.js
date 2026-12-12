@@ -133,6 +133,15 @@ test.describe('the month\'s orders', () => {
     // opened again, the sheet shows this month's filled orders, ticked
     await tab(page, 'Activity').click();
     await expect(page.locator('[data-month="2027-02"] [data-purchase]')).toHaveCount(orders.length);
+    // a row is the fund first, then its date and details, and it opens the purchase
+    const row = page.locator(`[data-month="2027-02"] [data-purchase]`).first();
+    const ticker = (await row.locator('strong').first().textContent()) ?? '';
+    expect(orders.map((o) => o.ticker)).toContain(ticker);
+    await expect(row.locator('.purchase-detail')).toHaveText(/^02 Feb 2027 · \d+ shares at \$[\d.,]+, fee \$[\d.]+\. Filled\.$/);
+    await expect(page.getByRole('link', { name: 'Edit' })).toHaveCount(0);
+    await row.getByRole('link').click();
+    await expect(page.locator('[data-view="purchase"]')).toBeVisible();
+    await expect(page.getByLabel('Fund')).toHaveValue(ticker);
   });
 
   test('the sheet never outlives the screen under it: it is covered while the page is hidden, and gone after a lock', async ({ page }) => {

@@ -1,5 +1,6 @@
 /**
- * The month's orders as tickets ready to type into IBKR. Every field copies at a tap. A field takes the live
+ * The month's orders as tickets ready to type into IBKR. The ticker, the quantity and the limit copy at a tap; the
+ * exchange and the currency never change, so they are only shown. A field takes the live
  * ask, and the order is then sized again by the engine. Each order is ticked when it fills.
  *
  * @module app/views/tickets
@@ -76,7 +77,9 @@ export function ordersView(o) {
         h('span', { class: 'copy-key', text: label }), h('span', { class: 'copy-value' }, value, icon('copy', 12)));
       return { el: button, value, button, label };
     };
-    const fields = { exchange: field('Exchange', 'exchange'), currency: field('Currency', 'currency'), quantity: field('Quantity', 'quantity'), limit: field('Limit', 'limit') };
+    /** The exchange and the currency are the same on every ticket: shown to be read, not copied. @param {string} label @param {string} id @param {string} text */
+    const shown = (label, id, text) => h('div', { class: 'ticket-plain', 'data-field': id }, h('span', { class: 'copy-key', text: label }), h('span', { class: 'copy-value', text }));
+    const fields = { quantity: field('Quantity', 'quantity'), limit: field('Limit', 'limit') };
     // The ticker is the ticket's own heading, and copies like any other field.
     const ticker = h('button', { type: 'button', class: 'copy copy-ticker', 'data-copy': 'ticker', 'aria-label': `Copy ticker, ${t}`, onclick: () => copy(t, `${t} ticker`) },
       h('span', { class: 'copy-value' }, h('strong', { text: t }), icon('copy', 12)), first.label && h('span', { class: 'quiet small', text: first.label }));
@@ -93,7 +96,7 @@ export function ordersView(o) {
       h('div', { class: 'ticket-head' },
         h('div', { class: 'fund-id' }, o.badge?.(t) ?? null, ticker),
         cost),
-      h('div', { class: 'ticket-fields' }, Object.values(fields).map((f) => f.el)),
+      h('div', { class: 'ticket-fields' }, shown('Exchange', 'exchange', EXCHANGE), shown('Currency', 'currency', CURRENCY), Object.values(fields).map((f) => f.el)),
       h('div', { class: 'ticket-row' },
         h('label', { class: 'ask' }, h('span', { text: 'Ask' }), input),
         h('label', { class: 'filled' }, tick, h('span', { text: 'Filled' }))),
@@ -131,8 +134,6 @@ export function ordersView(o) {
       const inUse = asks[t] > 0 && !isFilled;
       el.classList.toggle('has-ask', inUse);
       el.classList.toggle('is-filled', isFilled);
-      fields.exchange.value.textContent = EXCHANGE;
-      fields.currency.value.textContent = CURRENCY;
       fields.quantity.value.textContent = String(order.shares);
       fields.limit.value.textContent = plain(order.limit);
       for (const f of Object.values(fields)) f.button.setAttribute('aria-label', `Copy ${f.label.toLowerCase()}, ${f.value.textContent}`);

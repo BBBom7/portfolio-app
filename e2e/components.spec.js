@@ -251,14 +251,17 @@ test.describe('order tickets', () => {
     await expect(page.getByRole('dialog', { name: 'February orders' })).toBeVisible();
   }
 
-  test('each order is a ticket with the engine\'s own figures, and every field copies at a tap', async ({ page }) => {
+  test('each order is a ticket with the engine\'s own figures; the ticker, the quantity and the limit copy at a tap', async ({ page }) => {
     expect(orders.length).toBeGreaterThanOrEqual(2);
     await seeOrders(page);
     await expect(page.locator('[data-ticket]')).toHaveCount(orders.length);
     for (const o of orders) {
       const el = ticket(page, o.ticker);
-      await expect(value(el, 'exchange')).toHaveText('LSEETF');
-      await expect(value(el, 'currency')).toHaveText('USD');
+      // the exchange and the currency are the same on every ticket: shown, with no copy mark
+      await expect(el.locator('[data-field="exchange"]')).toHaveText('ExchangeLSEETF');
+      await expect(el.locator('[data-field="currency"]')).toHaveText('CurrencyUSD');
+      await expect(el.locator('[data-field] svg, [data-field] button')).toHaveCount(0);
+      await expect(el.locator('.copy')).toHaveCount(3);
       await expect(value(el, 'quantity')).toHaveText(String(o.shares));
       await expect(value(el, 'limit')).toHaveText(o.limit.toFixed(2));
       await expect(el.locator('[data-cost]')).toHaveText(usd(o.cost));
@@ -268,8 +271,8 @@ test.describe('order tickets', () => {
     await expect(page.locator('[data-fact="orders-total"]')).toHaveText(total(result.order_total[0]));
 
     const first = orders[0], el = ticket(page, first.ticker);
-    for (const field of ['ticker', 'exchange', 'currency', 'quantity', 'limit']) await el.locator(`[data-copy="${field}"]`).click();
-    expect(await page.evaluate(() => /** @type {any} */ (window).copied)).toEqual([first.ticker, 'LSEETF', 'USD', String(first.shares), first.limit.toFixed(2)]);
+    for (const field of ['ticker', 'quantity', 'limit']) await el.locator(`[data-copy="${field}"]`).click();
+    expect(await page.evaluate(() => /** @type {any} */ (window).copied)).toEqual([first.ticker, String(first.shares), first.limit.toFixed(2)]);
     await expect(page.getByRole('status')).toHaveText(`${first.ticker} limit copied`);
     await expect(el.getByRole('button', { name: `Copy quantity, ${first.shares}` })).toBeVisible();
     // a copy button is large enough for a thumb

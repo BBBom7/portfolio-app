@@ -207,6 +207,7 @@ form { display: grid; gap: 0.75rem; }
 .copy-ticker { margin-left: -6px; gap: 2px; line-height: 1.2; }
 .copy-ticker strong { font-size: 16px; font-weight: 600; }
 .copy-ticker .quiet { font-weight: 400; }
+.ticket-plain { display: grid; align-content: center; gap: 3px; min-height: 44px; padding: 0 6px; }
 .copy-key { font-size: 11px; font-weight: 400; color: var(--text-2); }
 .copy-value { display: inline-flex; align-items: center; gap: 4px; font-size: 14px; font-weight: 600; }
 .copy-value .icon { color: var(--text-2); }
@@ -314,9 +315,13 @@ button.plain, .button.plain { border-color: var(--outline); }
 /* Activity. */
 .month { margin-top: var(--space-5); }
 .purchases { list-style: none; margin: 0; padding: 0; }
-.purchases li { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); padding: 12px 0; border-bottom: 1px solid var(--hairline); }
-.purchase-side { display: grid; justify-items: end; gap: 4px; white-space: nowrap; }
-.purchase-side .pill { min-height: 30px; }
+.purchases li { border-bottom: 1px solid var(--hairline); }
+/* A purchase is one row that opens it: the fund, then its date and details, its cost, and a chevron. */
+.purchase-row { display: flex; align-items: center; gap: var(--space-3); min-height: 60px; padding: 10px 0; color: inherit; text-decoration: none; }
+.purchase-row .fund-id { flex: 1 1 auto; }
+.purchase-detail { line-height: 1.35; }
+.purchase-side { flex: none; display: grid; justify-items: end; gap: 4px; white-space: nowrap; }
+.purchase-row > .icon { color: var(--text-2); }
 
 /* Info. */
 .switch-row { display: flex; justify-content: space-between; align-items: center; gap: var(--space-4); padding: 0.6rem 0; border-bottom: 1px solid var(--hairline); color: var(--text); font-size: var(--type-body-size); }

@@ -7,6 +7,7 @@ import { h } from '../dom.js';
 import { usd, shares, day } from '../format.js';
 import { newId, purchaseProblem } from '../merge.js';
 import { figure } from './figure.js';
+import { icon } from './icons.js';
 
 /** @import { StoredBuy } from '../merge.js' */
 
@@ -60,15 +61,20 @@ export function activityView({ buys, waiting, ready, badge }) {
           note: 'Every purchase dated in the month, dip bonuses included.',
           rule: 'month',
         }), { id: `month-${g.ym}`, class: 'strong' })),
-      h('ul', { class: 'purchases' }, g.buys.map((b) => h('li', { 'data-purchase': b.id ?? '' },
-        h('div', { class: 'fund-id' }, badge(String(b.ticker)),
-          h('span', { class: 'fund-names' },
-            h('strong', { text: `${day(b.date)} ${b.ticker}` }),
-            h('span', { class: 'quiet small', text: `${shares(Number(b.shares))} shares at ${usd(Number(b.price))}, fee ${usd(Number(b.fee) || 0)}. ${howLabel(b.how)}.` }))),
-        h('p', { class: 'purchase-side' },
-          h('strong', { text: usd(cost(b)) }),
-          b.id && waiting.has(b.id) && h('span', { class: 'mark', text: 'Waiting to sync' }),
-          b.id && h('a', { class: 'pill', href: `#purchase/${b.id}`, 'aria-label': `Edit the ${day(b.date)} ${b.ticker} purchase`, text: 'Edit' }))))))));
+      h('ul', { class: 'purchases' }, g.buys.map((b) => {
+        const inside = [
+          h('span', { class: 'fund-id' }, badge(String(b.ticker)),
+            h('span', { class: 'fund-names' },
+              h('strong', { text: String(b.ticker) }),
+              h('span', { class: 'quiet small purchase-detail', text: `${day(b.date)} \u00b7 ${shares(Number(b.shares))} shares at ${usd(Number(b.price))}, fee ${usd(Number(b.fee) || 0)}. ${howLabel(b.how)}.` }))),
+          h('span', { class: 'purchase-side' },
+            h('strong', { text: usd(cost(b)) }),
+            b.id && waiting.has(b.id) && h('span', { class: 'mark', text: 'Waiting to sync' })),
+          b.id && icon('chevron', 18),
+        ];
+        // The whole row opens the purchase. One read from an old file with no id cannot be opened, and is only shown.
+        return h('li', { 'data-purchase': b.id ?? '' }, b.id ? h('a', { class: 'purchase-row', href: `#purchase/${b.id}` }, inside) : h('div', { class: 'purchase-row' }, inside));
+      })))));
 }
 
 /**
