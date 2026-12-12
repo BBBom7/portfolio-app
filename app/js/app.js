@@ -12,7 +12,8 @@ import { COMMIT } from './build.js';
 import { readMeta, createVault, openVault, wipe, askToPersist } from './vault.js';
 import { memoryStore } from './store.js';
 import { createGitHub, findDataRepo, tokenProblem, GitHubError } from './github.js';
-import { FILES, syncAll, readFiles, readQueue, queueOp } from './sync.js';
+import { FILES, syncAll, readFiles, readQueue, queueOp, queuePrefs, readPendingPrefs } from './sync.js';
+import { applyAppearance, asAppearance, rememberedAppearance, followSystem } from './appearance.js';
 import { applyOps, newId } from './merge.js';
 import { compute, canCompute, HOLIDAYS } from './model.js';
 import { demoFiles } from './demo.js';
@@ -70,6 +71,7 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
  * @property {ReturnType<typeof valueSeries>} series   the portfolio's value day by day, for the charts
  * @property {boolean} logos              whether official logos are on, on this phone
  * @property {{ ticker?: string, how?: string } | null} draft  what the next new purchase starts with
+ * @property {'dark' | 'light' | 'auto'} appearance  the chosen appearance: the file's, or a choice still waiting to be sent
  * @property {{ busy: boolean, again: boolean, at: string | null, offline: boolean, error: string | null, problems: string[] }} sync
  */
 
@@ -165,7 +167,7 @@ export function createApp(root) {
     const mine = () => buysOf(s).filter((b) => b.how === 'filled' && String(b.date ?? '').slice(0, 7) === action.ym);
     const labels = Object.fromEntries((s.files.plan ?? []).map((/** @type {any} */ p) => [p.ticker, p.label]));
     openSheet({
-      title: `${MONTHS[Number(action.ym.slice(5, 7)) - 1]} Orders`, opener, id: 'orders',
+      title: `${MONTHS[Number(action.ym.slice(5, 7)) - 1]} orders`, opener, id: 'orders',
       content: ordersView({
         month: MONTHS[Number(action.ym.slice(5, 7)) - 1], asOf: s.files.prices?.asOf ?? null,
         size: (asks) => { const r = compute(s.files, buysOf(s), now(), asks).result; return { orders: r.buy_plan, total: r.order_total[0] }; },
@@ -209,8 +211,8 @@ export function createApp(root) {
         status: s.files.status ?? null, rulesVersion: RULES_VERSION, commit: COMMIT, advice: DISCLAIMER,
         standalone: install.standalone, busy: s.sync.busy,
         monthly: s.result?.action[0].monthly_usd ?? null,
-        logos: s.files.badges?.logos?.key ? { on: s.logos } : null,
-      }, { sync: () => { void sync(); }, lock, replaceToken, showInstall: install.show, setDemo, setLogos });
+        logos: s.files.badges?.logos?.key ? { on: s.logos } : null, appearance: s.appearance,
+      }, { sync: () => { void sync(); }, lock, replaceToken, showInstall: install.show, setDemo, setLogos, setAppearance: (choice) => { void setAppearance(choice); } });
     }
     return todayView({ result: s.result, asOf, holidays: HOLIDAYS, now: now(), series: s.series, moves: moves(s.series), badge: badges, onSeeOrders: (opener) => seeOrders(s, opener) });
   }
@@ -228,7 +230,7 @@ export function createApp(root) {
     }
     sheets.behind = shell;
     const [header, list, main, nav] = /** @type {HTMLElement[]} */ ([...shell.children]);
-    fill(header, wordmark(), s.demo && h('span', { class: 'mark', 'data-demo': '', text: 'Demo Data' }), s.sync.busy && h('span', { class: 'mark', text: 'Syncing' }));
+    fill(header, wordmark(), s.demo && h('span', { class: 'mark', 'data-demo': '', text: 'Demo data' }), s.sync.busy && h('span', { class: 'mark', text: 'Syncing' }));
     fill(list, notices(s).map((n) => h('li', { class: n.calm ? 'calm' : null }, icon(n.calm ? 'clock' : 'notice', 18), h('span', { text: n.text }))));
     const dips = s.result?.dips.length ?? 0, current = at.startsWith('purchase/') ? 'activity' : at;
     fill(nav, tabLinks(TABS.map((t) => (t.id === 'dips' && dips > 0 ? { ...t, dot: true, dotLabel: `${dips} ${dips === 1 ? 'dip' : 'dips'} open` } : t)), current));
@@ -256,10 +258,35 @@ export function createApp(root) {
       token: saved ? { repo: saved.repo, savedAt: saved.savedAt } : null,
       files: await readFiles(store), queue: await readQueue(store), result: null, problem: null,
       series: { points: [], purchases: [] }, logos: (await store.get('logos'))?.on !== false, draft: null,
+      appearance: rememberedAppearance(),
       sync: { busy: false, again: false, at: last?.at ?? null, offline: false, error: null, problems: [] },
     };
     work(s);
+    if (!demo) await settleAppearance(s);
     return s;
+  }
+
+  /**
+   * The appearance in use: a choice still waiting to be sent, else the one in prefs.json, else dark.
+   * @param {Session} s
+   */
+  async function settleAppearance(s) {
+    s.appearance = asAppearance((await readPendingPrefs(s.store))?.appearance ?? s.files.prefs?.appearance);
+    applyAppearance(s.appearance);
+  }
+
+  /**
+   * Dark, light, or the iPhone's own. Kept in prefs.json; the demo keeps it on this phone only.
+   * @param {'dark' | 'light' | 'auto'} choice
+   */
+  async function setAppearance(choice) {
+    const s = session;
+    if (!s) return;
+    s.appearance = choice;
+    applyAppearance(choice);
+    if (!s.demo) await queuePrefs(s.store, { appearance: choice });
+    draw();
+    void sync();
   }
 
   async function openDemo() {
@@ -396,6 +423,7 @@ export function createApp(root) {
         s.files = await readFiles(store);
         s.queue = await readQueue(store);
         work(s);
+        await settleAppearance(s);
       }
     } catch (e) {
       s.sync.error = `The offline copy could not be read: ${e instanceof Error ? e.message : String(e)}`;
@@ -449,6 +477,8 @@ export function createApp(root) {
   }
 
   async function start() {
+    applyAppearance(rememberedAppearance());   // the chosen colors, before anything is unlocked
+    followSystem(() => session?.appearance ?? rememberedAppearance());
     watchBackground({ lock }); // first, so that on return the lock is decided before the cover goes
     addEventListener('online', () => { void sync(); });
     document.addEventListener('visibilitychange', () => {

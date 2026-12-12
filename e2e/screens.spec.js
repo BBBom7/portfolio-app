@@ -82,10 +82,10 @@ test.describe('figures', () => {
     const files = demoFiles(BUY_DAY), result = compute(files, files.buys, BUY_DAY).result;
     await page.getByRole('button', { name: `Portfolio value, ${usd(result.summary[0].total)}` }).click();
     const sheet = dialog(page);
-    await expect(sheet).toHaveAccessibleName('Portfolio Value');
+    await expect(sheet).toHaveAccessibleName('Portfolio value');
     for (const p of result.positions.filter((x) => x.shares > 0)) await expect(sheet.locator('.fact', { hasText: `${p.ticker}:` }).locator('dd')).toHaveText(usd(p.value));
     await expect(sheet.locator('.fact', { hasText: 'Total' }).locator('dd')).toHaveText(usd(result.summary[0].total));
-    await expect(sheet.locator('.fact', { hasText: 'Prices From' }).locator('dd')).toHaveText('01 Feb 2027');
+    await expect(sheet.locator('.fact', { hasText: 'Prices from' }).locator('dd')).toHaveText('01 Feb 2027');
     await page.keyboard.press('Escape');
 
     await tab(page, 'Activity').click();
@@ -108,7 +108,7 @@ test.describe('the month\'s orders', () => {
     await expect(page.locator('[data-order]')).toHaveCount(orders.length);
     await page.getByRole('button', { name: 'See Orders' }).click();
     const sheet = dialog(page);
-    await expect(sheet).toHaveAccessibleName('February Orders');
+    await expect(sheet).toHaveAccessibleName('February orders');
     await expect(page.locator('.shell')).toHaveAttribute('inert', '');
 
     const first = orders[0], ticket = sheet.locator(`[data-ticket="${first.ticker}"]`);
@@ -267,7 +267,7 @@ test.describe('official logos in the app', () => {
     expect(new Set(asked)).toEqual(new Set([`https://img.logo.dev/issuer-a.example?token=${KEY}&size=96&format=webp&fallback=404`]));
 
     await tab(page, 'Info').click();
-    const logos = page.getByRole('switch', { name: /Official Logos/ });
+    const logos = page.getByRole('switch', { name: /Official logos/ });
     await expect(logos).toBeChecked();
     await logos.uncheck();
     asked.length = 0;
@@ -362,5 +362,88 @@ test.describe('the buying session', () => {
     await page.goto('./?demo=1');
     await expect(fact(page, 'state')).toHaveText('Buy now');
     await expect(caption(page)).toHaveText('February. London is closed on the weekend.');
+  });
+});
+
+test.describe('appearance', () => {
+  const html = (/** @type {Page} */ page) => page.locator('html');
+  const themeColor = (/** @type {Page} */ page) => page.locator('meta[name="theme-color"]');
+  /** @param {Page} page @param {string} label */
+  async function choose(page, label) {
+    await tab(page, 'Info').click();
+    await page.getByRole('button', { name: /^Appearance/ }).click();
+    const sheet = page.getByRole('dialog', { name: 'Appearance' });
+    await expect(sheet.getByRole('radio')).toHaveText(['Dark', 'Light', 'Match iPhone']);
+    await sheet.getByRole('radio', { name: label }).click();
+    await expect(sheet).toHaveCount(0);
+  }
+
+  test('dark by default; Light is written to prefs.json beside the monthly amount, and the unlock screen opens light next time', async ({ page, github }) => {
+    github.setFile('data/prefs.json', { monthly_usd: 750 });
+    const words = await setUp(page);
+    await expect(html(page)).not.toHaveAttribute('data-scheme', 'light');
+    await expect(themeColor(page)).toHaveAttribute('content', '#0A0D13');
+    await tab(page, 'Info').click();
+    await expect(page.getByRole('button', { name: /^Appearance/ })).toHaveText('AppearanceDark');
+
+    await choose(page, 'Light');
+    await expect(html(page)).toHaveAttribute('data-scheme', 'light');
+    await expect(themeColor(page)).toHaveAttribute('content', '#F6F7F9');
+    await expect(page.locator('meta[name="color-scheme"]')).toHaveAttribute('content', 'light');
+    await expect(page.getByRole('button', { name: /^Appearance/ })).toHaveText('AppearanceLight');
+    await expect.poll(() => github.file('data/prefs.json')).toEqual({ monthly_usd: 750, appearance: 'light' });
+    await expect(fact(page, 'monthly')).toHaveText('$750');   // the monthly amount is untouched
+
+    await page.reload();
+    await expect(page.locator('[data-screen="unlock"]')).toBeVisible();
+    await expect(html(page)).toHaveAttribute('data-scheme', 'light');   // before anything is unlocked
+    await unlock(page, words);
+    await expect(html(page)).toHaveAttribute('data-scheme', 'light');
+    // set from another device, the phone follows at its next sync
+    github.setFile('data/prefs.json', { monthly_usd: 750, appearance: 'dark' });
+    await tab(page, 'Info').click();
+    await page.getByRole('button', { name: 'Sync Now' }).click();
+    await expect(html(page)).not.toHaveAttribute('data-scheme', 'light');
+  });
+
+  test('"Match iPhone" follows the phone between light and dark, as it changes', async ({ page, github }) => {
+    await page.emulateMedia({ colorScheme: 'light' });
+    await setUp(page);
+    await expect(html(page)).not.toHaveAttribute('data-scheme', 'light');   // dark is the default, whatever the phone is set to
+    await choose(page, 'Match iPhone');
+    await expect(html(page)).toHaveAttribute('data-scheme', 'light');
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await expect(html(page)).not.toHaveAttribute('data-scheme', 'light');
+    await page.emulateMedia({ colorScheme: 'light' });
+    await expect(html(page)).toHaveAttribute('data-scheme', 'light');
+    await expect.poll(() => github.file('data/prefs.json').appearance).toBe('auto');
+  });
+
+  test('in the demo the choice works and stays on the phone: nothing is sent', async ({ page, github }) => {
+    await page.goto('./?demo=1');
+    await choose(page, 'Light');
+    await expect(html(page)).toHaveAttribute('data-scheme', 'light');
+    await page.reload();
+    await expect(html(page)).toHaveAttribute('data-scheme', 'light');
+    expect(github.log).toHaveLength(0);
+  });
+});
+
+test.describe('the Info screen', () => {
+  test('rows with a chevron open Rules, Glossary and the Home Screen steps; the only buttons are Sync Now, Lock and the demo', async ({ page }) => {
+    await setUp(page);
+    await tab(page, 'Info').click();
+    const view = page.locator('[data-view="info"]');
+    await expect(view.locator('.nav-row')).toHaveText(['AppearanceDark', 'Replace Token', 'Add to Home Screen', 'Rules', 'Glossary']);
+    for (const row of await view.locator('.nav-row').all()) await expect(row.locator('svg')).toHaveCount(1);
+    await expect(view.locator('button:not(.nav-row)')).toHaveText(['Sync Now', 'Lock', 'Open the Demo']);
+    await view.getByRole('button', { name: 'Rules' }).click();
+    await expect(page.getByRole('dialog', { name: 'Rules' }).locator('a.rule-link')).toHaveCount(10);
+    await page.keyboard.press('Escape');
+    await view.getByRole('button', { name: 'Glossary' }).click();
+    await expect(page.getByRole('dialog', { name: 'Glossary' }).locator('dt').first()).toHaveText('Buying window');
+    await page.keyboard.press('Escape');
+    await view.getByRole('button', { name: 'Add to Home Screen' }).click();
+    await expect(page.locator('.install')).toBeVisible();
   });
 });

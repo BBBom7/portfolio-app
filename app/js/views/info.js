@@ -8,6 +8,8 @@ import { h, fact } from '../dom.js';
 import { day, dayTime, usd } from '../format.js';
 import { openSheet } from './sheet.js';
 import { RULES, ruleLink } from './figure.js';
+import { icon } from './icons.js';
+import { APPEARANCES } from '../appearance.js';
 
 /**
  * @typedef {object} InfoFacts
@@ -24,6 +26,7 @@ import { RULES, ruleLink } from './figure.js';
  * @property {boolean} busy                       a sync is running
  * @property {number | null} monthly              the monthly amount in use
  * @property {{ on: boolean } | null} logos       the official-logos switch; null when the data names no logo service
+ * @property {'dark' | 'light' | 'auto'} appearance
  */
 
 /**
@@ -34,6 +37,7 @@ import { RULES, ruleLink } from './figure.js';
  * @property {() => void} showInstall
  * @property {(on: boolean) => void} setDemo
  * @property {(on: boolean) => void} setLogos
+ * @property {(choice: 'dark' | 'light' | 'auto') => void} setAppearance
  */
 
 /** Words the screens use, in plain terms. */
@@ -55,6 +59,17 @@ export const GLOSSARY = [
 const named = (names) => (names.length ? `${names.length}: ${names.join(', ')}` : '0');
 
 /**
+ * A row that opens something: its name, a value where it has one, and a chevron.
+ * @param {string} name
+ * @param {(opener: HTMLElement) => void} open
+ * @param {{ value?: string, id?: string, dialog?: boolean }} [o]
+ */
+const navRow = (name, open, { value, id, dialog = true } = {}) => h('li', null, h('button', {
+  type: 'button', class: 'nav-row', 'data-row': id, 'aria-haspopup': dialog ? 'dialog' : null,
+  onclick: (/** @type {Event} */ e) => open(/** @type {HTMLElement} */ (e.currentTarget)),
+}, h('span', { text: name }), value && h('span', { class: 'row-value', text: value }), icon('chevron', 18)));
+
+/**
  * @param {InfoFacts} f
  * @param {InfoActions} actions
  * @returns {HTMLElement}
@@ -62,52 +77,66 @@ const named = (names) => (names.length ? `${names.length}: ${names.join(', ')}` 
 export function infoView(f, actions) {
   const s = f.status;
   const review = (s?.review ?? []).map((r) => r.symbol);
-  /** @param {Event} e @returns {HTMLElement} */
-  const from = (e) => /** @type {HTMLElement} */ (e.currentTarget);
+  const current = APPEARANCES.find((a) => a.value === f.appearance) ?? APPEARANCES[0];
+
+  /** @param {HTMLElement} opener */
+  const chooseAppearance = (opener) => {
+    const sheet = openSheet({
+      title: 'Appearance', opener, id: 'appearance',
+      content: h('div', { class: 'choices', role: 'radiogroup', 'aria-label': 'Appearance' }, APPEARANCES.map((a) => h('button', {
+        type: 'button', class: 'choice', role: 'radio', 'aria-checked': a.value === f.appearance ? 'true' : 'false', 'data-appearance': a.value,
+        onclick: () => { sheet.close(); actions.setAppearance(a.value); },
+      }, h('span', { text: a.label }), a.value === f.appearance && icon('check', 20)))),
+    });
+  };
 
   return h('section', { 'data-view': 'info' },
     h('h2', { class: 'screen-title', text: 'Info' }),
 
-    h('div', { class: 'stack' },
-      !f.demo && h('button', { type: 'button', class: 'primary', disabled: f.busy, text: f.busy ? 'Syncing' : 'Sync Now', onclick: actions.sync }),
-      h('button', { type: 'button', class: 'plain', 'aria-haspopup': 'dialog', text: 'Rules', onclick: (/** @type {Event} */ e) => openSheet({
-        title: 'Rules', opener: from(e), id: 'rules',
-        content: h('ul', { class: 'rule-list' }, Object.entries(RULES).map(([key, r]) => h('li', null, ruleLink(key), h('p', { class: 'quiet small', text: r.text })))),
-      }) }),
-      h('button', { type: 'button', class: 'plain', 'aria-haspopup': 'dialog', text: 'Glossary', onclick: (/** @type {Event} */ e) => openSheet({
-        title: 'Glossary', opener: from(e), id: 'glossary',
-        content: h('dl', { class: 'glossary' }, GLOSSARY.map(([word, meaning]) => h('div', null, h('dt', { text: word }), h('dd', { text: meaning })))),
-      }) })),
+    !f.demo && h('button', { type: 'button', class: 'primary', disabled: f.busy, text: f.busy ? 'Syncing' : 'Sync Now', onclick: actions.sync }),
 
     h('h3', { text: 'Settings' }),
-    f.logos && h('label', { class: 'switch-row' },
-      h('span', null, h('strong', { text: 'Official Logos' }), h('span', { class: 'quiet small', text: 'Each issuer\u2019s logo is asked of Logo.dev by its web domain. Off, the badges show.' })),
-      h('input', { type: 'checkbox', role: 'switch', checked: f.logos.on, 'data-setting': 'logos', onchange: (/** @type {Event} */ e) => actions.setLogos(/** @type {HTMLInputElement} */ (e.currentTarget).checked) })),
+    h('ul', { class: 'row-group' },
+      navRow('Appearance', chooseAppearance, { value: current.label, id: 'appearance' }),
+      f.logos && h('li', null, h('label', { class: 'switch-row' },
+        h('span', null, h('span', { text: 'Official logos' }), h('span', { class: 'quiet small', text: 'Each issuer\u2019s logo is asked of Logo.dev by its web domain. Off, the badges show.' })),
+        h('input', { type: 'checkbox', role: 'switch', checked: f.logos.on, 'data-setting': 'logos', onchange: (/** @type {Event} */ e) => actions.setLogos(/** @type {HTMLInputElement} */ (e.currentTarget).checked) }))),
+      !f.demo && navRow('Replace Token', () => actions.replaceToken(), { id: 'replace-token', dialog: false }),
+      !f.standalone && navRow('Add to Home Screen', () => actions.showInstall(), { id: 'install' })),
     h('dl', { class: 'facts' },
-      f.monthly != null && fact('Monthly Amount', usd(f.monthly, 0), 'monthly'),
-      f.token && fact('Token Age', `${f.token.ageDays} days. Expires about ${day(f.token.expiresOn)}.`, 'token-age')),
-    h('div', { class: 'stack' },
-      !f.standalone && h('button', { type: 'button', class: 'plain', text: 'Add to Home Screen', onclick: actions.showInstall }),
-      !f.demo && h('button', { type: 'button', class: 'plain', text: 'Replace Token', onclick: actions.replaceToken }),
-      !f.demo && h('button', { type: 'button', class: 'plain', text: 'Lock', onclick: actions.lock }),
-      h('button', { type: 'button', class: 'plain', text: f.demo ? 'Leave the Demo' : 'Open the Demo', onclick: () => actions.setDemo(!f.demo) })),
+      f.monthly != null && fact('Monthly amount', usd(f.monthly, 0), 'monthly'),
+      f.token && fact('Token age', `${f.token.ageDays} days. Expires about ${day(f.token.expiresOn)}.`, 'token-age')),
 
-    h('h3', { text: 'Data Status' }),
+    h('h3', { text: 'Help' }),
+    h('ul', { class: 'row-group' },
+      navRow('Rules', (opener) => openSheet({
+        title: 'Rules', opener, id: 'rules',
+        content: h('ul', { class: 'rule-list' }, Object.entries(RULES).map(([key, r]) => h('li', null, ruleLink(key), h('p', { class: 'quiet small', text: r.text })))),
+      }), { id: 'rules' }),
+      navRow('Glossary', (opener) => openSheet({
+        title: 'Glossary', opener, id: 'glossary',
+        content: h('dl', { class: 'glossary' }, GLOSSARY.map(([word, meaning]) => h('div', null, h('dt', { text: word }), h('dd', { text: meaning })))),
+      }), { id: 'glossary' })),
+
+    h('h3', { text: 'Data status' }),
     h('dl', { class: 'facts' },
-      fact('Prices As Of', day(f.asOf), 'prices-as-of'),
-      s?.lastRun && fact('Last Price Job', dayTime(s.lastRun), 'last-job'),
-      !f.demo && fact('Last Sync', dayTime(f.lastSync), 'last-sync'),
-      !f.demo && fact('Purchases Waiting to Sync', String(f.waiting), 'waiting'),
-      s && fact('Stale Funds', named(s.stale ?? []), 'stale'),
-      s && fact('Held Prices', named((s.held ?? []).map((x) => x.symbol)), 'held'),
-      s && fact('Funds for Review', named([...new Set(review)]), 'review')),
+      fact('Prices as of', day(f.asOf), 'prices-as-of'),
+      s?.lastRun && fact('Last price job', dayTime(s.lastRun), 'last-job'),
+      !f.demo && fact('Last sync', dayTime(f.lastSync), 'last-sync'),
+      !f.demo && fact('Purchases waiting to sync', String(f.waiting), 'waiting'),
+      s && fact('Stale funds', named(s.stale ?? []), 'stale'),
+      s && fact('Held prices', named((s.held ?? []).map((x) => x.symbol)), 'held'),
+      s && fact('Funds for review', named([...new Set(review)]), 'review')),
 
     h('h3', { text: 'Versions' }),
     h('dl', { class: 'facts' },
-      fact('Rules Version', f.rulesVersion, 'rules-version'),
-      fact('App Commit', f.commit ? f.commit.slice(0, 7) : 'Not published', 'app-commit'),
-      s?.engineVersion && fact('Price Job Rules Version', s.engineVersion, 'job-rules-version'),
-      s?.appCommit && fact('Price Job Commit', s.appCommit.slice(0, 7), 'job-commit')),
+      fact('Rules version', f.rulesVersion, 'rules-version'),
+      fact('App commit', f.commit ? f.commit.slice(0, 7) : 'Not published', 'app-commit'),
+      s?.engineVersion && fact('Price job rules version', s.engineVersion, 'job-rules-version'),
+      s?.appCommit && fact('Price job commit', s.appCommit.slice(0, 7), 'job-commit')),
 
+    h('div', { class: 'stack' },
+      !f.demo && h('button', { type: 'button', class: 'plain', text: 'Lock', onclick: actions.lock }),
+      h('button', { type: 'button', class: 'plain', text: f.demo ? 'Leave the Demo' : 'Open the Demo', onclick: () => actions.setDemo(!f.demo) })),
     h('p', { class: 'advice', text: f.advice }));
 }

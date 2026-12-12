@@ -333,3 +333,17 @@ input[role="switch"]:checked::after { background: var(--bg); transform: translat
 @media (prefers-reduced-motion: reduce) {
   input[role="switch"]::after, input[role="switch"]:checked::after { transition: none; }
 }
+
+/* Info: grouped rows. A row that opens something ends in a chevron. */
+.row-group { list-style: none; margin: 0 0 var(--space-3); padding: 0 var(--space-4); border: 1px solid var(--hairline); border-radius: var(--r-card); background: var(--surface); }
+.row-group > li + li { border-top: 1px solid var(--hairline); }
+.nav-row { justify-content: flex-start; gap: var(--space-3); min-height: 52px; padding: 0; border: 0; border-radius: 0; font-weight: 400; text-align: left; }
+.nav-row .row-value { margin-left: auto; color: var(--text-2); }
+.nav-row .icon { color: var(--text-2); }
+.nav-row > span:first-child { margin-right: auto; }
+.nav-row .row-value + .icon { margin-left: 0; }
+.row-group .switch-row { min-height: 52px; border-bottom: 0; }
+[data-view="info"] > .primary { margin-bottom: var(--space-2); }
+.choices { display: grid; gap: var(--space-2); padding-top: var(--space-2); }
+.choice { justify-content: space-between; border-color: var(--outline); font-weight: 500; }
+.choice[aria-checked="true"] { border-color: var(--text); font-weight: 600; }

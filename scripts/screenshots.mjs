@@ -48,13 +48,8 @@ try {
       const page = await context.newPage();
       page.on('pageerror', (e) => problems.push(`${width}x${height} ${scheme}: ${e.message}`));
       await page.clock.install({ time: new Date(MOMENT) });
-      if (scheme === 'light') {
-        // The light scheme is asked for on the page's root element, as soon as the page has one.
-        await page.addInitScript(() => {
-          const set = () => { if (!document.documentElement) return false; document.documentElement.setAttribute('data-scheme', 'light'); return true; };
-          if (!set()) new MutationObserver((_, watch) => { if (set()) watch.disconnect(); }).observe(document, { childList: true });
-        });
-      }
+      // The appearance is chosen as it is on the phone: the choice the app remembers there.
+      await page.addInitScript((choice) => { try { localStorage.setItem('capitalos-appearance', choice); } catch { /* no storage yet */ } }, scheme);
       for (const s of SCREENS) {
         await page.goto(`http://localhost:${PORT}/portfolio-app/?demo=1${s.hash}`);
         await page.reload();   // each screen from a fresh load, so nothing of the one before is left

@@ -1,4 +1,7 @@
 {
   "type": "object",
-  "properties": { "monthly_usd": { "type": ["number", "string", "null"] } }
+  "properties": {
+    "monthly_usd": { "type": ["number", "string", "null"] },
+    "appearance": { "enum": ["dark", "light", "auto"] }
+  }
 }

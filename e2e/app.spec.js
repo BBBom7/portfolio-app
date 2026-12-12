@@ -553,7 +553,7 @@ test.describe('what the jobs reported', () => {
 test.describe('demo mode', () => {
   test('the address flag opens made-up data with no token, no unlock and no request to GitHub', async ({ page, github, seen }) => {
     await page.goto('./?demo=1');
-    await expect(page.locator('[data-demo]')).toHaveText('Demo Data');
+    await expect(page.locator('[data-demo]')).toHaveText('Demo data');
     await expect(fact(page, 'value')).toHaveText(VALUE);
     await addPurchase(page);
     await expect(page.locator('[data-purchase]')).toHaveCount(demo.buys.length + 1);
@@ -664,8 +664,9 @@ test.describe('the buying window', () => {
 
   test('the light color scheme keeps the same marks', async ({ page }) => {
     await page.clock.setSystemTime(new Date('2027-02-02T09:00:00Z'));
+    await page.addInitScript(() => localStorage.setItem('capitalos-appearance', 'light'));
     await page.goto('./?demo=1');
-    await page.evaluate(() => document.documentElement.setAttribute('data-scheme', 'light'));
+    await expect(page.locator('html')).toHaveAttribute('data-scheme', 'light');
     const [, today, open, , , closed] = await drawn(page);
     expect(today).toMatchObject({ brassFill: true, inkText: true });
     expect(open).toMatchObject({ brassEdge: true, brassFill: false });

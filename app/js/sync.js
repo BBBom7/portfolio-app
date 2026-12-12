@@ -27,6 +27,8 @@ export const FILES = [
 ];
 
 const BUYS = 'data/buys.json';
+const PREFS = 'data/prefs.json';
+const PENDING_PREFS = 'prefs-pending';
 
 /**
  * A stored file: its content with what is needed to ask for it again and to write it.
@@ -161,9 +163,67 @@ export async function push({ github, repo, store }) {
 }
 
 /**
- * One whole sync: send the waiting purchases, then fetch what changed. Purchases that cannot be sent do not
- * stop the rest: the prices and the status are still fetched, and the reason is returned. No connection, or a
- * token GitHub does not accept, stops everything at once.
+ * @param {Store} store
+ * @returns {Promise<{ appearance?: string } | null>} the settings chosen on this phone and not yet stored on GitHub
+ */
+export const readPendingPrefs = async (store) => (await store.get(PENDING_PREFS)) ?? null;
+
+/**
+ * A setting chosen on the phone. It waits here until it is written; a later choice replaces an earlier one.
+ * Only the appearance is set this way.
+ * @param {Store} store
+ * @param {{ appearance: 'dark' | 'light' | 'auto' }} change
+ */
+export async function queuePrefs(store, change) {
+  if (Object.keys(change).some((k) => k !== 'appearance') || !('appearance' in change)) throw new Error('prefs: only the appearance is set from the phone');
+  checkFile('prefs', change, 'prefs');
+  await store.set(PENDING_PREFS, { ...(await readPendingPrefs(store)), ...change });
+}
+
+/**
+ * Writes the waiting settings into prefs.json, keeping everything else the file holds. If the file changed on
+ * GitHub meanwhile it is read again and written once more. A file that does not exist yet is created.
+ * @param {{ github: GitHub, repo: string, store: Store }} o
+ * @returns {Promise<{ sent: boolean }>}
+ */
+export async function pushPrefs({ github, repo, store }) {
+  const change = await readPendingPrefs(store);
+  if (!change) return { sent: false };
+
+  /** @returns {Promise<StoredFile | null>} the file as GitHub has it now, or null when there is none */
+  const fresh = async () => {
+    try {
+      const read = await github.readFile(repo, PREFS);
+      if (read.unchanged) throw new GitHubError('failed', `GitHub did not send ${PREFS}.`);
+      return { etag: read.etag, sha: read.sha, value: checkFile('prefs', JSON.parse(read.text), PREFS) };
+    } catch (e) {
+      if (e instanceof GitHubError && e.kind === 'missing') return null;
+      throw e;
+    }
+  };
+
+  let base = /** @type {StoredFile | null} */ ((await store.get('file:prefs')) ?? await fresh());
+  for (let attempt = 0; ; attempt++) {
+    const merged = checkFile('prefs', { ...(base?.value ?? {}), ...change }, PREFS);
+    try {
+      const { sha } = await github.writeFile(repo, PREFS, formatFile(merged), base?.sha ?? null, 'app: settings');
+      await store.set('file:prefs', { etag: null, sha, value: merged });
+      // a choice made while this one was on its way stays waiting
+      const now = await readPendingPrefs(store);
+      if (now && JSON.stringify(now) === JSON.stringify(change)) await store.delete(PENDING_PREFS);
+      return { sent: true };
+    } catch (e) {
+      if (!(e instanceof GitHubError) || e.kind !== 'conflict') throw e;
+      if (attempt >= 1) throw new GitHubError('conflict', 'The settings changed on GitHub twice while this phone was sending its own. Nothing was overwritten. The choice made here is kept and goes out with the next sync.');
+      base = await fresh();
+    }
+  }
+}
+
+/**
+ * One whole sync: send the waiting purchases and settings, then fetch what changed. Purchases that cannot be
+ * sent do not stop the rest: the prices and the status are still fetched, and the reason is returned. No
+ * connection, or a token GitHub does not accept, stops everything at once.
  * @param {{ github: GitHub, repo: string, store: Store }} o
  * @returns {Promise<{ sent: number, changed: string[], problems: string[], pushError: string | null }>}
  */
@@ -176,6 +236,12 @@ export async function syncAll(o) {
   } catch (e) {
     if (e instanceof GitHubError && (e.kind === 'offline' || e.kind === 'auth')) throw e;
     pushError = e instanceof Error ? e.message : String(e);
+  }
+  try {
+    await pushPrefs(o);
+  } catch (e) {
+    if (e instanceof GitHubError && (e.kind === 'offline' || e.kind === 'auth')) throw e;
+    pushError ??= e instanceof Error ? e.message : String(e);
   }
   return { sent, ...await pull(o), pushError };
 }
