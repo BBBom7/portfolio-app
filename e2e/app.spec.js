@@ -11,9 +11,14 @@ test.describe('first load, and offline after unlock', () => {
   test('a cold load sets up, shows the synced data, and opens again offline from the encrypted copy', async ({ page, context, github }) => {
     test.skip(!hasWorker(), 'Needs the service worker, which Playwright supports in Chromium only.');
     const words = await setUp(page);
-    await expect(fact(page, 'state')).toHaveText('Monthly Purchase Late');
+    await expect(fact(page, 'state')).toHaveText('Buy now');
+    await expect(page.locator('.decision-detail')).toContainText('The window closed on the 7th.');
     await expect(fact(page, 'prices-as-of')).toHaveText('09 Feb 2027');
+    // while a buy is due Today names the open dips and leaves their cards to the Dips screen
+    await expect(page.getByRole('heading', { name: '2 dips open' })).toBeVisible();
+    await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Dips' }).click();
     await expect(page.locator('[data-dip]')).toHaveCount(2);
+    await page.getByRole('link', { name: 'Today' }).click();
     await expect(notices(page).getByRole('listitem')).toHaveCount(0);
     await workerReady(page);
 
@@ -22,9 +27,10 @@ test.describe('first load, and offline after unlock', () => {
     await page.reload();
     await unlock(page, words);
     await expect(fact(page, 'value')).toHaveText(VALUE);
-    await expect(fact(page, 'state')).toHaveText('Monthly Purchase Late');
+    await expect(fact(page, 'state')).toHaveText('Buy now');
+    await expect(page.locator('.decision-detail')).toContainText('The window closed on the 7th.');
     await expect(notices(page)).toContainText('Offline. Showing the copy from 10 Feb 2027');
-    await page.getByRole('link', { name: 'Holdings' }).click();
+    await page.getByRole('link', { name: 'Portfolio' }).click();
     await expect(page.locator('[data-holding]')).toHaveCount(demo.plan.length);
   });
 
@@ -97,7 +103,7 @@ test.describe('purchases', () => {
 
   test('a double tap on Save records one purchase, not two', async ({ page, github }) => {
     await setUp(page);
-    await page.getByRole('link', { name: 'Purchases' }).click();
+    await page.getByRole('link', { name: 'Activity' }).click();
     await page.getByRole('link', { name: 'Add Purchase' }).click();
     await page.getByLabel('Shares').fill('2');
     await page.getByLabel('Price').fill('10');
@@ -114,7 +120,7 @@ test.describe('purchases', () => {
     await addPurchase(page);
     await expect(notices(page)).toContainText('Nothing was overwritten.');
     github.setFile('data/status.json', { ...demo.status, stale: ['DEMD'] });
-    await page.getByRole('link', { name: 'Status' }).click();
+    await page.getByRole('link', { name: 'Info' }).click();
     await page.getByRole('button', { name: 'Sync Now' }).click();
     await expect(fact(page, 'stale')).toHaveText('1: DEMD');
     await expect(notices(page)).toContainText('Nothing was overwritten.');
@@ -122,7 +128,7 @@ test.describe('purchases', () => {
 
   test('a purchase that cannot be right is not saved', async ({ page, github }) => {
     await setUp(page);
-    await page.getByRole('link', { name: 'Purchases' }).click();
+    await page.getByRole('link', { name: 'Activity' }).click();
     await page.getByRole('link', { name: 'Add Purchase' }).click();
     await page.getByLabel('Shares').fill('0');
     await page.getByLabel('Price').fill('10');
@@ -162,7 +168,7 @@ test.describe('conflicts', () => {
     expect(github.log.filter((r) => r.method === 'PUT')).toHaveLength(2);
 
     github.state.alwaysConflict = false;
-    await page.getByRole('link', { name: 'Status' }).click();
+    await page.getByRole('link', { name: 'Info' }).click();
     await page.getByRole('button', { name: 'Sync Now' }).click();
     await expect(notices(page).getByRole('listitem')).toHaveCount(0);
     expect(github.file('data/buys.json')).toHaveLength(demo.buys.length + 1);
@@ -213,7 +219,7 @@ test.describe('the token', () => {
     await setUp(page);
     const wide = makeToken('wideagain');
     github.allow(wide, ['portfolio-data', 'recipe-site']);
-    await page.getByRole('link', { name: 'Status' }).click();
+    await page.getByRole('link', { name: 'Info' }).click();
     await page.getByRole('button', { name: 'Replace Token' }).click();
     await enterToken(page, wide);
     await expect(page.getByRole('alert')).toContainText('This token can also write to recipe-site.');
@@ -222,7 +228,7 @@ test.describe('the token', () => {
   test('a token GitHub stops accepting is reported, and a new one can be entered', async ({ page, github }) => {
     await setUp(page);
     github.revoke(TOKEN);
-    await page.getByRole('link', { name: 'Status' }).click();
+    await page.getByRole('link', { name: 'Info' }).click();
     await page.getByRole('button', { name: 'Sync Now' }).click();
     await expect(notices(page)).toHaveText('GitHub did not accept the token. It may have expired or been revoked.');
     await expect(fact(page, 'prices-as-of')).toHaveText('09 Feb 2027'); // the stored copy is still shown
@@ -236,14 +242,14 @@ test.describe('the token', () => {
 
   test('the token\'s age is shown, with a reminder from 30 days before it ends', async ({ page }) => {
     await setUp(page);
-    await page.getByRole('link', { name: 'Status' }).click();
+    await page.getByRole('link', { name: 'Info' }).click();
     await expect(fact(page, 'token-age')).toHaveText('0 days. Expires about 11 May 2027.');
     await expect(notices(page).getByRole('listitem')).toHaveCount(0);
     await page.clock.setSystemTime(new Date(Date.parse(NOW) + 60 * 86400000 - 60000));
     await page.getByRole('link', { name: 'Today' }).click();
     await expect(notices(page)).not.toContainText('GitHub token'); // 59 days old: 31 days left
     await page.clock.setSystemTime(new Date(Date.parse(NOW) + 61 * 86400000 + 60000));
-    await page.getByRole('link', { name: 'Holdings' }).click();
+    await page.getByRole('link', { name: 'Portfolio' }).click();
     await expect(notices(page)).toContainText('The GitHub token expires in 29 days, on 11 May 2027.');
   });
 });
@@ -268,9 +274,9 @@ test.describe('the lock', () => {
     await expect(fact(page, 'value')).toHaveText(VALUE);
   });
 
-  test('Lock on the Status screen locks at once', async ({ page }) => {
+  test('Lock on the Info screen locks at once', async ({ page }) => {
     await setUp(page);
-    await page.getByRole('link', { name: 'Status' }).click();
+    await page.getByRole('link', { name: 'Info' }).click();
     await page.getByRole('button', { name: 'Lock' }).click();
     await expect(unlockScreen(page)).toBeVisible();
     await expect(app(page)).toHaveCount(0);
@@ -279,7 +285,7 @@ test.describe('the lock', () => {
   test('locking stops the requests to GitHub that are still on their way', async ({ page, github, browserName }) => {
     test.skip(browserName !== 'chromium', 'Playwright\'s WebKit does not reliably report a request that was cut off. The unit tests cover the rule itself.');
     await setUp(page);
-    await page.getByRole('link', { name: 'Status' }).click();
+    await page.getByRole('link', { name: 'Info' }).click();
     github.state.stall = true; // from here on GitHub never answers
     const before = github.log.length;
     const cutOff = page.waitForEvent('requestfailed', (r) => r.url().startsWith('https://api.github.com/'));
@@ -311,7 +317,7 @@ test.describe('unlock with a passkey', () => {
     await page.getByRole('button', { name: 'Confirm with Face ID' }).click();
     await enterToken(page, TOKEN);
     await expect(fact(page, 'value')).toHaveText(VALUE);
-    await page.getByRole('link', { name: 'Status' }).click();
+    await page.getByRole('link', { name: 'Info' }).click();
     await expect(fact(page, 'token-age')).toHaveText('0 days. Expires about 10 Feb 2028.');
 
     // closed on Status, it opens on Today after the next unlock
@@ -416,8 +422,8 @@ test.describe('what leaves the phone, and what stays readable on it', () => {
     const words = await setUp(page);
     await workerReady(page);
     await addPurchase(page);
-    for (const name of ['Holdings', 'Purchases', 'Status', 'Today']) await page.getByRole('link', { name }).click();
-    await page.getByRole('link', { name: 'Status' }).click();
+    for (const name of ['Portfolio', 'Dips', 'Activity', 'Info', 'Today']) await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name }).click();
+    await page.getByRole('link', { name: 'Info' }).click();
     await page.getByRole('button', { name: 'Sync Now' }).click();
     await page.reload();
     await unlock(page, words);
@@ -484,13 +490,13 @@ test.describe('what leaves the phone, and what stays readable on it', () => {
 });
 
 test.describe('what the jobs reported', () => {
-  test('the status screen shows the prices\' date, the last sync, and the stale, held and review funds', async ({ page, github }) => {
+  test('the Info screen shows the prices\' date, the last sync, and the stale, held and review funds', async ({ page, github }) => {
     github.setFile('data/status.json', {
       ...demo.status, stale: ['DEMD'], held: [{ symbol: 'DEME', date: '2027-02-09', close: 8.1, previousClose: 10.4 }],
       review: [{ symbol: 'DEMF', date: '2027-02-09', reason: 'cross-check', close: 60, closeB: 61 }, { symbol: 'DEMF', date: '2027-02-08', reason: 'bar-changed' }],
     });
     await setUp(page);
-    await page.getByRole('link', { name: 'Status' }).click();
+    await page.getByRole('link', { name: 'Info' }).click();
     await expect(fact(page, 'prices-as-of')).toHaveText('09 Feb 2027');
     await expect(fact(page, 'last-sync')).toContainText('10 Feb 2027');
     await expect(fact(page, 'waiting')).toHaveText('0');
@@ -511,7 +517,7 @@ test.describe('what the jobs reported', () => {
     github.setFile('data/status.json', { ...demo.status, appCommit: 'f'.repeat(40) });
     await setUp(page);
     await expect(notices(page).getByRole('listitem')).toHaveCount(0);
-    await page.getByRole('link', { name: 'Status' }).click();
+    await page.getByRole('link', { name: 'Info' }).click();
     const own = /COMMIT = '([0-9a-f]{40})'/.exec(await (await request.get('app/js/build.js')).text())?.[1] ?? '';
     await expect(fact(page, 'job-commit')).toHaveText('fffffff');
     await expect(fact(page, 'app-commit')).toHaveText(own.slice(0, 7));
@@ -522,18 +528,23 @@ test.describe('what the jobs reported', () => {
   test('a data file that fails its schema is reported and the good copy stays', async ({ page, github }) => {
     await setUp(page);
     github.setFile('data/prices.json', { asOf: 'yesterday', currency: 'EUR' });
-    await page.getByRole('link', { name: 'Status' }).click();
+    await page.getByRole('link', { name: 'Info' }).click();
     await page.getByRole('button', { name: 'Sync Now' }).click();
     await expect(notices(page)).toContainText('data/prices.json does not match its schema');
     await page.getByRole('link', { name: 'Today' }).click();
     await expect(fact(page, 'value')).toHaveText(VALUE);
   });
 
-  test('prices more than one trading day old are called out', async ({ page }) => {
+  test('prices more than one trading day old are called out, calmly: late prices are the usual state for now', async ({ page }) => {
     await setUp(page);
     await page.clock.setSystemTime(new Date('2027-02-12T09:00:00Z'));
-    await page.getByRole('link', { name: 'Holdings' }).click();
-    await expect(notices(page)).toContainText('Prices are more than one trading day old: the last close is 09 Feb 2027.');
+    await page.getByRole('link', { name: 'Portfolio' }).click();
+    const late = notices(page).getByRole('listitem').filter({ hasText: 'Prices are from the 09 Feb 2027 close. A newer close has not arrived yet.' });
+    await expect(late).toBeVisible();
+    // it reads as where things stand, not as a fault: the quiet kind of notice, in the neutral colors
+    await expect(late).toHaveClass(/calm/);
+    const colors = await late.evaluate((li) => { const r = getComputedStyle(document.documentElement), p = document.createElement('span'); document.body.append(p); const c = (/** @type {string} */ t) => { p.style.color = r.getPropertyValue(t); return getComputedStyle(p).color; }; const out = { text: getComputedStyle(li).color, quiet: c('--text-2'), brass: c('--accent'), loss: c('--loss') }; p.remove(); return out; });
+    expect(colors.text).toBe(colors.quiet);
   });
 });
 
@@ -545,13 +556,13 @@ test.describe('demo mode', () => {
     await addPurchase(page);
     await expect(page.locator('[data-purchase]')).toHaveCount(demo.buys.length + 1);
     await expect(page.getByText('Waiting to sync')).toHaveCount(0);
-    for (const name of ['Holdings', 'Status', 'Today']) await page.getByRole('link', { name }).click();
+    for (const name of ['Portfolio', 'Dips', 'Activity', 'Info', 'Today']) await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name }).click();
     expect(github.log).toHaveLength(0);
     expect([...seen.hosts]).toEqual([SITE_HOST]);
     expect(await page.evaluate(async () => (await indexedDB.databases()).length)).toBe(0);
 
     await page.reload();
-    await page.getByRole('link', { name: 'Purchases' }).click();
+    await page.getByRole('link', { name: 'Activity' }).click();
     await expect(page.locator('[data-purchase]')).toHaveCount(demo.buys.length);
   });
 
@@ -561,7 +572,7 @@ test.describe('demo mode', () => {
     await expect(page.locator('[data-demo]')).toBeVisible();
     await page.reload();
     await expect(page.locator('[data-demo]')).toBeVisible();
-    await page.getByRole('link', { name: 'Status' }).click();
+    await page.getByRole('link', { name: 'Info' }).click();
     await page.getByRole('button', { name: 'Leave the Demo' }).click();
     await expect(page.locator('[data-screen="setup"]')).toBeVisible();
     await page.reload();
@@ -601,23 +612,39 @@ test.describe('the buying window', () => {
     return out;
   });
 
-  test('after the 7th, next month\'s seven days are drawn: sessions outlined, closed days struck out, the next buying day filled', async ({ page }) => {
-    await page.goto('./?demo=1');   // the fixed clock reads 10 Feb 2027, so the window shown is 1 to 7 Mar 2027
-    await expect(page.locator('[data-window]')).toHaveAttribute('data-window', '2027-03');
+  test('a late month shows its own window, every session gone by and none marked', async ({ page }) => {
+    await page.goto('./?demo=1');   // the fixed clock reads 10 Feb 2027, and nothing is bought this month
+    await expect(fact(page, 'state')).toHaveText('Buy now');
+    await expect(page.locator('[data-window]')).toHaveAttribute('data-window', '2027-02');
     await expect(marks(page)).toHaveText(['M1', 'T2', 'W3', 'T4', 'F5', 'S6', 'S7']);
-    expect(await kinds(page)).toEqual(['next', 'open', 'open', 'open', 'open', 'closed', 'closed']);
-    await expect(page.getByRole('img', { name: 'March 1 to 7. London is closed on the weekend. The next buying day is Monday the 1st.' })).toBeVisible();
-    await expect(page.locator('.window-caption')).toHaveText('March. London is closed on the weekend.');
-
-    const [next, open, , , , closed] = await drawn(page);
-    expect(next).toMatchObject({ brassFill: true, inkText: true, struck: false });
-    expect(open).toMatchObject({ brassEdge: true, edge: 'solid', brassFill: false, struck: false });
+    expect(await kinds(page)).toEqual(['past', 'past', 'past', 'past', 'past', 'closed', 'closed']);
+    await expect(page.getByRole('img', { name: 'February 1 to 7. London is closed on the weekend. No session is left in this window.' })).toBeVisible();
+    await expect(page.locator('.window-caption')).toHaveText('February. London is closed on the weekend.');
+    const [past, , , , , closed] = await drawn(page);
+    expect(past).toMatchObject({ brassEdge: false, brassFill: false, struck: false, edge: 'solid' });
     expect(closed).toMatchObject({ struck: true, edge: 'dashed', brassEdge: false, brassFill: false });
     // seven marks of one size, inside the screen
     const boxes = await marks(page).evaluateAll((all) => all.map((li) => { const r = /** @type {Element} */ (li.querySelector('.daymark')).getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height), right: r.right }; }));
     expect(new Set(boxes.map((b) => `${b.w}x${b.h}`)).size).toBe(1);
     expect(boxes[0].h).toBe(46);
     expect(boxes[6].right).toBeLessThanOrEqual(393);
+  });
+
+  test('once the month is done, next month\'s seven days are drawn: sessions outlined, closed days struck out, the next buying day filled', async ({ page }) => {
+    await page.clock.setSystemTime(new Date('2027-02-02T09:00:00Z'));
+    await page.goto('./?demo=1');
+    await page.getByRole('button', { name: 'See Orders' }).click();
+    await page.getByRole('button', { name: 'All Filled' }).click();
+    await page.getByRole('button', { name: 'Close' }).click();
+    await expect(fact(page, 'state')).toHaveText('Done for February');
+    await expect(page.locator('.decision-detail')).toHaveText('Next buying day is Monday, March 1.');
+    await expect(page.locator('[data-window]')).toHaveAttribute('data-window', '2027-03');
+    expect(await kinds(page)).toEqual(['next', 'open', 'open', 'open', 'open', 'closed', 'closed']);
+    await expect(page.getByRole('img', { name: 'March 1 to 7. London is closed on the weekend. The next buying day is Monday the 1st.' })).toBeVisible();
+    const [next, open, , , , closed] = await drawn(page);
+    expect(next).toMatchObject({ brassFill: true, inkText: true, struck: false });
+    expect(open).toMatchObject({ brassEdge: true, edge: 'solid', brassFill: false, struck: false });
+    expect(closed).toMatchObject({ struck: true, edge: 'dashed', brassEdge: false, brassFill: false });
   });
 
   test('on a buying day today is the filled mark, and a session gone by is told apart from one to come', async ({ page }) => {
@@ -633,10 +660,11 @@ test.describe('the buying window', () => {
   });
 
   test('the light color scheme keeps the same marks', async ({ page }) => {
+    await page.clock.setSystemTime(new Date('2027-02-02T09:00:00Z'));
     await page.goto('./?demo=1');
     await page.evaluate(() => document.documentElement.setAttribute('data-scheme', 'light'));
-    const [next, open, , , , closed] = await drawn(page);
-    expect(next).toMatchObject({ brassFill: true, inkText: true });
+    const [, today, open, , , closed] = await drawn(page);
+    expect(today).toMatchObject({ brassFill: true, inkText: true });
     expect(open).toMatchObject({ brassEdge: true, brassFill: false });
     expect(closed).toMatchObject({ struck: true, edge: 'dashed' });
   });
@@ -733,13 +761,13 @@ test.describe('install', () => {
     await expect(steps).toBeVisible({ timeout: 8000 });
     await expect(steps).toContainText('Open CapitalOS from the Home Screen and set it up there.');
     await steps.getByRole('button', { name: 'Close' }).click();
-    await page.getByRole('link', { name: 'Status' }).click();
+    await page.getByRole('link', { name: 'Info' }).click();
     await page.getByRole('button', { name: 'Leave the Demo' }).click();
     await expect(page.locator('[data-install-first]')).toContainText('add CapitalOS to the Home Screen first');
     await page.goto('./?demo=1');
     await page.waitForTimeout(4000);
     await expect(page.locator('.install')).toHaveCount(0);
-    await page.getByRole('link', { name: 'Status' }).click();
+    await page.getByRole('link', { name: 'Info' }).click();
     await page.getByRole('button', { name: 'Add to Home Screen' }).click();
     await expect(page.getByRole('dialog', { name: 'Add to Home Screen' })).toBeVisible();
     await context.close();

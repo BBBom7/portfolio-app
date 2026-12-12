@@ -55,6 +55,20 @@ test('a holiday that falls on the weekend is not named twice', () => {
   assert.equal(buyingWindow('2027-05-03', ['2027-05-01', '2027-05-03']).caption, 'May. London is closed on the 3rd and the weekend.');
 });
 
+test('a named month is shown whatever the date: a late month shows its own window, all gone by', () => {
+  const late = buyingWindow('2027-02-10', [], '2027-02');
+  assert.equal(late.ym, '2027-02');
+  assert.deepEqual(kinds(late), ['past', 'past', 'past', 'past', 'past', 'closed', 'closed']);
+  assert.equal(late.label, 'February 1 to 7. London is closed on the weekend. No session is left in this window.');
+  // done early in the month: next month's window, with its first session marked
+  const next = buyingWindow('2027-02-03', [], '2027-03');
+  assert.equal(next.ym, '2027-03');
+  assert.deepEqual(kinds(next), ['next', 'open', 'open', 'open', 'open', 'closed', 'closed']);
+  assert.equal(next.nextDay, 'Monday, March 1');
+  assert.equal(buyingWindow('2027-03-07', []).nextDay, null);
+  assert.throws(() => buyingWindow('2027-02-10', [], 'March'), /month/);
+});
+
 test('a date that is not a date is refused', () => {
   assert.throws(() => buyingWindow('today', []), /date/);
 });

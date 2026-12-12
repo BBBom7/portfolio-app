@@ -78,7 +78,7 @@ export function linePath(values, { width, height, pad = 2, min, max }) {
  * @param {Array<{ ticker: string }>} o.plan
  * @param {{ funds: Record<string, Array<[string, number, number, ...unknown[]]>> }} o.prices
  * @param {Array<{ ticker: string, shares?: number, [more: string]: unknown }>} o.holdings  shares held before any recorded purchase
- * @param {Array<{ ticker: string, date?: string, shares?: number, price?: number, fee?: number, [more: string]: unknown }>} o.buys
+ * @param {Array<{ ticker: string, [more: string]: unknown }>} o.buys   each with a date, shares, a price and a fee
  * @returns {{ points: Array<{ date: string, value: number }>, purchases: Array<{ date: string, index: number, usd: number }> }}
  */
 export function valueSeries({ plan, prices, holdings, buys }) {
@@ -99,7 +99,7 @@ export function valueSeries({ plan, prices, holdings, buys }) {
   const shares = {};
   /** @type {Record<string, number>} */
   const last = {};
-  for (const h of holdings) shares[h.ticker] = (shares[h.ticker] || 0) + (Number(h.shares) || 0);
+  for (const held of holdings) shares[held.ticker] = (shares[held.ticker] || 0) + (Number(held.shares) || 0);
   /** @type {Array<{ date: string, value: number }>} */
   const points = [];
   /** @type {Array<{ date: string, index: number, usd: number }>} */
@@ -138,4 +138,28 @@ export function bandPaths(rows, { width, height, pad = 2 }) {
   const high = linePath(rows.map((r) => r.high), box), low = linePath(rows.map((r) => r.low), box);
   const back = [...low.points].reverse().map((p) => `L${p.x} ${p.y}`).join('');
   return { max, band: `${high.line}${back}Z`, mid: linePath(rows.map((r) => r.mid), box).line, putIn: linePath(rows.map((r) => r.put_in), box).line };
+}
+
+/**
+ * How much the portfolio's value moved over the last day, and over the month so far, apart from money paid
+ * in: the change in value less the cost of the purchases made in that time. The day is the last day with a
+ * price against the one before it. The month is the last day against the last day of the month before.
+ *
+ * @param {ReturnType<typeof valueSeries>} series
+ * @returns {{ day: Move | null, month: Move | null }}
+ *
+ * @typedef {{ usd: number, from: string, to: string, paidIn: number, fromValue: number, toValue: number }} Move
+ */
+export function moves({ points, purchases }) {
+  const last = points.length - 1;
+  /** @param {number} from the index of the day compared against */
+  const since = (from) => {
+    const paidIn = purchases.filter((p) => p.index > from).reduce((sum, p) => sum + p.usd, 0);
+    return { usd: points[last].value - points[from].value - paidIn, from: points[from].date, to: points[last].date, paidIn, fromValue: points[from].value, toValue: points[last].value };
+  };
+  if (last < 1) return { day: null, month: null };
+  const thisMonth = points[last].date.slice(0, 7);
+  let before = -1;
+  for (let i = last; i >= 0; i--) if (points[i].date.slice(0, 7) < thisMonth) { before = i; break; }
+  return { day: since(last - 1), month: before >= 0 ? since(before) : null };
 }

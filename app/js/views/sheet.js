@@ -23,6 +23,16 @@ export function settle({ dy, vy, height }) {
 
 let serial = 0;
 
+/** Where sheets are put, and what they cover. The app sets both once; a sheet may name its own. */
+export const sheets = { host: /** @type {Element | null} */ (null), behind: /** @type {Element | null} */ (null) };
+/** The open sheets' own "close at once" functions. */
+const open = new Set();
+
+/** Closes every open sheet at once, with no slide: used when the app locks, or leaves the screen under them. */
+export function closeSheets() {
+  for (const shut of [...open]) shut();
+}
+
 /**
  * Opens a sheet over the page.
  *
@@ -30,13 +40,15 @@ let serial = 0;
  * @param {string} o.title
  * @param {Node | Node[]} o.content
  * @param {Element | null} [o.behind]   what the sheet covers; it cannot be reached while the sheet is open
+ * @param {Element | null} [o.host]     where the sheet is put: the app's own root, so that it is covered and
+ *   cleared with everything else
  * @param {HTMLElement | null} [o.opener]  what opened the sheet; the focus goes back to it. Safari does not focus
  *   a button when it is tapped, so the button is named here and not read from where the focus was
  * @param {() => void} [o.onClose]
  * @param {string} [o.id]               a name the tests can find the sheet by
  * @returns {{ el: HTMLElement, body: HTMLElement, close: () => void }}
  */
-export function openSheet({ title, content, behind = null, opener = null, onClose, id }) {
+export function openSheet({ title, content, behind = sheets.behind, host = sheets.host, opener = null, onClose, id }) {
   const titleId = `sheet-title-${++serial}`;
   opener ??= document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
   const body = h('div', { class: 'sheet-body' }, content);
@@ -47,14 +59,17 @@ export function openSheet({ title, content, behind = null, opener = null, onClos
   const layer = h('div', { class: 'sheet-layer', 'data-sheet': id ?? '' }, h('div', { class: 'sheet-scrim', onclick: () => close() }), sheet);
   let closed = false;
 
+  let gone = false;
+  const done = () => { if (gone) return; gone = true; open.delete(shut); layer.remove(); if (opener?.isConnected) opener.focus(); onClose?.(); };
+  /** At once, with no slide. */
+  const shut = () => { closed = true; document.removeEventListener('keydown', onKey); behind?.removeAttribute('inert'); done(); };
+
   function close() {
     if (closed) return;
     closed = true;
     document.removeEventListener('keydown', onKey);
     behind?.removeAttribute('inert');
     layer.classList.add('closing');
-    let gone = false;
-    const done = () => { if (gone) return; gone = true; layer.remove(); opener?.focus(); onClose?.(); };
     // With motion switched off there is no slide to wait for.
     if (getComputedStyle(sheet).transitionDuration === '0s') done();
     else { sheet.addEventListener('transitionend', done, { once: true }); setTimeout(done, 400); }
@@ -93,7 +108,8 @@ export function openSheet({ title, content, behind = null, opener = null, onClos
 
   document.addEventListener('keydown', onKey);
   behind?.setAttribute('inert', '');
-  document.body.append(layer);
+  open.add(shut);
+  (host ?? document.body).append(layer);
   layer.getBoundingClientRect();   // settle the starting place below the screen, so the sheet rises
   layer.classList.add('open');
   sheet.focus();

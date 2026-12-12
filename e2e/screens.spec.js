@@ -1,0 +1,282 @@
+// The six screens as B uses them: every Phase 3 function reachable, every figure opening what is behind it,
+// the month's orders ticked off from the sheet, and the deferred minors M2 and M8.
+import { readFileSync } from 'node:fs';
+import { test, expect, app, setUp, unlock, setHidden, choosePassphrase, enterToken, demo, VALUE, NOW, TOKEN } from './helpers.js';
+import { demoFiles } from '../app/js/demo.js';
+import { compute } from '../app/js/model.js';
+import { usd } from '../app/js/format.js';
+
+/** @typedef {import('@playwright/test').Page} Page */
+
+const BUY_DAY = '2027-02-02T09:00:00Z';
+const fact = (/** @type {Page} */ page, /** @type {string} */ id) => page.locator(`[data-fact="${id}"]`);
+const tab = (/** @type {Page} */ page, /** @type {string} */ name) => page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name });
+const dialog = (/** @type {Page} */ page) => page.getByRole('dialog');
+
+test.describe('the screen map', () => {
+  test('five tabs open the five screens, and the addresses of the Phase 3 screens still land on their new homes', async ({ page }) => {
+    await page.goto('./?demo=1');
+    for (const [name, view] of [['Portfolio', 'portfolio'], ['Dips', 'dips'], ['Activity', 'activity'], ['Info', 'info'], ['Today', 'today']]) {
+      await tab(page, name).click();
+      await expect(page.locator(`[data-view="${view}"]`)).toBeVisible();
+      await expect(tab(page, name)).toHaveAttribute('aria-current', 'page');
+      await expect(page.locator('.tabs [aria-current="page"]')).toHaveCount(1);
+    }
+    for (const [old, view] of [['holdings', 'portfolio'], ['purchases', 'activity'], ['status', 'info']]) {
+      await page.evaluate((hash) => { location.hash = hash; }, old);
+      await expect(page.locator(`[data-view="${view}"]`)).toBeVisible();
+    }
+    // adding and editing a purchase belong to Activity
+    await page.evaluate(() => { location.hash = 'purchase/new'; });
+    await expect(page.locator('[data-view="purchase"]')).toBeVisible();
+    await expect(tab(page, 'Activity')).toHaveAttribute('aria-current', 'page');
+  });
+
+  test('every Phase 3 function is still within reach of the Info screen and the unlock screen', async ({ page }) => {
+    const words = await setUp(page);
+    await tab(page, 'Info').click();
+    for (const name of ['Sync Now', 'Add to Home Screen', 'Replace Token', 'Lock', 'Open the Demo', 'Rules', 'Glossary']) await expect(page.getByRole('button', { name, exact: true })).toBeVisible();
+    for (const id of ['prices-as-of', 'last-job', 'last-sync', 'waiting', 'token-age', 'stale', 'held', 'review', 'rules-version', 'app-commit', 'monthly']) await expect(fact(page, id)).toBeVisible();
+    await expect(page.getByText('General information, not financial advice.')).toBeVisible();
+    await page.getByRole('button', { name: 'Lock' }).click();
+    await expect(page.locator('[data-screen="unlock"]')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Start Over' })).toBeVisible();
+    await unlock(page, words);
+    await expect(fact(page, 'value')).toHaveText(VALUE);
+  });
+});
+
+test.describe('figures', () => {
+  test('every figure on every screen opens a sheet with its inputs, the rule in a sentence, and a link to the rule', async ({ page }) => {
+    await page.clock.setSystemTime(new Date(BUY_DAY));
+    await page.goto('./?demo=1');
+    let opened = 0;
+    for (const name of ['Today', 'Portfolio', 'Dips', 'Activity']) {
+      await tab(page, name).click();
+      await expect(page.locator(`[data-view="${name.toLowerCase()}"]`)).toBeVisible();
+      const figures = page.locator('main').locator('.figure-button, .row-button[aria-haspopup], .chart-button');
+      const count = await figures.count();
+      expect(count, `${name} has no figure to open`).toBeGreaterThan(0);
+      for (let i = 0; i < count; i++) {
+        await figures.nth(i).click();
+        const sheet = dialog(page);
+        await expect(sheet).toBeVisible();
+        expect(await sheet.locator('.fact').count(), `${name}, figure ${i + 1}: no inputs`).toBeGreaterThan(0);
+        for (const value of await sheet.locator('.fact dd').allTextContents()) expect(value.trim(), `${name}, figure ${i + 1}: an input is empty`).not.toBe('');
+        await expect(sheet.locator('.behind-rule')).not.toBeEmpty();
+        const link = sheet.locator('a.rule-link');
+        await expect(link).toHaveAttribute('href', /^RULES\.md#\d+-[a-z-]+$/);   // on the published site, the same page in the app's repository
+        await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+        await expect(link).toHaveText(/^Rule \d+: /);
+        await page.keyboard.press('Escape');
+        await expect(sheet).toHaveCount(0);
+        opened += 1;
+      }
+    }
+    expect(opened).toBeGreaterThan(20);
+  });
+
+  test('the portfolio value shows what makes it up, and the month\'s total shows its purchases', async ({ page }) => {
+    await page.clock.setSystemTime(new Date(BUY_DAY));
+    await page.goto('./?demo=1');
+    const files = demoFiles(BUY_DAY), result = compute(files, files.buys, BUY_DAY).result;
+    await page.getByRole('button', { name: `Portfolio value, ${usd(result.summary[0].total)}` }).click();
+    const sheet = dialog(page);
+    await expect(sheet).toHaveAccessibleName('Portfolio Value');
+    for (const p of result.positions.filter((x) => x.shares > 0)) await expect(sheet.locator('.fact', { hasText: `${p.ticker}:` }).locator('dd')).toHaveText(usd(p.value));
+    await expect(sheet.locator('.fact', { hasText: 'Total' }).locator('dd')).toHaveText(usd(result.summary[0].total));
+    await expect(sheet.locator('.fact', { hasText: 'Prices From' }).locator('dd')).toHaveText('01 Feb 2027');
+    await page.keyboard.press('Escape');
+
+    await tab(page, 'Activity').click();
+    const december = files.buys.filter((/** @type {any} */ b) => b.date.startsWith('2026-12'));
+    const total = december.reduce((/** @type {number} */ sum, /** @type {any} */ b) => sum + b.shares * b.price + b.fee, 0);
+    await expect(fact(page, 'month-2026-12')).toHaveText(usd(total));
+    await fact(page, 'month-2026-12').click();
+    await expect(dialog(page).locator('.fact')).toHaveCount(december.length + 1);
+  });
+});
+
+test.describe('the month\'s orders', () => {
+  test('an order ticked on the sheet is a purchase at its limit, sent to GitHub; unticked, it is taken back', async ({ page, github }) => {
+    await page.clock.setSystemTime(new Date(BUY_DAY));
+    const files = demoFiles(BUY_DAY);
+    for (const [name, path] of [['prices', 'data/prices.json'], ['status', 'data/status.json'], ['buys', 'data/buys.json']]) github.setFile(path, files[name]);
+    await setUp(page);
+    const orders = compute(files, files.buys, BUY_DAY).result.buy_plan;
+    await expect(fact(page, 'state')).toHaveText('Buy now');
+    await expect(page.locator('[data-order]')).toHaveCount(orders.length);
+    await page.getByRole('button', { name: 'See Orders' }).click();
+    const sheet = dialog(page);
+    await expect(sheet).toHaveAccessibleName('February Orders');
+    await expect(page.locator('.shell')).toHaveAttribute('inert', '');
+
+    const first = orders[0], ticket = sheet.locator(`[data-ticket="${first.ticker}"]`);
+    await ticket.getByRole('checkbox').check();
+    await expect.poll(() => github.log.filter((r) => r.method === 'PUT').length).toBe(1);
+    const stored = /** @type {any[]} */ (github.file('data/buys.json'));
+    const mine = stored.find((b) => b.ticker === first.ticker && b.date === '2027-02-02');
+    expect(mine).toMatchObject({ shares: first.shares, price: first.limit, how: 'filled', fee: files.settings.fee_per_order_usd });
+    // the sheet is still open, the ticket is ticked, and the rest of the list stays put
+    await expect(sheet).toBeVisible();
+    await expect(ticket).toHaveClass(/is-filled/);
+    for (const o of orders.slice(1)) await expect(sheet.locator(`[data-ticket="${o.ticker}"] [data-copy="quantity"] [data-value]`)).toHaveText(String(o.shares));
+
+    await ticket.getByRole('checkbox').uncheck();
+    await expect.poll(() => (/** @type {any[]} */ (github.file('data/buys.json'))).some((b) => b.id === mine.id)).toBe(false);
+
+    await sheet.getByRole('button', { name: 'All Filled' }).click();
+    await expect.poll(() => (/** @type {any[]} */ (github.file('data/buys.json'))).filter((b) => b.date === '2027-02-02' && b.how === 'filled').length).toBe(orders.length);
+    await sheet.getByRole('button', { name: 'Close' }).click();
+    await expect(fact(page, 'state')).toHaveText('Done for February');
+    await expect(page.locator('[data-order]')).toHaveCount(0);
+    // opened again, the sheet shows this month's filled orders, ticked
+    await tab(page, 'Activity').click();
+    await expect(page.locator('[data-month="2027-02"] [data-purchase]')).toHaveCount(orders.length);
+  });
+
+  test('the sheet never outlives the screen under it: it is covered while the page is hidden, and gone after a lock', async ({ page }) => {
+    await page.clock.setSystemTime(new Date(BUY_DAY));
+    await page.goto('./?demo=1');
+    await page.getByRole('button', { name: 'See Orders' }).click();
+    await expect(dialog(page)).toBeVisible();
+    await setHidden(page, true);
+    await expect(page.locator('[data-cover]')).toBeVisible();
+    await expect(dialog(page)).toBeHidden();
+    await setHidden(page, false);
+    await expect(dialog(page)).toBeVisible();
+    // leaving the screen closes it
+    await page.evaluate(() => { location.hash = 'info'; });
+    await expect(dialog(page)).toHaveCount(0);
+    await expect(page.locator('.shell')).not.toHaveAttribute('inert', '');
+  });
+
+  test('a lock while the sheet is open leaves no figure on the unlock screen', async ({ page }) => {
+    await page.clock.setSystemTime(new Date(BUY_DAY));
+    await setUp(page);
+    await tab(page, 'Portfolio').click();
+    await page.locator('[data-holding]').first().getByRole('button').click();
+    await expect(dialog(page)).toBeVisible();
+    await setHidden(page, true);
+    await page.clock.fastForward('05:01');
+    await setHidden(page, false);
+    await expect(page.locator('[data-screen="unlock"]')).toBeVisible();
+    await expect(dialog(page)).toHaveCount(0);
+    await expect(page.locator('[data-fact], [data-holding], .sheet-layer')).toHaveCount(0);
+  });
+});
+
+test.describe('dips', () => {
+  test('a dip shows its gauge, the other period, the capped extra and its shares; "I Bought Some" starts a dip-bonus purchase for that fund', async ({ page }) => {
+    await page.clock.setSystemTime(new Date(BUY_DAY));
+    await page.goto('./?demo=1');
+    const files = demoFiles(BUY_DAY), dips = compute(files, files.buys, BUY_DAY).result.dips;
+    expect(dips.length).toBeGreaterThan(0);
+    await tab(page, 'Dips').click();
+    await expect(fact(page, 'dips-state')).toHaveText(`${dips.length} dips open`);
+    const d = dips[0], card = page.locator(`[data-dip="${d.ticker}"]`);
+    await expect(card).toContainText(d.level_name);
+    await expect(card.locator('.gauge')).toBeVisible();
+    await expect(card.locator('[data-extra]')).toHaveText(d.no_extra ? 'None: near twice its target' : `${usd(d.range_low, 0)} to ${usd(d.range_high, 0)}`);
+    await card.getByRole('button', { name: 'I Bought Some' }).click();
+    await expect(page.locator('[data-view="purchase"]')).toBeVisible();
+    await expect(page.getByLabel('Fund')).toHaveValue(d.ticker);
+    await expect(page.getByLabel('Type')).toHaveValue('bonus');
+    // the fund is carried in the app, never in the address
+    expect(page.url()).not.toContain(d.ticker);
+    expect(new URL(page.url()).hash).toBe('#purchase/new');
+  });
+
+  test('M8: a dip whose alert the jobs hold back says so, with the reason', async ({ page, github }) => {
+    const dips = compute(demo, demo.buys, NOW).result.dips;
+    expect(dips.length).toBe(2);
+    github.setFile('data/status.json', { ...demo.status, stale: [dips[0].ticker], held: [{ symbol: dips[1].ticker, date: '2027-02-09', close: 8.1, previousClose: 10.4 }] });
+    await setUp(page);
+    await tab(page, 'Dips').click();
+    await expect(page.locator(`[data-dip="${dips[0].ticker}"] [data-held]`)).toHaveText('No alert is sent for this fund: its price is stale.');
+    await expect(page.locator(`[data-dip="${dips[1].ticker}"] [data-held]`)).toHaveText('No alert is sent for this fund: a large move in its price waits for a second reading.');
+    // a note in the neutral colors with an icon, never brass
+    await expect(page.locator(`[data-dip="${dips[0].ticker}"] [data-held] svg`)).toHaveCount(1);
+  });
+
+  test('with no dip open, Dips says so and Today shows no dips block or dot', async ({ page, github }) => {
+    // prices that have not fallen: every fund's series is flattened to its last close
+    const flat = { ...demo.prices, funds: Object.fromEntries(Object.entries(demo.prices.funds).map(([t, rows]) => [t, /** @type {any[]} */ (rows).map((r) => [r[0], /** @type {any[]} */ (rows).at(-1)[2], /** @type {any[]} */ (rows).at(-1)[2], r[3]])])) };
+    github.setFile('data/prices.json', flat);
+    await setUp(page);
+    await expect(page.locator('.dips-block')).toHaveCount(0);
+    await expect(page.locator('.tab-dot')).toHaveCount(0);
+    await tab(page, 'Dips').click();
+    await expect(fact(page, 'dips-state')).toHaveText('No dip open');
+    await expect(page.locator('[data-dip]')).toHaveCount(0);
+  });
+});
+
+test.describe('the demo', () => {
+  test('M2: opening the demo from the unlocked app takes the real figures off the screen before the demo is drawn', async ({ page, github }) => {
+    // real figures that differ from the demo's own
+    github.setFile('data/holdings.json', [{ ticker: 'DEMA', shares: 1000 }]);
+    await page.goto('./');
+    await choosePassphrase(page);
+    await enterToken(page, TOKEN);
+    await expect(app(page)).toBeVisible();
+    await expect(fact(page, 'value')).not.toHaveText(VALUE);
+    const real = await fact(page, 'value').textContent();
+    expect(real).not.toBe(VALUE);
+    await tab(page, 'Info').click();
+    // every state the page passes through after the tap is recorded
+    await page.evaluate((value) => {
+      const seen = /** @type {string[]} */ ([]);
+      Object.assign(window, { seen });
+      const note = () => { const text = document.body.innerText; seen.push(`${text.includes(String(value)) ? 'real' : 'none'}:${document.querySelector('[data-demo]') ? 'demo' : 'plain'}`); };
+      new MutationObserver(note).observe(document.getElementById('app') ?? document.body, { childList: true, subtree: true, characterData: true });
+      document.addEventListener('click', note, true);
+    }, real);
+    await page.getByRole('button', { name: 'Open the Demo' }).click();
+    await expect(page.locator('[data-demo]')).toBeVisible();
+    await expect(fact(page, 'value')).toHaveText(VALUE);
+    const seen = await page.evaluate(() => /** @type {any} */ (window).seen);
+    // after the tap itself, the real value is never on screen again
+    expect(seen.slice(1).filter((/** @type {string} */ s) => s.startsWith('real'))).toEqual([]);
+  });
+});
+
+test.describe('official logos in the app', () => {
+  const KEY = 'pk_' + 'screenstest0001';
+
+  test('with a key and a domain in the badges file, logos show; the switch on Info turns them off, and stays off', async ({ page, context, github, seen }) => {
+    seen.expected.push('img.logo.dev');
+    const asked = /** @type {string[]} */ ([]);
+    const picture = readFileSync(new URL('../app/icons/favicon-32.png', import.meta.url));
+    await context.route('https://img.logo.dev/**', async (route) => { asked.push(route.request().url()); await route.fulfill({ status: 200, contentType: 'image/png', body: picture, headers: { 'access-control-allow-origin': '*' } }); });
+    github.setFile('data/badges.json', { logos: { key: KEY }, funds: { ...demo.badges.funds, DEMA: { ...demo.badges.funds.DEMA, domain: 'issuer-a.example' } } });
+    const words = await setUp(page);
+    await tab(page, 'Portfolio').click();
+    const mark = page.locator('[data-holding="DEMA"] [data-badge="DEMA"]');
+    await expect(mark).toHaveAttribute('data-logo', 'shown');
+    expect(new Set(asked)).toEqual(new Set([`https://img.logo.dev/issuer-a.example?token=${KEY}&size=96&format=webp&fallback=404`]));
+
+    await tab(page, 'Info').click();
+    const logos = page.getByRole('switch', { name: /Official Logos/ });
+    await expect(logos).toBeChecked();
+    await logos.uncheck();
+    asked.length = 0;
+    await tab(page, 'Portfolio').click();
+    await expect(page.locator('[data-holding="DEMA"] [data-badge="DEMA"]')).toBeVisible();
+    await expect(page.locator('.badge img')).toHaveCount(0);
+    // the choice is kept on the phone
+    await page.reload();
+    await unlock(page, words);
+    await tab(page, 'Portfolio').click();
+    await expect(page.locator('[data-holding="DEMA"]')).toBeVisible();
+    await expect(page.locator('.badge img')).toHaveCount(0);
+    expect(asked).toEqual([]);
+  });
+
+  test('without a key the switch is not offered, and the demo asks the logo service nothing', async ({ page }) => {
+    await page.goto('./?demo=1');
+    for (const name of ['Portfolio', 'Activity', 'Dips']) { await tab(page, name).click(); await expect(page.locator('.badge').first()).toBeVisible(); await expect(page.locator('.badge img')).toHaveCount(0); }
+    await tab(page, 'Info').click();
+    await expect(page.getByRole('switch')).toHaveCount(0);
+  });
+});

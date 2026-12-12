@@ -1,40 +1,73 @@
 /**
- * Today: the month's state and amount, the orders, the portfolio value and the dips, all from one engine run.
+ * Today: the decision in a few words with the buying window under it. When a buy is due, the orders with
+ * their total and one button. Always: the portfolio's value with the day's and the month's move, and the
+ * open dips.
  *
  * @module app/views/today
  */
-import { h, fact } from '../dom.js';
-import { dayMarks } from './daymarks.js';
+import { h } from '../dom.js';
 import { usd, shares, percent, day } from '../format.js';
+import { buyingWindow } from '../window.js';
+import { decisionHeader } from './header.js';
+import { figure } from './figure.js';
+import { roll } from './roll.js';
+import { arrow } from './icons.js';
+import { sparkline, chartSpan } from './charts.js';
+import { dipCard } from './gauge.js';
 
-/** @import { Result, Dip } from '../../../engine/types.js' */
+/** @import { Result, Action, Order, OrderTotal } from '../../../engine/types.js' */
+/** @import { Move, valueSeries } from '../chart.js' */
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const MINUS = '\u2212';
+
+/** @param {string} ym YYYY-MM @returns {string} the month after */
+export const monthAfter = (ym) => {
+  const y = Number(ym.slice(0, 4)), m = Number(ym.slice(5, 7));
+  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`;
+};
 
 /**
- * @param {Result['action'][0]} action
- * @returns {string} the month's state as a heading
+ * The decision, in words. A month that is done looks ahead to next month's window; any other state shows
+ * this month's own.
+ *
+ * @param {Action} action
+ * @param {Order[]} orders
+ * @param {OrderTotal | undefined} total
+ * @param {string[]} holidays
+ * @returns {{ decision: string, detail: string, month: string, buy: boolean }}
  */
-export function stateLabel(action) {
-  const month = MONTHS[Number(action.ym.slice(5, 7)) - 1];
-  switch (action.state) {
-    case 'first': return 'First Purchase Due';
-    case 'due': return 'Monthly Purchase Due';
-    case 'late': return 'Monthly Purchase Late';
-    case 'partial': return 'Monthly Purchase Part Done';
-    default: return `Done for ${month}`;
+export function decide(action, orders, total, holidays) {
+  const name = MONTHS[Number(action.ym.slice(5, 7)) - 1];
+  if (action.state === 'done') {
+    const month = monthAfter(action.ym), next = buyingWindow(action.today_iso, holidays, month).nextDay;
+    return { decision: `Done for ${name}`, detail: next ? `Next buying day is ${next}.` : '', month, buy: false };
   }
+  const sized = total && orders.length > 0
+    ? `${orders.length} ${orders.length === 1 ? 'order' : 'orders'}, ${usd(total.spend + total.fees, 0)} with fees.`
+    : 'No order fits the amount left.';
+  const lead = action.state === 'late' ? 'The window closed on the 7th. ' : action.state === 'first' ? 'First purchase. ' : action.state === 'partial' ? `${usd(action.amount_usd, 0)} left. ` : '';
+  return { decision: action.state === 'partial' ? 'Buy the rest' : 'Buy now', detail: `${lead}${sized}`, month: action.ym, buy: true };
 }
 
-/** @param {Dip} d */
-function dipLine(d) {
-  const drop = `${d.set_by === '1m' ? 'One-month' : 'Three-month'} drop ${d.set_drop.toFixed(1)}%`;
-  const extra = d.no_extra
-    ? 'No extra suggested: the fund is near twice its target.'
-    : `Suggested extra ${usd(d.range_low, 0)} to ${usd(d.range_high, 0)}, limit ${usd(d.limit)}.`;
-  return h('li', { 'data-dip': d.ticker },
-    h('strong', { text: `${d.ticker} ${d.label ?? ''}`.trim() }),
-    h('span', { text: `${d.level_name}. ${drop}. ${extra}${d.on_orders ? ' Also on this month\u2019s orders.' : ''}` }));
+/**
+ * A move in value, with its sign, an arrow and its color: never color alone.
+ * @param {Move} move
+ * @param {string} over  "today", "this month"
+ * @param {string} id
+ */
+function moveFigure(move, over, id) {
+  const up = move.usd >= 0;
+  return figure([arrow(up ? 'up' : 'down'), `${up ? '+' : MINUS}${usd(Math.abs(move.usd))} ${over}`], () => ({
+    title: over === 'today' ? 'Move Today' : 'Move This Month',
+    inputs: [
+      [`Value on ${day(move.to)}`, usd(move.toValue)], [`Value on ${day(move.from)}`, usd(move.fromValue)],
+      ['Paid In Since Then', usd(move.paidIn)],
+      ['Move', `${up ? '+' : MINUS}${usd(Math.abs(move.usd))}`],
+    ],
+    note: 'The change in value between the two closes, less what was paid in for purchases since the first of them.',
+    rule: 'totals',
+  }), { id, class: up ? 'move gain' : 'move loss' });
 }
 
 /**
@@ -42,27 +75,61 @@ function dipLine(d) {
  * @param {Result | null} o.result
  * @param {string | null} o.asOf  the close date of the prices
  * @param {string[]} o.holidays   London market holidays
+ * @param {ReturnType<typeof valueSeries>} o.series  the portfolio's value day by day
+ * @param {{ day: Move | null, month: Move | null }} o.moves
+ * @param {(ticker: string, size?: number) => Node | null} o.badge
+ * @param {(opener: HTMLElement) => void} o.onSeeOrders
  * @returns {HTMLElement}
  */
-export function todayView({ result, asOf, holidays }) {
-  if (!result) return h('section', { 'data-view': 'today' }, h('h2', { text: 'Today' }), h('p', { text: 'The data has not been loaded on this phone yet.' }));
-  const action = result.action[0], summary = result.summary[0], total = result.order_total[0];
-  const open = action.state !== 'done';
+export function todayView({ result, asOf, holidays, series, moves, badge, onSeeOrders }) {
+  if (!result) return h('section', { 'data-view': 'today' }, h('h2', { class: 'screen-title', text: 'Today' }), h('p', { text: 'The data has not been loaded on this phone yet.' }));
+  const action = result.action[0], summary = result.summary[0], total = result.order_total[0], orders = result.buy_plan;
+  const d = decide(action, orders, total, holidays);
+
+  const hero = h('span', { class: d.buy ? 't-hero compact' : 't-hero' });
+  roll(hero, usd(summary.total), 'value');
+  const last = series.points.slice(-30);
+
   return h('section', { 'data-view': 'today' },
-    h('h2', { 'data-fact': 'state', text: stateLabel(action) }),
-    dayMarks({ today: action.today_iso, holidays }),
-    h('dl', { class: 'facts' },
-      fact(open ? 'Amount to Invest' : 'Monthly Amount', usd(action.amount_usd, 0), 'amount'),
-      fact('Portfolio Value', usd(summary.total), 'value'),
-      fact('Gain', `${usd(summary.gain)} (${percent(summary.gain_pct)})`),
-      fact('Prices As Of', day(asOf), 'prices-as-of')),
-    open && result.buy_plan.length > 0 && h('section', null,
-      h('h3', { text: 'Orders' }),
-      h('ul', { class: 'rows' }, result.buy_plan.map((o) => h('li', { 'data-order': o.ticker },
-        h('strong', { text: `${o.ticker} ${o.label ?? ''}`.trim() }),
-        h('span', { text: `${shares(o.shares)} shares, limit ${usd(o.limit)}, cost ${usd(o.cost)}` })))),
-      total && h('p', { text: `Total ${usd(total.spend)} including ${usd(total.fees)} in fees. ${usd(total.left)} left over.` })),
-    result.dips.length > 0 && h('section', null,
-      h('h3', { text: 'Dip Watch' }),
-      h('ul', { class: 'rows' }, result.dips.map(dipLine))));
+    decisionHeader({ date: action.today, pricesFrom: asOf ? day(asOf) : '', decision: d.decision, detail: d.detail, today: action.today_iso, holidays, month: d.month }),
+
+    d.buy && orders.length > 0 && h('section', { class: 'card orders-card', 'aria-label': 'Orders' },
+      h('ul', { class: 'order-rows' }, orders.map((o) => h('li', { 'data-order': o.ticker },
+        h('div', { class: 'fund-id' }, badge(o.ticker, 36), h('span', { class: 'fund-names' }, h('strong', { text: o.ticker }), o.label && h('span', { class: 'quiet small', text: o.label }))),
+        h('p', { class: 'order-sum' },
+          figure(usd(o.cost), () => ({
+            title: `${o.ticker} Order`,
+            inputs: [['Shares', shares(o.shares)], [`Price on ${day(asOf)}`, usd(o.price, 4)], ['Limit', usd(o.limit)], ['Cost', usd(o.cost)]],
+            rule: 'orders',
+          }), { class: 'strong' }),
+          h('span', { class: 'quiet small', text: `${shares(o.shares)} \u00d7 ${usd(o.limit)}` }))))),
+      total && h('p', { class: 'orders-foot' },
+        h('span', { class: 'quiet', text: `Fees about ${usd(total.fees)}` }),
+        h('span', null, h('span', { class: 'quiet', text: 'Total ' }), figure(usd(total.spend + total.fees), () => ({
+          title: 'Order Total',
+          inputs: [['Amount to Invest', usd(total.amount)], ['Cost of the Orders', usd(total.spend)], ['Fees', usd(total.fees)], ['Total', usd(total.spend + total.fees)], ['Left Over', usd(total.left)]],
+          rule: 'orders',
+        }), { id: 'orders-total', class: 'strong' }))),
+      h('button', { type: 'button', class: 'primary', 'data-open': 'orders', text: 'See Orders', onclick: (/** @type {Event} */ e) => onSeeOrders(/** @type {HTMLElement} */ (e.currentTarget)) })),
+
+    h('section', { class: 'value-block' },
+      h('p', { class: 'quiet label', text: 'Portfolio value' }),
+      h('div', { class: 'value-row' },
+        figure(hero, () => ({
+          title: 'Portfolio Value',
+          inputs: [
+            ...result.positions.filter((p) => p.shares > 0).map((p) => /** @type {[string, string]} */ ([`${p.ticker}: ${shares(p.shares)} \u00d7 ${usd(p.price, 4)}`, usd(p.value)])),
+            ['Total', usd(summary.total)], ['Invested', usd(summary.invested)], ['Gain', `${usd(summary.gain)} (${percent(summary.gain_pct)})`], ['Prices From', day(asOf)],
+          ],
+          rule: 'totals',
+        }), { class: 'hero-button', label: `Portfolio value, ${usd(summary.total)}` })),
+      (moves.day || moves.month) && h('p', { class: 'moves' }, moves.day && moveFigure(moves.day, 'today', 'move-day'), moves.month && moveFigure(moves.month, 'this month', 'move-month')),
+      !d.buy && last.length > 1 && sparkline(last.map((p) => p.value), `Portfolio value from ${day(last[0].date)} to ${day(last[last.length - 1].date)}`),
+      !d.buy && last.length > 1 && chartSpan(day(last[0].date), day(last[last.length - 1].date))),
+
+    result.dips.length > 0 && h('section', { class: 'dips-block' },
+      h('div', { class: 'block-head' },
+        h('h3', { text: `${result.dips.length} ${result.dips.length === 1 ? 'dip' : 'dips'} open` }),
+        h('a', { class: 'pill', href: '#dips', text: 'See Dips' })),
+      !d.buy && h('div', { class: 'dip-cards' }, result.dips.slice(0, 2).map((dip) => dipCard(dip, { href: '#dips', badge: badge(dip.ticker) })))));
 }

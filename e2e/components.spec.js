@@ -108,11 +108,12 @@ test.describe('rolling numbers', () => {
     return Math.round(-moved / (strip.getBoundingClientRect().height / 10));
   }).join(''));
 
-  test('a figure is read out whole, and each digit slides to its new place when the figure changes', async ({ page }) => {
+  test('a figure is there as plain text to be read out, and each digit slides to its new place when the figure changes', async ({ page }) => {
     await open(page);
     const first = usd(result.summary[0].total), next = usd(result.summary[0].total + 174.85);
     const hero = page.locator('[data-hero]');
-    await expect(hero).toHaveAttribute('aria-label', first);
+    await expect(hero.locator('[data-fact="hero"]')).toHaveText(first);
+    await expect(hero.locator('.roll-digits')).toHaveAttribute('aria-hidden', 'true');
     await expect(hero.locator('.roll-digit')).toHaveCount(first.replace(/\D/g, '').length);
     await expect.poll(() => settled(page)).toBe(first.replace(/\D/g, ''));
     // the cents are set smaller
@@ -120,11 +121,11 @@ test.describe('rolling numbers', () => {
     expect(sizes).toEqual([56, 28]);
 
     await page.locator('[data-next]').click();
-    await expect(hero).toHaveAttribute('aria-label', next);
+    await expect(hero.locator('[data-fact="hero"]')).toHaveText(next);
     await expect.poll(() => settled(page)).toBe(next.replace(/\D/g, ''));
     // a figure of another length is built again, not squeezed into the old one
     await page.locator('[data-next]').click();
-    await expect(hero).toHaveAttribute('aria-label', '$99.50');
+    await expect(hero.locator('[data-fact="hero"]')).toHaveText('$99.50');
     await expect(hero.locator('.roll-digit')).toHaveCount(4);
   });
 

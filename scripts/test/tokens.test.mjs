@@ -87,7 +87,6 @@ test('colors are written in tokens.css only: no other style sheet holds a color 
 // action to take. Never a warning, an error, stale data, a dip level or a gauge.
 const BRASS = new Set([
   '.wordmark span',
-  '.shell > nav a[aria-current="page"]',
   '.tab[aria-current="page"]',
   'button.primary, .button.primary',
   // the buying window: its sessions, and the buying day

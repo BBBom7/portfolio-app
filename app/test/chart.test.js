@@ -2,7 +2,7 @@
 // portfolio's value day by day. Made-up figures throughout.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { gauge, targetBar, linePath, valueSeries, bandPaths } from '../js/chart.js';
+import { gauge, targetBar, linePath, valueSeries, bandPaths, moves } from '../js/chart.js';
 
 const dip = (/** @type {object} */ o) => /** @type {any} */ ({ t1: 12, t2: 20, t3: 30, set_by: '1m', set_drop: 15, ...o });
 
@@ -93,6 +93,26 @@ test('the value line: two purchases on one day are one dot; a purchase that cann
   assert.deepEqual(v.purchases, [{ date: '2027-01-05', index: 0, usd: 63 }, { date: '2027-01-06', index: 1, usd: 5 }]);
   assert.equal(v.points[0].value, 11 + 50);
   assert.deepEqual(valueSeries({ plan: PLAN, prices: PRICES, holdings: [], buys: [] }), { points: [], purchases: [] });
+});
+
+test('the day\'s move and the month\'s move are what the value changed by, less what was paid in', () => {
+  const series = {
+    points: [{ date: '2027-01-28', value: 1000 }, { date: '2027-01-29', value: 1010 }, { date: '2027-02-01', value: 1500 }, { date: '2027-02-02', value: 1490 }],
+    purchases: [{ date: '2027-02-01', index: 2, usd: 503 }],
+  };
+  const m = moves(series);
+  // the last day against the day before: 1490 - 1500, nothing paid in that day
+  assert.deepEqual(m.day, { usd: -10, from: '2027-02-01', to: '2027-02-02', paidIn: 0, fromValue: 1500, toValue: 1490 });
+  // February so far against the last day of January: 1490 - 1010 - 503 paid in
+  assert.deepEqual(m.month, { usd: -23, from: '2027-01-29', to: '2027-02-02', paidIn: 503, fromValue: 1010, toValue: 1490 });
+});
+
+test('a purchase on the last day is not counted as a gain, and a line too short to compare gives no move', () => {
+  const bought = moves({ points: [{ date: '2027-02-01', value: 1000 }, { date: '2027-02-02', value: 1530 }], purchases: [{ date: '2027-02-02', index: 1, usd: 503 }] });
+  assert.deepEqual(bought.day, { usd: 27, from: '2027-02-01', to: '2027-02-02', paidIn: 503, fromValue: 1000, toValue: 1530 });
+  assert.equal(bought.month, null);   // no day of an earlier month to compare against
+  assert.deepEqual(moves({ points: [{ date: '2027-02-02', value: 5 }], purchases: [] }), { day: null, month: null });
+  assert.deepEqual(moves({ points: [], purchases: [] }), { day: null, month: null });
 });
 
 test('the projection band: low to high as one closed shape, the middle and the money put in as lines, on one scale', () => {

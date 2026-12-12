@@ -25,8 +25,8 @@ const plain = (n) => n.toFixed(2);
  *   the engine's orders, given the asks accepted so far
  * @property {(ticker: string) => number | null} close   a fund's last close
  * @property {Order[]} [filled]            orders already recorded this month; they open ticked
- * @property {(order: Order) => void} onFilled
- * @property {(ticker: string) => void} onUnfilled
+ * @property {(order: Order) => void | Promise<void>} onFilled    records the order as a purchase; the list is sized again once it has
+ * @property {(ticker: string) => void | Promise<void>} onUnfilled  takes that purchase back
  * @property {(ticker: string) => Node | null} [badge]
  */
 
@@ -44,8 +44,9 @@ export function ordersView(o) {
   const status = h('p', { class: 'sheet-status', role: 'status' });
   const list = h('div', { class: 'tickets' });
   const totals = h('p', { class: 'tickets-total', 'data-fact': 'orders-total' });
-  const allFilled = /** @type {HTMLButtonElement} */ (h('button', { type: 'button', class: 'primary', text: 'All Filled', onclick: () => {
-    for (const t of tickets.values()) if (!t.filled() && t.order().shares > 0) t.fill();
+  const allFilled = /** @type {HTMLButtonElement} */ (h('button', { type: 'button', class: 'primary', text: 'All Filled', onclick: async () => {
+    allFilled.disabled = true;
+    for (const t of [...tickets.values()]) if (!t.filled() && t.order().shares > 0) await t.fill();
     sized();
   } }));
 
@@ -82,7 +83,7 @@ export function ordersView(o) {
     const cost = h('strong', { class: 'ticket-cost', 'data-cost': '' });
 
     const input = /** @type {HTMLInputElement} */ (h('input', { type: 'text', inputmode: 'decimal', autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', 'aria-label': `Live ask for ${name}`, oninput: () => typed() }));
-    const tick = /** @type {HTMLInputElement} */ (h('input', { type: 'checkbox', 'aria-label': `${name} filled`, onchange: () => { if (tick.checked) fill(); else unfill(); sized(); } }));
+    const tick = /** @type {HTMLInputElement} */ (h('input', { type: 'checkbox', 'aria-label': `${name} filled`, onchange: async () => { if (tick.checked) await fill(); else await unfill(); sized(); } }));
     const note = h('p', { class: 'ticket-note', role: 'alert' });
     const use = h('button', { type: 'button', text: 'Use This Price', onclick: () => { asks[t] = /** @type {number} */ (parseAsk(input.value)); asking(null); sized(); } });
     const clear = h('button', { type: 'button', text: 'Clear', onclick: () => { input.value = ''; typed(); input.focus(); } });
@@ -144,16 +145,18 @@ export function ordersView(o) {
       else if (note.textContent === 'Nothing to buy at this price.' && order.shares > 0) note.textContent = '';
     }
 
-    function fill() {
+    // The list is sized again only after the app has recorded the change: sized sooner, the engine would
+    // still count the purchase that was just taken back, and the ticket would drop off the list.
+    async function fill() {
       if (isFilled) return;
       isFilled = true;
       asking(null);
-      o.onFilled(order);
       show(order);
+      await o.onFilled(order);
     }
-    function unfill() {
+    async function unfill() {
       isFilled = false;
-      o.onUnfilled(t);
+      await o.onUnfilled(t);
     }
 
     return { el, show, fill, filled: () => isFilled, order: () => order, hasText: () => input.value.trim() !== '' };

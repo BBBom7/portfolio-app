@@ -1,5 +1,5 @@
 /**
- * The app itself: what it holds while unlocked, and what each tap does. The screens are plain until Phase 4.
+ * The app itself: what it holds while unlocked, and what each tap does.
  *
  * While locked the app holds nothing: no key, no token and no data. Unlocking opens the encrypted copy,
  * shows it at once, and then syncs with the data repository.
@@ -13,28 +13,46 @@ import { readMeta, createVault, openVault, wipe, askToPersist } from './vault.js
 import { memoryStore } from './store.js';
 import { createGitHub, findDataRepo, tokenProblem, GitHubError } from './github.js';
 import { FILES, syncAll, readFiles, readQueue, queueOp } from './sync.js';
-import { applyOps } from './merge.js';
+import { applyOps, newId } from './merge.js';
 import { compute, canCompute, HOLIDAYS } from './model.js';
 import { demoFiles } from './demo.js';
 import { versionWarnings, tokenStatus, pricesAge } from './checks.js';
 import { watchBackground } from './lock.js';
 import { mountInstall } from './install.js';
 import { day, dayTime } from './format.js';
+import { valueSeries, moves } from './chart.js';
 import { setupScreen, tokenScreen, unlockScreen } from './views/gate.js';
 import { todayView } from './views/today.js';
 import { wordmark } from './views/brand.js';
-import { holdingsView } from './views/holdings.js';
-import { purchasesView, purchaseForm } from './views/purchases.js';
-import { statusView } from './views/status.js';
+import { portfolioView } from './views/portfolio.js';
+import { dipsView } from './views/dips.js';
+import { activityView, purchaseForm } from './views/activity.js';
+import { infoView } from './views/info.js';
+import { ordersView } from './views/tickets.js';
+import { badge } from './views/badge.js';
+import { tabLinks } from './views/tabbar.js';
+import { icon } from './views/icons.js';
+import { openSheet, closeSheets, sheets } from './views/sheet.js';
 
 /** @import { Store } from './store.js' */
 /** @import { UnlockMeta } from './vault.js' */
 /** @import { GitHub } from './github.js' */
 /** @import { Op, StoredBuy } from './merge.js' */
-/** @import { Result } from '../../engine/types.js' */
+/** @import { Result, Order } from '../../engine/types.js' */
+/** @import { Tab } from './views/tabbar.js' */
 
 const DEMO_FLAG = 'capitalos-demo';
-const TABS = [['today', 'Today'], ['holdings', 'Holdings'], ['purchases', 'Purchases'], ['status', 'Status']];
+/** @type {Tab[]} */
+const TABS = [
+  { id: 'today', label: 'Today', icon: 'today', href: '#today' },
+  { id: 'portfolio', label: 'Portfolio', icon: 'portfolio', href: '#portfolio' },
+  { id: 'dips', label: 'Dips', icon: 'dips', href: '#dips' },
+  { id: 'activity', label: 'Activity', icon: 'activity', href: '#activity' },
+  { id: 'info', label: 'Info', icon: 'info', href: '#info' },
+];
+/** The Phase 3 screens' addresses, and where each now lives. */
+const MOVED = /** @type {Record<string, string>} */ ({ holdings: 'portfolio', purchases: 'activity', status: 'info' });
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 /**
  * What the app holds while it is open. All of it is dropped on lock.
@@ -48,6 +66,9 @@ const TABS = [['today', 'Today'], ['holdings', 'Holdings'], ['purchases', 'Purch
  * @property {Op[]} queue
  * @property {Result | null} result
  * @property {string | null} problem      why the figures could not be worked out
+ * @property {ReturnType<typeof valueSeries>} series   the portfolio's value day by day, for the charts
+ * @property {boolean} logos              whether official logos are on, on this phone
+ * @property {{ ticker?: string, how?: string } | null} draft  what the next new purchase starts with
  * @property {{ busy: boolean, again: boolean, at: string | null, offline: boolean, error: string | null, problems: string[] }} sync
  */
 
@@ -77,8 +98,9 @@ export function createApp(root) {
    * @param {HTMLElement} screen
    * @param {boolean} isGate
    */
-  const show = (screen, isGate) => { gate = isGate; fill(root, screen); window.scrollTo(0, 0); };
-  const route = () => location.hash.replace(/^#/, '') || 'today';
+  const show = (screen, isGate) => { closeSheets(); gate = isGate; fill(root, screen); window.scrollTo(0, 0); };
+  const route = () => { const at = location.hash.replace(/^#/, '') || 'today'; return MOVED[at] ?? at; };
+  sheets.host = root;   // a sheet lives inside the app's root, so it is covered and cleared with everything else
 
   /** @param {Session} s */
   const buysOf = (s) => applyOps(/** @type {StoredBuy[]} */ (s.files.buys ?? []), s.queue);
@@ -87,41 +109,82 @@ export function createApp(root) {
   function work(s) {
     s.result = null;
     s.problem = null;
+    s.series = { points: [], purchases: [] };
     if (!canCompute(s.files)) return;
-    try { s.result = compute(s.files, buysOf(s), now()).result; } catch (e) { s.problem = `The figures could not be worked out: ${e instanceof Error ? e.message : String(e)}`; }
+    try {
+      s.result = compute(s.files, buysOf(s), now()).result;
+      s.series = valueSeries({ plan: s.files.plan, prices: s.files.prices, holdings: s.files.holdings ?? [], buys: buysOf(s) });
+    } catch (e) { s.problem = `The figures could not be worked out: ${e instanceof Error ? e.message : String(e)}`; }
   }
 
   /**
+   * A fund's badge, or its issuer's logo when logos are on and the phone is online.
    * @param {Session} s
-   * @returns {string[]} what stands out, and only when it does
+   * @returns {(ticker: string, size?: number) => HTMLElement}
+   */
+  const badgeOf = (s) => (ticker, size = 32) => badge(ticker, s.files.badges, { size, logos: { on: s.logos, online: navigator.onLine && !s.sync.offline } });
+
+  /**
+   * @param {Session} s
+   * @returns {Array<{ text: string, calm?: boolean }>} what stands out, and only when it does. A calm one is no
+   *   fault: it says where things stand.
    */
   function notices(s) {
-    /** @type {string[]} */
+    /** @type {Array<{ text: string, calm?: boolean }>} */
     const out = [];
-    if (s.sync.offline) out.push(`Offline. Showing the copy from ${dayTime(s.sync.at)}.`);
-    if (s.queue.length) out.push(`${s.queue.length} purchase ${s.queue.length === 1 ? 'change is' : 'changes are'} waiting to sync.`);
-    if (s.sync.error) out.push(s.sync.error);
-    out.push(...s.sync.problems);
-    if (s.problem) out.push(s.problem);
-    out.push(...versionWarnings({ status: s.files.status, rulesVersion: RULES_VERSION }));
+    if (s.sync.offline) out.push({ text: `Offline. Showing the copy from ${dayTime(s.sync.at)}.`, calm: true });
+    if (s.queue.length) out.push({ text: `${s.queue.length} purchase ${s.queue.length === 1 ? 'change is' : 'changes are'} waiting to sync.`, calm: true });
+    if (s.sync.error) out.push({ text: s.sync.error });
+    out.push(...s.sync.problems.map((text) => ({ text })));
+    if (s.problem) out.push({ text: s.problem });
+    out.push(...versionWarnings({ status: s.files.status, rulesVersion: RULES_VERSION }).map((text) => ({ text })));
     if (s.files.prices && pricesAge(s.files.prices.asOf, now(), HOLIDAYS).old) {
-      out.push(`Prices are more than one trading day old: the last close is ${day(s.files.prices.asOf)}.`);
+      // Scheduled price runs start hours late for now, so this is the usual state of a morning, not a fault.
+      out.push({ text: `Prices are from the ${day(s.files.prices.asOf)} close. A newer close has not arrived yet.`, calm: true });
     }
     if (s.token && meta) {
       const t = tokenStatus({ savedAt: s.token.savedAt, method: meta.method, now: now() });
-      if (t.expired) out.push(`The GitHub token passed its expiry date, ${day(t.expiresOn)}. Create a new one and enter it under Status.`);
-      else if (t.remind) out.push(`The GitHub token expires in ${t.daysLeft} days, on ${day(t.expiresOn)}. Create a new one and enter it under Status.`);
+      if (t.expired) out.push({ text: `The GitHub token passed its expiry date, ${day(t.expiresOn)}. Create a new one and enter it under Info.` });
+      else if (t.remind) out.push({ text: `The GitHub token expires in ${t.daysLeft} days, on ${day(t.expiresOn)}. Create a new one and enter it under Info.` });
     }
     return out;
   }
 
+  /**
+   * The month's orders as a sheet of tickets. Each tick records a purchase at the order's limit; taking a tick
+   * off removes that purchase again.
+   * @param {Session} s
+   * @param {HTMLElement} opener
+   */
+  function seeOrders(s, opener) {
+    const action = s.result?.action[0];
+    if (!action) return;
+    const mine = () => buysOf(s).filter((b) => b.how === 'filled' && String(b.date ?? '').slice(0, 7) === action.ym);
+    const labels = Object.fromEntries((s.files.plan ?? []).map((/** @type {any} */ p) => [p.ticker, p.label]));
+    openSheet({
+      title: `${MONTHS[Number(action.ym.slice(5, 7)) - 1]} Orders`, opener, id: 'orders',
+      content: ordersView({
+        month: MONTHS[Number(action.ym.slice(5, 7)) - 1], asOf: s.files.prices?.asOf ?? null,
+        size: (asks) => { const r = compute(s.files, buysOf(s), now(), asks).result; return { orders: r.buy_plan, total: r.order_total[0] }; },
+        close: (ticker) => s.files.prices?.funds?.[ticker]?.at(-1)?.[2] ?? null,
+        filled: mine().map((b) => /** @type {Order} */ ({ ticker: b.ticker, label: labels[b.ticker], shares: Number(b.shares), price: Number(b.price), limit: Number(b.price), cost: Number(b.shares) * Number(b.price) })),
+        badge: (ticker) => badgeOf(s)(ticker, 36),
+        onFilled: (order) => change({ type: 'put', buy: { id: newId(), date: action.today_iso, ticker: order.ticker, shares: order.shares, price: order.limit, fee: action.fee_usd, how: 'filled' } }, true),
+        onUnfilled: async (ticker) => { const b = mine().find((x) => x.ticker === ticker); if (b?.id) await change({ type: 'delete', id: b.id }, true); },
+      }),
+    });
+  }
+
   /** @param {Session} s */
   function view(s) {
-    const at = route();
-    if (at === 'holdings') return holdingsView({ result: s.result });
-    if (at === 'purchases') {
+    const at = route(), asOf = s.files.prices?.asOf ?? null, badges = badgeOf(s);
+    if (at === 'portfolio') return portfolioView({ result: s.result, asOf, series: s.series, badge: badges });
+    if (at === 'dips') {
+      return dipsView({ result: s.result, asOf, status: s.files.status ?? null, badge: badges, onBought: (ticker) => { s.draft = { ticker, how: 'bonus' }; location.hash = '#purchase/new'; } });
+    }
+    if (at === 'activity') {
       const waiting = new Set(s.queue.map((op) => (op.type === 'put' ? op.buy.id : op.id)));
-      return purchasesView({ buys: buysOf(s), waiting, ready: Boolean(s.files.plan) });
+      return activityView({ buys: buysOf(s), waiting, ready: Boolean(s.files.plan), badge: badges });
     }
     if (at.startsWith('purchase/') && s.files.plan) {
       const id = at.slice('purchase/'.length);
@@ -130,20 +193,23 @@ export function createApp(root) {
         return purchaseForm({
           buy: existing, plan: s.files.plan, fee: Number(s.files.settings?.fee_per_order_usd) || 0,
           today: s.result?.action[0].today_iso ?? now().toISOString().slice(0, 10),
+          draft: id === 'new' ? s.draft : null,
           onSave: (buy) => change({ type: 'put', buy }),
           onDelete: (buyId) => change({ type: 'delete', id: buyId }),
         });
       }
     }
-    if (at === 'status') {
-      return statusView({
-        demo: s.demo, asOf: s.files.prices?.asOf ?? null, lastSync: s.sync.at, waiting: s.queue.length,
+    if (at === 'info') {
+      return infoView({
+        demo: s.demo, asOf, lastSync: s.sync.at, waiting: s.queue.length,
         token: s.token && meta ? tokenStatus({ savedAt: s.token.savedAt, method: meta.method, now: now() }) : null,
         status: s.files.status ?? null, rulesVersion: RULES_VERSION, commit: COMMIT, advice: DISCLAIMER,
         standalone: install.standalone, busy: s.sync.busy,
-      }, { sync: () => { void sync(); }, lock, replaceToken, showInstall: install.show, setDemo });
+        monthly: s.result?.action[0].monthly_usd ?? null,
+        logos: s.files.badges?.logos?.key ? { on: s.logos } : null,
+      }, { sync: () => { void sync(); }, lock, replaceToken, showInstall: install.show, setDemo, setLogos });
     }
-    return todayView({ result: s.result, asOf: s.files.prices?.asOf ?? null, holidays: HOLIDAYS });
+    return todayView({ result: s.result, asOf, holidays: HOLIDAYS, series: s.series, moves: moves(s.series), badge: badges, onSeeOrders: (opener) => seeOrders(s, opener) });
   }
 
   /** Draws the open app. A form in use is left alone unless `all` is set. @param {boolean} [all] */
@@ -153,14 +219,16 @@ export function createApp(root) {
     const at = route();
     let shell = /** @type {HTMLElement | null} */ (root.querySelector('[data-screen="app"]'));
     if (!shell) {
-      shell = h('div', { class: 'shell', 'data-screen': 'app' }, h('header'), h('ul', { class: 'notices', 'aria-label': 'Notices' }), h('main'), h('nav', { 'aria-label': 'Screens' }));
+      shell = h('div', { class: 'shell', 'data-screen': 'app' }, h('header'), h('ul', { class: 'notices', 'aria-label': 'Notices' }), h('main'), h('nav', { class: 'tabs', 'aria-label': 'Main' }));
       show(shell, false);
       all = true;
     }
+    sheets.behind = shell;
     const [header, list, main, nav] = /** @type {HTMLElement[]} */ ([...shell.children]);
     fill(header, wordmark(), s.demo && h('span', { class: 'mark', 'data-demo': '', text: 'Demo Data' }), s.sync.busy && h('span', { class: 'mark', text: 'Syncing' }));
-    fill(list, notices(s).map((text) => h('li', { text })));
-    fill(nav, TABS.map(([id, label]) => h('a', { href: `#${id}`, 'aria-current': at === id || (id === 'purchases' && at.startsWith('purchase/')) ? 'page' : null, text: label })));
+    fill(list, notices(s).map((n) => h('li', { class: n.calm ? 'calm' : null }, icon(n.calm ? 'clock' : 'notice', 18), h('span', { text: n.text }))));
+    const dips = s.result?.dips.length ?? 0, current = at.startsWith('purchase/') ? 'activity' : at;
+    fill(nav, tabLinks(TABS.map((t) => (t.id === 'dips' && dips > 0 ? { ...t, dot: true, dotLabel: `${dips} ${dips === 1 ? 'dip' : 'dips'} open` } : t)), current));
     if (all || !main.querySelector('form')) fill(main, view(s));
   }
 
@@ -180,6 +248,7 @@ export function createApp(root) {
       demo, store, stop, github: saved ? createGitHub({ token: saved.token, signal: stop.signal }) : null,
       token: saved ? { repo: saved.repo, savedAt: saved.savedAt } : null,
       files: await readFiles(store), queue: await readQueue(store), result: null, problem: null,
+      series: { points: [], purchases: [] }, logos: (await store.get('logos'))?.on !== false, draft: null,
       sync: { busy: false, again: false, at: last?.at ?? null, offline: false, error: null, problems: [] },
     };
     work(s);
@@ -208,8 +277,9 @@ export function createApp(root) {
     void sync();
   }
 
-  /** Ends a session: nothing of it stays in use, and its requests to GitHub stop where they are. */
+  /** Ends a session: nothing of it stays in use or on screen, and its requests to GitHub stop where they are. */
   function end() {
+    closeSheets();
     session?.stop.abort();
     session = null;
   }
@@ -268,10 +338,24 @@ export function createApp(root) {
 
   const replaceToken = () => showToken(true);
 
+  /**
+   * Official logos on or off, kept on this phone.
+   * @param {boolean} on
+   */
+  async function setLogos(on) {
+    const s = session;
+    if (!s) return;
+    s.logos = on;
+    await s.store.set('logos', { on });
+    draw();
+  }
+
   /** @param {boolean} on */
   function setDemo(on) {
     try { if (on) localStorage.setItem(DEMO_FLAG, '1'); else localStorage.removeItem(DEMO_FLAG); } catch { /* private mode */ }
     end();
+    // The figures on screen belong to the session that just ended: they go before the next one is drawn.
+    show(h('main', { class: 'gate' }, wordmark()), true);
     const url = new URL(location.href);
     url.searchParams.delete('demo');
     url.hash = '';
@@ -317,8 +401,9 @@ export function createApp(root) {
   /**
    * A purchase added, edited or deleted on the phone.
    * @param {Op} op
+   * @param {boolean} [stay]  keep the screen where it is: an order ticked on the Orders sheet
    */
-  async function change(op) {
+  async function change(op, stay = false) {
     const s = session;
     if (!s) return;
     if (s.demo) {
@@ -329,7 +414,8 @@ export function createApp(root) {
       s.queue = await readQueue(s.store);
     }
     work(s);
-    location.hash = '#purchases';
+    s.draft = null;
+    if (!stay) location.hash = '#activity';
     draw();
     void sync();
   }
@@ -361,7 +447,7 @@ export function createApp(root) {
       cover(document.visibilityState === 'hidden');
       if (document.visibilityState === 'visible') void sync();
     });
-    addEventListener('hashchange', () => { if (!gate) draw(); });
+    addEventListener('hashchange', () => { if (!gate) { closeSheets(); draw(); window.scrollTo(0, 0); } });
     let demo = demoInAddress();
     if (demo === null) { try { demo = localStorage.getItem(DEMO_FLAG) === '1'; } catch { demo = false; } }
     await (demo ? openDemo() : begin());

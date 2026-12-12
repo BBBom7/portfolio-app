@@ -134,14 +134,14 @@ export async function unlock(page, words) {
  * @param {{ fund?: string, shares?: string, price?: string, date?: string }} [fields]
  */
 export async function addPurchase(page, { fund = 'DEMB', shares = '4', price = '41.5', date } = {}) {
-  await page.getByRole('link', { name: 'Purchases' }).click();
+  await page.getByRole('link', { name: 'Activity' }).click();
   await page.getByRole('link', { name: 'Add Purchase' }).click();
   if (date) await page.getByLabel('Date').fill(date);
   await page.getByLabel('Fund').selectOption(fund);
   await page.getByLabel('Shares').fill(shares);
   await page.getByLabel('Price').fill(price);
   await page.getByRole('button', { name: 'Save' }).click();
-  await expect(page.getByRole('heading', { name: 'Purchases' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Activity' })).toBeVisible();
 }
 
 /**

@@ -30,17 +30,23 @@ const ordinal = (n) => `${n}${n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' :
 const list = (parts) => (parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`);
 
 /**
- * The window to show on a date: this month's through the 7th, next month's after it.
+ * The window to show on a date. With no month named: this month's through the 7th, next month's after it.
  *
  * @param {string} today      YYYY-MM-DD, the date the engine calls today
  * @param {string[]} holidays London market holidays
- * @returns {{ ym: string, month: string, days: WindowDay[], caption: string, label: string }}
+ * @param {string} [named]    YYYY-MM, the month whose window to show
+ * @returns {{ ym: string, month: string, days: WindowDay[], caption: string, label: string, nextDay: string | null }}
+ *   nextDay is the marked day in words ("Monday, March 1"), or null when no session is left
  */
-export function buyingWindow(today, holidays) {
+export function buyingWindow(today, holidays, named) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(today);
   if (!m) throw new Error(`not a date: ${today}`);
   let year = Number(m[1]), month = Number(m[2]);
-  if (Number(m[3]) > 7) { month += 1; if (month > 12) { month = 1; year += 1; } }
+  if (named !== undefined) {
+    const n = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(named);
+    if (!n) throw new Error(`not a month: ${named}`);
+    year = Number(n[1]); month = Number(n[2]);
+  } else if (Number(m[3]) > 7) { month += 1; if (month > 12) { month = 1; year += 1; } }
   const ym = `${year}-${String(month).padStart(2, '0')}`;
 
   const weekday = (/** @type {string} */ date) => new Date(`${date}T00:00:00Z`).getUTCDay();
@@ -56,7 +62,10 @@ export function buyingWindow(today, holidays) {
   const shut = [...days.filter((d) => d.kind === 'closed' && !weekend(d)).map((d) => `the ${ordinal(d.day)}`), 'the weekend'];
   const closed = `London is closed on ${list(shut)}.`;
   const on = days.find((d) => d.date === marked);
-  const named = on ? `${WEEKDAYS[weekday(on.date)]} the ${ordinal(on.day)}` : '';
-  const state = !on ? 'No session is left in this window.' : on.kind === 'today' ? `Today is ${named}, a buying day.` : `The next buying day is ${named}.`;
-  return { ym, month: MONTHS[month - 1], days, caption: `${MONTHS[month - 1]}. ${closed}`, label: `${MONTHS[month - 1]} 1 to 7. ${closed} ${state}` };
+  const inWords = on ? `${WEEKDAYS[weekday(on.date)]} the ${ordinal(on.day)}` : '';
+  const state = !on ? 'No session is left in this window.' : on.kind === 'today' ? `Today is ${inWords}, a buying day.` : `The next buying day is ${inWords}.`;
+  return {
+    ym, month: MONTHS[month - 1], days, caption: `${MONTHS[month - 1]}. ${closed}`, label: `${MONTHS[month - 1]} 1 to 7. ${closed} ${state}`,
+    nextDay: on ? `${WEEKDAYS[weekday(on.date)]}, ${MONTHS[month - 1]} ${on.day}` : null,
+  };
 }

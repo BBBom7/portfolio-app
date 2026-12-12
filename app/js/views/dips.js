@@ -1,0 +1,92 @@
+/**
+ * Dips: one card for each fund that has dropped enough to be worth optional extra cash, with the drop that
+ * set its level as a gauge.
+ *
+ * @module app/views/dips
+ */
+import { h } from '../dom.js';
+import { usd, shares, percent, weight, day } from '../format.js';
+import { gauge } from '../chart.js';
+import { dipGauge } from './gauge.js';
+import { figure } from './figure.js';
+import { icon } from './icons.js';
+
+/** @import { Result, Dip } from '../../../engine/types.js' */
+
+const MINUS = '\u2212';
+/** @param {number} n */
+const pct = (n) => `${Number(n.toFixed(1))}%`;
+/** @param {number} a @param {number} b @param {(n: number) => string} f */
+const range = (a, b, f) => (a === b ? f(a) : `${f(a)} to ${f(b)}`);
+
+/**
+ * Why the jobs send no alert for a fund, when they hold one back.
+ * @param {string} ticker
+ * @param {{ stale?: string[], held?: Array<{ symbol: string }>, review?: Array<{ symbol: string }> } | null | undefined} status  data/status.json
+ * @returns {string | null}
+ */
+export function heldBack(ticker, status) {
+  if (!status) return null;
+  if ((status.stale ?? []).includes(ticker)) return 'No alert is sent for this fund: its price is stale.';
+  if ((status.held ?? []).some((x) => x.symbol === ticker)) return 'No alert is sent for this fund: a large move in its price waits for a second reading.';
+  if ((status.review ?? []).some((x) => x.symbol === ticker)) return 'No alert is sent for this fund: its price is under review.';
+  return null;
+}
+
+/**
+ * @param {Dip} d
+ * @param {string | null} asOf
+ */
+const dipBehind = (d, asOf) => {
+  const g = gauge(d);
+  return {
+    title: `${d.ticker} ${d.level_name}`,
+    inputs: /** @type {Array<[string, string] | false>} */ ([
+      ['One-Month Change', percent(d.month)], ['Three-Month Change', percent(d.quarter)],
+      [`Thresholds Over ${g.period === '1 month' ? 'One Month' : 'Three Months'}`, g.thresholds.map(pct).join(', ')],
+      ['Level Set By', `${g.period === '1 month' ? 'One-month' : 'Three-month'} drop of ${pct(d.set_drop)}`],
+      ['Monthly Amount', usd(d.monthly, 0)], ['Range Before the Cap', range(d.base_low, d.base_high, (n) => usd(n, 0))],
+      ['Cap', d.cap_usd == null ? 'None' : usd(d.cap_usd, 0)], ['Suggested Extra', d.no_extra ? 'None' : range(d.range_low, d.range_high, (n) => usd(n, 0))],
+      [`Limit, From the ${day(asOf)} Close`, usd(d.limit)], ['Weight', `${weight(d.weight)} of a ${weight(d.target)} target`],
+    ]),
+    rule: 'dips',
+  };
+};
+
+/**
+ * @param {object} o
+ * @param {Result | null} o.result
+ * @param {string | null} o.asOf
+ * @param {Parameters<typeof heldBack>[1]} o.status
+ * @param {(ticker: string, size?: number) => Node | null} o.badge
+ * @param {(ticker: string) => void} o.onBought   "I Bought Some": opens a purchase for this fund
+ * @returns {HTMLElement}
+ */
+export function dipsView({ result, asOf, status, badge, onBought }) {
+  if (!result) return h('section', { 'data-view': 'dips' }, h('h2', { class: 'screen-title', text: 'Dips' }), h('p', { text: 'The data has not been loaded on this phone yet.' }));
+  const dips = result.dips;
+  return h('section', { 'data-view': 'dips' },
+    h('header', { class: 'decision' },
+      h('h2', { class: 't-headline', 'data-fact': 'dips-state', text: dips.length === 0 ? 'No dip open' : `${dips.length} ${dips.length === 1 ? 'dip' : 'dips'} open` }),
+      dips.length > 0 && h('p', { class: 'decision-detail', text: 'Extra cash is optional. One dip bonus a month.' })),
+    h('div', { class: 'dip-list' }, dips.map((d) => {
+      const g = gauge(d), other = d.set_by === '1m' ? d.quarter : d.month, held = heldBack(d.ticker, status);
+      return h('article', { class: 'card dip-full', 'data-dip': d.ticker, 'aria-label': `${d.ticker} ${d.level_name}` },
+        h('div', { class: 'fund-id' }, badge(d.ticker, 36),
+          h('span', { class: 'fund-names' }, h('strong', { text: d.ticker }), d.label && h('span', { class: 'quiet small', text: d.label })),
+          h('span', { class: 'dip-level', text: d.level_name })),
+        h('p', { class: 'dip-drop' },
+          figure(`${MINUS}${pct(d.set_drop)}`, () => dipBehind(d, asOf), { class: 'figure', id: `dip-${d.ticker}` }),
+          h('span', { class: 'quiet', text: g.period })),
+        dipGauge(d),
+        h('p', { class: 'gauge-scale quiet' }, ['Good', 'Very good', 'Exceptional'].map((name, i) => h('span', { text: `${name} from ${pct(g.thresholds[i])}` }))),
+        h('dl', { class: 'facts tight' },
+          other != null && h('div', { class: 'fact' }, h('dt', { text: d.set_by === '1m' ? 'Three months' : 'One month' }), h('dd', { text: percent(other) })),
+          h('div', { class: 'fact' }, h('dt', { text: 'Suggested extra' }), h('dd', { 'data-extra': '', text: d.no_extra ? 'None: near twice its target' : range(d.range_low, d.range_high, (n) => usd(n, 0)) })),
+          !d.no_extra && h('div', { class: 'fact' }, h('dt', { text: 'Shares' }), h('dd', { text: `${range(d.shares_low, d.shares, shares)} at a ${usd(d.limit)} limit` }))),
+        d.capped && !d.no_extra && h('p', { class: 'quiet small', text: `Capped at ${usd(d.cap_usd, 0)}, so the fund stays under twice its target.` }),
+        d.on_orders && h('p', { class: 'quiet small', text: `Also on this month\u2019s orders: consider adding ${range(d.range_low, d.range_high, (n) => usd(n, 0))} to that order.` }),
+        held && h('p', { class: 'callout', 'data-held': '' }, icon('notice', 18), h('span', { text: held })),
+        h('button', { type: 'button', class: 'plain', text: 'I Bought Some', onclick: () => onBought(d.ticker) }));
+    })));
+}

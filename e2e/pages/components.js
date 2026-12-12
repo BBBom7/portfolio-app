@@ -42,7 +42,7 @@ const kase = (name, ...children) => h('section', { 'data-case': name }, h('h3', 
 const hero = h('span', { class: 't-hero', 'data-hero': '' });
 const values = [summary.total, summary.total + 174.85, 99.5];
 let shown = 0;
-roll(hero, usd(values[0]));
+roll(hero, usd(values[0]), 'hero');
 
 /** What the tests read back after ticking orders. */
 const filled = /** @type {any[]} */ ([]);
@@ -69,9 +69,9 @@ function seeOrders(e) {
 
 const scale = barScale(result.positions);
 document.getElementById('cases')?.append(
-  kase('header-buy', decisionHeader({ date: 'Tuesday, February 2', pricesFrom: `Prices from ${day(files.prices.asOf)}`, decision: 'Buy now', detail: `${result.buy_plan.length} orders, ${usd(result.order_total[0].spend + result.order_total[0].fees, 0)} with fees.`, today: action.today_iso, holidays: HOLIDAYS }),
+  kase('header-buy', decisionHeader({ date: 'Tuesday, February 2', pricesFrom: day(files.prices.asOf), decision: 'Buy now', detail: `${result.buy_plan.length} orders, ${usd(result.order_total[0].spend + result.order_total[0].fees, 0)} with fees.`, today: action.today_iso, holidays: HOLIDAYS }),
     h('button', { type: 'button', class: 'primary', 'data-open': 'orders', text: 'See Orders', onclick: seeOrders })),
-  kase('hero', h('p', null, hero), h('button', { type: 'button', 'data-next': '', text: 'Next Figure', onclick: () => { shown = (shown + 1) % values.length; roll(hero, usd(values[shown])); } })),
+  kase('hero', h('p', null, hero), h('button', { type: 'button', 'data-next': '', text: 'Next Figure', onclick: () => { shown = (shown + 1) % values.length; roll(hero, usd(values[shown]), 'hero'); } })),
   kase('sparkline', sparkline(series.points.slice(-30).map((p) => p.value), 'Portfolio value over the last 30 trading days'), chartSpan(day(series.points.at(-30)?.date), day(series.points.at(-1)?.date))),
   kase('dips', h('div', { class: 'dip-cards' }, result.dips.map((d) => dipCard(d, { href: '#dips', badge: badge(d.ticker, files.badges, { logos }) })))),
   kase('targets', h('ul', { class: 'targets' }, result.positions.map((p) => targetRow({ name: p.ticker, detail: p.label, weight: p.weight, target: p.target, gapUsd: p.gap_usd, scale, badge: badge(p.ticker, files.badges, { logos }) })))),
