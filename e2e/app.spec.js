@@ -276,7 +276,8 @@ test.describe('the lock', () => {
     await expect(app(page)).toHaveCount(0);
   });
 
-  test('locking stops the requests to GitHub that are still on their way', async ({ page, github }) => {
+  test('locking stops the requests to GitHub that are still on their way', async ({ page, github, browserName }) => {
+    test.skip(browserName !== 'chromium', 'Playwright\'s WebKit does not reliably report a request that was cut off. The unit tests cover the rule itself.');
     await setUp(page);
     await page.getByRole('link', { name: 'Status' }).click();
     github.state.stall = true; // from here on GitHub never answers

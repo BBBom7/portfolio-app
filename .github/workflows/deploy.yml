@@ -30,7 +30,7 @@ jobs:
           node-version: 22
       - run: npm ci
       - run: npm run check
-      - run: npx playwright install --with-deps chromium webkit
+      - run: npx playwright install --with-deps chromium
       - run: npm run e2e
 
   # 2. The site, assembled on a fresh runner from a fresh checkout, by copying and nothing else: app/ at the

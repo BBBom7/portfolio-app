@@ -20,5 +20,23 @@ jobs:
           node-version: 22
       - run: npm ci
       - run: npm run check
-      - run: npx playwright install --with-deps chromium webkit
+      - run: npx playwright install --with-deps chromium
       - run: npm run e2e
+
+  webkit:
+    # The same browser tests in WebKit, the engine behind Safari, as a second opinion. Its test build hangs at
+    # the end of a run and misreports cut-off requests on the development PC, so it gates nothing: no job waits
+    # for it, a failure here does not fail CI, and it is stopped after ten minutes. Read its log for the result.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npx playwright install --with-deps webkit
+      - run: npm run e2e:webkit

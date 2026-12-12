@@ -2,7 +2,7 @@
 // taps that set the app up and unlock it.
 import { test as base, expect } from '@playwright/test';
 import { createFakeGitHub } from './fake-github.js';
-import { notFromStandIn, forStandIn } from './guard.js';
+import { notFromStandIn, forStandIn, pageProblems } from './guard.js';
 import { demoFiles } from '../app/js/demo.js';
 import { compute } from '../app/js/model.js';
 import { FILES } from '../app/js/sync.js';
@@ -58,14 +58,14 @@ export const test = base.extend(/** @type {any} */ ({
     expect(fake.otherWrites, 'something was written outside the data repository').toEqual([]);
   },
 
-  seen: async ({ context, github }, use) => {
+  seen: async ({ context, github, browserName }, use) => {
     const seen = { hosts: new Set(), problems: /** @type {string[]} */ ([]), answers: /** @type {Array<{ method: string, url: string, status: number }>} */ ([]) };
     context.on('request', (r) => { const u = new URL(r.url()); if (u.protocol.startsWith('http')) seen.hosts.add(u.host); });
     context.on('response', (r) => { if (r.url().startsWith('http')) seen.answers.push({ method: r.request().method(), url: r.url(), status: r.status() }); });
     context.on('weberror', (e) => seen.problems.push(String(e.error())));
     context.on('console', (m) => { if (/Content Security Policy|Refused to /.test(m.text())) seen.problems.push(m.text()); });
     await use(seen);
-    expect(seen.problems, 'page errors or blocked content').toEqual([]);
+    expect(pageProblems(seen.problems, { browserName }), 'page errors or blocked content').toEqual([]);
     for (const host of seen.hosts) expect(['api.github.com', SITE_HOST], `a request went to ${host}`).toContain(host);
     // The host's name is not proof: the stand-in and the real GitHub share it. Every answer received from
     // api.github.com must be one the stand-in gave, in every browser.

@@ -38,6 +38,7 @@ npm run typecheck     # tsc --noEmit over JSDoc types
 npm run privacy-check # fails on personal-data paths or secrets
 npm run check         # all of the above
 npm run precache      # after changing any published file: rewrites the worker's file list and fingerprint
-npm run e2e           # browser tests (Playwright, Chromium) on the assembled site
+npm run e2e           # browser tests (Playwright, Chromium) on the assembled site; this run gates CI and the deploy
+npm run e2e:webkit    # the same tests in WebKit, without the service worker; a second opinion that gates nothing
 npm run serve         # assembles site/ and serves it at http://localhost:4173/portfolio-app/
 ```

@@ -2,7 +2,7 @@
 // the stand-in gave. An answer the stand-in never gave came from the real GitHub.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { notFromStandIn, forStandIn } from './guard.js';
+import { notFromStandIn, forStandIn, pageProblems } from './guard.js';
 
 const got = (/** @type {string} */ method, /** @type {string} */ path, status = 200) => ({ method, url: `https://api.github.com${path}`, status });
 const gave = (/** @type {string} */ method, /** @type {string} */ path, status = 200) => ({ method, path, status });
@@ -49,4 +49,34 @@ test('where it cannot, the question "has it changed?" is left out, and nothing e
   assert.equal(sent.headers['if-none-match'], 'W/"abc"', 'the request itself was changed');
   const write = { method: 'PUT', url: 'https://api.github.com/repos/o/r/contents/data/buys.json', headers: { authorization: 'Bearer x' }, body: '{"sha":"abc"}' };
   assert.deepEqual(forStandIn(write, { takesUnchanged: false }), write);
+});
+
+// Decided 12 Dec 2026 (V1). When a page reloads, WebKit reports each request to GitHub that the reload cut off
+// as an error on the page. Nothing went wrong: the request was dropped with the page. In WebKit that one report
+// is not counted. Every other error on the page still fails the test, and Chromium counts them all. The wording
+// below is the report as the test tool hands it over, colon and space included (seen 11 Dec 2026).
+const cutOff = (/** @type {string} */ path, host = 'api.github.com') => `Fetch API cannot load https: /${host}${path} due to access control checks.`;
+
+test('in WebKit, the report of a request to GitHub that a reload cut off is not a problem', () => {
+  const reports = [cutOff('/repos/o/portfolio-data/contents/data/plan.json'), cutOff('/user/repos?per_page=100&page=1')];
+  assert.deepEqual(pageProblems(reports, { browserName: 'webkit' }), []);
+  assert.deepEqual(pageProblems(['Fetch API cannot load https://api.github.com/user due to access control checks.'], { browserName: 'webkit' }), []);
+});
+
+test('every other error on the page counts in WebKit too', () => {
+  const real = [
+    'TypeError: undefined is not an object',
+    'Refused to connect to https://example.com/ because it does not appear in the connect-src directive of the Content Security Policy.',
+    cutOff('/x', 'example.com'),
+    cutOff('/x', 'api.github.com.example.com'),
+    `Unhandled: ${cutOff('/user')}`,
+    `${cutOff('/user')} TypeError: Load failed`,
+  ];
+  assert.deepEqual(pageProblems([cutOff('/user'), ...real], { browserName: 'webkit' }), real);
+});
+
+test('Chromium counts every error on the page, that report included', () => {
+  const all = [cutOff('/user'), 'TypeError: x is not a function'];
+  assert.deepEqual(pageProblems(all, { browserName: 'chromium' }), all);
+  assert.deepEqual(pageProblems([], { browserName: 'chromium' }), []);
 });

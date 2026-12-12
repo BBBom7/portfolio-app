@@ -50,3 +50,20 @@ export function forStandIn(request, { takesUnchanged }) {
   const { 'if-none-match': _question, ...headers } = request.headers;
   return { ...request, headers };
 }
+
+// The report as the test tool hands it over: it splits the browser's text at the first colon, so the address
+// reads "https: /api.github.com/...". The browser's own wording, with "https://", is taken too.
+const CUT_OFF_BY_RELOAD = /^Fetch API cannot load https:(?: \/|\/\/)api\.github\.com\/\S* due to access control checks\.$/;
+
+/**
+ * The errors on a page that count against a test. When a page reloads, WebKit reports each request to GitHub
+ * that the reload cut off as an error on the page (seen 11 Dec 2026). Nothing went wrong: the request was dropped
+ * with the page. In WebKit that one report is left out. Every other error counts, and Chromium counts them all.
+ * @param {string[]} problems
+ * @param {{ browserName: string }} browser
+ * @returns {string[]}
+ */
+export function pageProblems(problems, { browserName }) {
+  if (browserName !== 'webkit') return problems;
+  return problems.filter((p) => !CUT_OFF_BY_RELOAD.test(p));
+}
