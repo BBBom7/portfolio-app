@@ -44,7 +44,7 @@ export function targetRow({ name, detail, weight: w, target, gapUsd, scale, pill
       h('span', { class: 'target-figures' }, h('strong', { text: weight(w) }), h('span', { class: 'quiet small', text: `Target ${weight(target)}` }))),
     h('span', { class: 'target-bar', role: 'img', 'aria-label': `${weight(w)} of the portfolio, against a target of ${weight(target)}.`, vars: { '--fill': `${bar.fill}%`, '--mark': `${bar.mark}%` } },
       h('span', { class: 'bar-track' }), h('span', { class: 'bar-fill' }), h('span', { class: 'bar-mark' })),
-    gap && h('span', { class: 'quiet small', 'data-gap': '', text: gap }),
+    gap && h('span', { class: 'gap-line', 'data-gap': '', text: gap }),
     extra && h('span', { class: 'quiet small', 'data-extra': '', text: extra }),
   ];
   return h('li', { class: 'target-row', 'data-row': id ?? name, 'data-holding': holding ? (id ?? name) : null },

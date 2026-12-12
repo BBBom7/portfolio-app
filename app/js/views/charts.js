@@ -8,6 +8,8 @@ import { h, s } from '../dom.js';
 import { linePath, bandPaths } from '../chart.js';
 
 const W = 353;   // the width of a screen's content at 393 points; the drawings scale with the screen
+/** The value line is drawn from this many days with a price: fewer would say little, and say it loudly. */
+export const VALUE_LINE_DAYS = 5;
 
 /**
  * @param {number[]} values
@@ -23,14 +25,25 @@ export function sparkline(values, label) {
 }
 
 /**
+ * The value line's box. The value and what was put in share one scale, so the space between the two lines is the
+ * gain or the loss. A small gap is drawn small: the scale spans at least a tenth of the largest value, so a loss of
+ * a few dollars does not fill the drawing.
+ * @param {Array<{ value: number, putIn: number }>} points
+ * @returns {{ width: number, height: number, pad: number, min: number, max: number }}
+ */
+export function valueBox(points) {
+  const all = points.flatMap((x) => [x.value, x.putIn]);
+  const lo = Math.min(...all), hi = Math.max(...all), span = Math.max(hi - lo, hi * 0.1), mid = (hi + lo) / 2;
+  return { width: W, height: 132, pad: 10, min: mid - span / 2, max: mid + span / 2 };
+}
+
+/**
  * @param {{ points: Array<{ date: string, value: number, putIn: number }>, purchases: Array<{ index: number }> }} series
  * @param {string} label
  * @returns {SVGElement}
  */
 export function valueLine(series, label) {
-  // The value and what was put in share one scale, so the space between the two lines is the gain or the loss.
-  const all = series.points.flatMap((x) => [x.value, x.putIn]);
-  const box = { width: W, height: 132, pad: 10, min: Math.min(...all), max: Math.max(...all) };
+  const box = valueBox(series.points);
   const H = box.height, p = linePath(series.points.map((x) => x.value), box), paid = linePath(series.points.map((x) => x.putIn), box);
   const last = p.points[p.points.length - 1];
   return s('svg', { class: 'chart value-line', viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': label },

@@ -5,6 +5,8 @@ import { settle } from '../js/views/sheet.js';
 import { gapText, barScale } from '../js/views/bars.js';
 import { extraLine, noExtraReason, stepsLine } from '../js/views/gauge.js';
 import { newOrderLine, noOrderLine, footerLine } from '../js/views/tickets.js';
+import { valueBox, VALUE_LINE_DAYS } from '../js/views/charts.js';
+import { linePath } from '../js/chart.js';
 
 test('a sheet let go closes when it is more than 30% of the way down, or flicked down, and otherwise goes back', () => {
   assert.equal(settle({ dy: 0, vy: 0, height: 600 }), 'stay');
@@ -93,4 +95,19 @@ test('the line under the tickets says what is left to place, what is filled, and
   assert.equal(footerLine(undefined, 3), '3 filled.');
   assert.equal(footerLine(undefined, 0), '');
   assert.equal(footerLine({ ...two, orders: 0 }, 0), '');
+});
+
+// The value line (B, 12 Dec 2026): a loss of a few dollars is drawn small, and the line waits for a week of prices.
+test('a small gap between the value and what was put in is drawn small, and a wide one fills the drawing', () => {
+  // two days, 63 dollars under the 3,982 put in: 1.6%
+  const points = [{ value: 3982.5, putIn: 3982 }, { value: 3919, putIn: 3982 }];
+  const box = valueBox(points);
+  assert.ok(box.max - box.min >= 398.2 - 1e-9, 'the scale spans at least a tenth of the largest value');
+  const y = (/** @type {number} */ v) => linePath([v], box).points[0].y;
+  const inner = box.height - 2 * box.pad;
+  assert.ok(Math.abs(y(3919) - y(3982)) / inner <= 0.16, 'the 63 dollar gap takes at most 16% of the height');
+  // a wide range is drawn as it is, from the bottom edge to the top
+  const wide = valueBox([{ value: 1000, putIn: 1000 }, { value: 6000, putIn: 5000 }]);
+  assert.deepEqual([wide.min, wide.max], [1000, 6000]);
+  assert.equal(VALUE_LINE_DAYS, 5);
 });

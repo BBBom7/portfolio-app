@@ -9,7 +9,7 @@ import { usd, shares, percent, weight, day } from '../format.js';
 import { figure, explain } from './figure.js';
 import { roll } from './roll.js';
 import { arrow } from './icons.js';
-import { valueLine, projectionBand, chartSpan } from './charts.js';
+import { valueLine, projectionBand, chartSpan, VALUE_LINE_DAYS } from './charts.js';
 import { targetRow, barScale, gapText } from './bars.js';
 
 /** @import { Result, Position } from '../../../engine/types.js' */
@@ -56,7 +56,8 @@ export function portfolioView({ result, asOf, series, pill }) {
 
   return h('section', { 'data-view': 'portfolio' },
     h('h2', { class: 'screen-title', text: 'Portfolio' }),
-    h('section', { class: 'value-block' },
+    // The value and its line are the screen's card: ink in the light scheme, the one dark object on the page.
+    h('section', { class: 'card value-card ink-card' },
       h('p', { class: 'quiet label', text: 'Portfolio value' }),
       figure(hero, () => ({
         title: 'Portfolio value',
@@ -67,10 +68,10 @@ export function portfolioView({ result, asOf, series, pill }) {
         title: 'Gain',
         inputs: [['Value', usd(summary.total)], ['Invested, fees included', usd(summary.invested)], ['Gain', gainText(summary.gain, summary.gain_pct)]],
         rule: 'totals',
-      }), { id: 'gain', class: up ? 'move gain' : 'move loss' }))),
+      }), { id: 'gain', class: up ? 'move gain' : 'move loss' })),
 
-    series.points.length > 1 && h('section', { class: 'chart-block' },
-      h('h3', { text: 'Value since the first purchase' }),
+    series.points.length >= VALUE_LINE_DAYS && h('div', { class: 'chart-block' },
+      h('p', { class: 'quiet label chart-title', text: 'Value since the first purchase' }),
       h('button', { type: 'button', class: 'chart-button', 'aria-haspopup': 'dialog', 'aria-label': 'Value since the first purchase. Show the purchases.', onclick: (/** @type {Event} */ e) => explain({
         title: 'Purchases on the line',
         inputs: [...series.purchases.map((b) => /** @type {[string, string]} */ ([day(b.date), usd(b.usd)])), ['Put in', usd(lastPoint.putIn)], ['Value', usd(lastPoint.value)]],
@@ -78,9 +79,9 @@ export function portfolioView({ result, asOf, series, pill }) {
         rule: 'totals',
       }, /** @type {HTMLElement} */ (e.currentTarget)) }, valueLine(series, `Portfolio value from ${day(first.date)} to ${day(lastPoint.date)}, now ${usd(lastPoint.value)} against ${usd(lastPoint.putIn)} put in, with a mark on each of ${series.purchases.length} purchase days`)),
       chartSpan(day(first.date), day(lastPoint.date)),
-      h('p', { class: 'quiet small', text: `A mark for each purchase. The dashed line is the ${usd(lastPoint.putIn, 0)} put in.` })),
+      h('p', { class: 'quiet small', text: `A mark for each purchase. The dashed line is the ${usd(lastPoint.putIn, 0)} put in.` }))),
 
-    h('section', null,
+    h('section', { class: 'card list-card' },
       h('h3', { text: 'Mix by sleeve' }),
       h('ul', { class: 'targets' }, result.sleeves.map((s) => {
         const gap = (s.target - s.weight) / 100 * summary.total;
@@ -88,7 +89,7 @@ export function portfolioView({ result, asOf, series, pill }) {
           behind: () => ({ title: s.sleeve, inputs: [['Value', usd(s.value)], ['Weight', weight(s.weight)], ['Target', weight(s.target)], ['Gap', gapText(summary.total > 0 ? gap : null)]], rule: 'sleeves' }) });
       }))),
 
-    h('section', null,
+    h('section', { class: 'card list-card' },
       h('h3', { text: 'Funds' }),
       h('ul', { class: 'targets' }, result.positions.map((p) => targetRow({
         name: p.ticker, detail: p.label, weight: p.weight, target: p.target, gapUsd: p.gap_usd, scale, pill: pill(p.ticker), id: p.ticker, holding: true,
@@ -96,7 +97,7 @@ export function portfolioView({ result, asOf, series, pill }) {
         behind: () => fundBehind(p, asOf),
       })))),
 
-    result.projection.length > 1 && facts && h('section', { class: 'chart-block' },
+    result.projection.length > 1 && facts && h('section', { class: 'card chart-block' },
       h('h3', { text: `${facts.years}-year projection` }),
       projectionBand(result.projection, `Projected value over ${facts.years} years: from ${usd(facts.end_low, 0)} to ${usd(facts.end_high, 0)}, around ${usd(facts.end_mid, 0)}`),
       h('dl', { class: 'trio' }, [['Low', facts.end_low, '4% a year'], ['Middle', facts.end_mid, '7% a year'], ['High', facts.end_high, '10% a year']].map(([label, value, rate]) => h('div', null,

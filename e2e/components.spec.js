@@ -642,13 +642,18 @@ test.describe('components in the light color scheme', () => {
     await open(page, '&scheme=light');
     const text = await tokenColor(page, '--text');
     expect(text).toBe('rgb(11, 14, 20)');
-    // Dips in the light scheme is as it was: a reached step is ink with white lettering and no check, a step
-    // not reached has its name in ink behind a hairline, and the current step's ring is ink on ink
-    expect(await page.locator('.step[data-reached="yes"]').first().evaluate((el) => { const c = getComputedStyle(el); return [c.backgroundColor, c.color]; })).toEqual([text, 'rgb(255, 255, 255)']);
-    expect(await page.locator('.step-check').evaluateAll((all) => all.filter((el) => getComputedStyle(el).display !== 'none').length)).toBe(0);
-    expect(await page.locator('.step[data-reached="no"]').first().evaluate((el) => { const c = getComputedStyle(el); return [c.color, c.borderTopColor]; })).toEqual([text, 'rgba(0, 0, 0, 0.08)']);
-    expect(await page.locator('.step[data-current="yes"]').first().evaluate((el) => [getComputedStyle(el).borderTopColor, getComputedStyle(el).boxShadow])).toEqual([text, `${text} 0px 0px 0px 0.5px inset`]);
-    expect(await page.locator('.bar-fill').first().evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(text);
+    // Dip levels in the light scheme (B, 12 Dec 2026, "bold"): a reached level is a light ink tint with ink
+    // lettering and a check; the current level is solid ink with white lettering; a level not reached is outlined
+    // on its card with its name in the quiet color. A bar is a step quieter than its ink target line.
+    const reached = page.locator('.step[data-reached="yes"]:not([data-current])').first();
+    expect(await reached.evaluate((el) => { const c = getComputedStyle(el); return [c.backgroundColor, c.color]; })).toEqual(['rgba(11, 14, 20, 0.07)', text]);
+    await expect(reached.locator('.step-check')).toBeVisible();
+    const current = page.locator('.step[data-current="yes"]').first();
+    expect(await current.evaluate((el) => { const c = getComputedStyle(el); return [c.backgroundColor, c.color, c.borderTopColor]; })).toEqual([text, 'rgb(255, 255, 255)', text]);
+    await expect(current.locator('.step-check')).toBeVisible();
+    expect(await page.locator('.step[data-reached="no"]').first().evaluate((el) => { const c = getComputedStyle(el); return [c.color, c.borderTopColor, c.backgroundColor]; })).toEqual(['rgb(91, 100, 114)', 'rgba(0, 0, 0, 0.1)', 'rgba(255, 255, 255, 0)']);   // clear: the card shows through
+    expect(await page.locator('.bar-fill').first().evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(91, 100, 114)');
+    expect(await page.locator('.bar-mark').first().evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(text);
     await page.locator('[data-open="orders"]').click();
     const sheet = page.getByRole('dialog', { name: 'February orders' });
     expect(await sheet.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(await tokenColor(page, '--surface'));

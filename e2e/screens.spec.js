@@ -517,7 +517,7 @@ test.describe('appearance', () => {
 
     await choose(page, 'Light');
     await expect(html(page)).toHaveAttribute('data-scheme', 'light');
-    await expect(themeColor(page)).toHaveAttribute('content', '#F6F7F9');
+    await expect(themeColor(page)).toHaveAttribute('content', '#EDEFF3');
     await expect(page.locator('meta[name="color-scheme"]')).toHaveAttribute('content', 'light');
     await expect(page.getByRole('button', { name: /^Appearance/ })).toHaveText('AppearanceLight');
     await expect.poll(() => github.file('data/prefs.json')).toEqual({ monthly_usd: 750, appearance: 'light' });
@@ -608,7 +608,7 @@ test.describe('the light color scheme', () => {
     const button = card.getByRole('button', { name: 'See Orders' });
     expect(await style(button)).toMatchObject({ background: BRASS, color: INK });
     // the page itself stays light
-    expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(246, 247, 249)');
+    expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(237, 239, 243)');
   });
 
   test('the buying day is ink with a brass number, sessions to come are outlined in ink, and the name\'s brass is the logo\'s', async ({ page }) => {
@@ -654,7 +654,7 @@ test.describe('the light color scheme', () => {
     expect((await style(header.locator('.window-caption'))).color).toBe('rgb(154, 163, 178)');
     // one ink object: there are no orders today, and the rest of the page stays light
     await expect(page.locator('.orders-card')).toHaveCount(0);
-    expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(246, 247, 249)');
+    expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(237, 239, 243)');
     expect((await style(page.locator('.value-block .figure-button').first())).color).toBe(INK);
     // the card sits inside the page's margins, as the orders card does
     const box = /** @type {{ x: number, width: number }} */ (await header.boundingBox());
@@ -677,6 +677,73 @@ test.describe('the light color scheme', () => {
       expect(lines, await part.innerText()).toBe(1);
     }
     expect(await header.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  });
+
+  /** @param {Page} page @param {'light' | 'dark'} choice @param {string} screen */
+  async function openScreen(page, choice, screen) {
+    await openToday(page, choice);
+    await tab(page, screen === 'portfolio' ? 'Portfolio' : 'Dips').click();
+    await expect(page.locator(`[data-view="${screen}"]`)).toBeVisible();
+  }
+
+  test('Portfolio: the value and its line are the ink card, the page a step darker than its white cards (B\'s choice "bold")', async ({ page }) => {
+    await openScreen(page, 'light', 'portfolio');
+    const value = page.locator('.value-card');
+    await expect(value).toHaveClass(/ink-card/);
+    const drawn = await style(value);
+    expect(drawn).toMatchObject({ background: INK, color: 'rgb(242, 244, 248)' });
+    expect(drawn.shadow).not.toBe('none');
+    // inside it, the dark scheme's own gain or loss, and its chart line
+    const move = value.locator('[data-fact="gain"]');
+    expect((await style(move)).color).toBe(/gain/.test(String(await move.getAttribute('class'))) ? 'rgb(52, 211, 153)' : 'rgb(248, 113, 113)');
+    expect(await value.locator('.chart-line').first().evaluate((el) => getComputedStyle(el).stroke)).toBe('rgb(201, 206, 216)');
+    // one ink object: the other sections are white cards on the darker page
+    const cards = page.locator('[data-view="portfolio"] > section.card');
+    expect(await cards.count()).toBe(4);
+    for (const card of (await cards.all()).slice(1)) expect((await style(card)).background).toBe('rgb(255, 255, 255)');
+    expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(237, 239, 243)');
+    // a row says its gap in the text color, under a bar a step quieter than its ink target line
+    const row = page.locator('[data-view="portfolio"] .target-row').first();
+    expect((await style(row.locator('[data-gap]'))).color).toBe(INK);
+    expect((await style(row.locator('.bar-fill'))).background).toBe('rgb(91, 100, 114)');
+    expect((await style(row.locator('.bar-mark'))).background).toBe(INK);
+  });
+
+  test('Dips: the deepest dip alone is the ink card; each dip says its suggested extra and shares in a panel under the drop', async ({ page }) => {
+    await openScreen(page, 'light', 'dips');
+    const files = demoFiles(BUY_DAY), dips = compute(files, files.buys, BUY_DAY).result.dips;
+    expect(dips.length).toBeGreaterThan(1);
+    const cards = page.locator('[data-dip]');
+    await expect(cards).toHaveCount(dips.length);
+    await expect(cards.first()).toHaveAttribute('data-dip', dips[0].ticker);
+    expect(dips[0].level).toBe(Math.max(...dips.map((d) => d.level)));
+    await expect(cards.first()).toHaveClass(/ink-card/);
+    expect((await style(cards.first())).background).toBe(INK);
+    for (const card of (await cards.all()).slice(1)) {
+      await expect(card).not.toHaveClass(/ink-card/);
+      expect((await style(card)).background).toBe('rgb(255, 255, 255)');
+    }
+    for (const [i, d] of dips.entries()) {
+      const panel = cards.nth(i).locator('.dip-extra');
+      await expect(panel.locator('[data-extra]')).toHaveText(d.no_extra ? /^None: / : /^\$[\d,]+( to \$[\d,]+)?$/);
+      if (!d.no_extra) await expect(panel.locator('.dip-shares')).toHaveText(/^\d+( to \d+)? shares at a \$[\d.,]+ limit$/);
+      // the panel comes after the drop and before the levels
+      const order = await cards.nth(i).evaluate((el) => ['.dip-drop', '.dip-extra', '.steps'].map((s) => [...el.querySelectorAll('*')].indexOf(/** @type {Element} */ (el.querySelector(s)))));
+      expect(order).toEqual([...order].sort((a, b) => a - b));
+    }
+    // on a white card the current level is solid ink and a reached one a light tint; on the ink card, the dark scheme's levels
+    const white = cards.nth(1);
+    expect(await style(white.locator('.step[data-current="yes"]'))).toMatchObject({ background: INK, color: 'rgb(255, 255, 255)' });
+    expect((await style(cards.first().locator('.step[data-current="yes"]'))).background).toBe('rgb(42, 49, 64)');
+  });
+
+  test('the dark scheme has no ink card on Portfolio or Dips: the value and the deepest dip are cards like the others', async ({ page }) => {
+    await openScreen(page, 'dark', 'portfolio');
+    const plain = { background: 'rgb(17, 21, 29)', shadow: 'none' };
+    expect(await style(page.locator('.value-card'))).toMatchObject(plain);
+    await tab(page, 'Dips').click();
+    for (const card of await page.locator('[data-dip]').all()) expect(await style(card)).toMatchObject(plain);
+    expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(10, 13, 19)');
   });
 
   test('the dark scheme\'s header is the same on a day with no buy due: on the page, not a card', async ({ page }) => {

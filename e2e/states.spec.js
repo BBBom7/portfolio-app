@@ -73,6 +73,20 @@ test.describe('before there is much to show', () => {
     await tab(page, 'Activity').click();
     await expect(page.locator('[data-purchase]')).toHaveCount(1);
     await expect(page.locator('[data-fact="month-2027-02"]')).toHaveText('$281.30');
+    // five days with a price since the purchase (3 to 9 Feb): the value line is drawn
+    await tab(page, 'Portfolio').click();
+    await expect(page.locator('.value-line')).toHaveCount(1);
+  });
+
+  test('the first days: with fewer than five days of prices since the first purchase, the value line waits', async ({ page, github }) => {
+    github.setFile('data/holdings.json', demo.plan.map((/** @type {any} */ p) => ({ ticker: p.ticker, shares: 0 })));
+    github.setFile('data/buys.json', [{ id: 'firstdayspurchase001', date: '2027-02-08', ticker: 'DEMA', shares: 30, price: 95.5, fee: 2, how: 'filled' }]);
+    await openApp(page);
+    await walk(page, 'first days');
+    await tab(page, 'Portfolio').click();
+    await expect(page.locator('.value-card [data-fact="gain"]')).toBeVisible();
+    await expect(page.locator('.value-line')).toHaveCount(0);
+    await expect(page.locator('.value-card')).not.toContainText('Value since the first purchase');
   });
 
   test('the demo, the sample workspace, at the narrowest width', async ({ page }) => {

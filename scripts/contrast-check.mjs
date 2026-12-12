@@ -75,9 +75,12 @@ export const PAIRS = [
   { fg: '--gain', bg: '--bg', bar: 4.5, what: 'a gain, with its sign and arrow' },
   { fg: '--loss', bg: '--bg', bar: 4.5, what: 'a loss, with its sign and arrow' },
   { fg: '--on-fill-2', bg: '--fill-2', bar: 4.5, what: 'lettering on "Mark Filled"' },
-  { fg: '--on-step-on', bg: '--step-on', bar: 4.5, what: 'a reached dip level: its name, where it starts, and its check in the dark scheme' },
-  { fg: '--step-off-text', bg: ['--surface', '--bg'], bar: 4.5, what: 'a dip level not reached: its name, on the step' },
-  { fg: '--text-2', bg: ['--surface', '--bg'], bar: 4.5, what: 'a dip level not reached: where it starts' },
+  { fg: '--on-step-on', bg: ['--surface', '--step-on'], bar: 4.5, what: 'a reached dip level: its name, where it starts, and its check' },
+  { fg: '--on-step-current', bg: ['--surface', '--step-current'], bar: 4.5, what: 'the current dip level: its name, where it starts, and its check' },
+  { fg: '--step-off-text', bg: ['--surface', '--step-off-bg'], bar: 4.5, what: 'a dip level not reached: its name, on the step' },
+  { fg: '--text-2', bg: ['--surface', '--step-off-bg'], bar: 4.5, what: 'a dip level not reached: where it starts' },
+  { fg: '--text', bg: ['--surface', '--panel'], bar: 4.5, what: 'a dip\'s suggested extra and its shares, in their panel' },
+  { fg: '--text-2', bg: ['--surface', '--panel'], bar: 4.5, what: 'the words "Suggested extra" in their panel' },
   { fg: '--text', bg: ['--raised', '--bg'], bar: 4.5, what: 'the quantity and the limit price on an order ticket' },
   { fg: '--text-2', bg: ['--raised', '--bg'], bar: 4.5, what: 'the label of a field on an order ticket' },
   { fg: '--step-ring', bg: '--surface', bar: 3, what: 'the ring around the current dip level, against its card' },
@@ -86,14 +89,15 @@ export const PAIRS = [
   { fg: '--mark-fill', bg: '--bg', bar: 3, what: 'the filled day-mark against the page' },
   { fg: '--chart-line', bg: '--bg', bar: 3, what: 'a chart line' },
   { fg: '--chart-line', bg: ['--bg', '--chart-fill'], bar: 3, what: 'a chart line over its own fill' },
-  { fg: '--text', bg: '--track', bar: 3, what: 'a bar fill on its track' },
+  { fg: '--bar-fill', bg: '--track', bar: 3, what: 'a bar fill on its track' },
+  { fg: '--text', bg: '--track', bar: 3, what: 'a target line across a bar\'s track' },
   { fg: '--text', bg: '--bg', bar: 3, what: 'a target mark, a chart\'s end dot and a purchase mark' },
   { fg: '--text-2', bg: '--bg', bar: 3, what: 'the dashed "put in" line of the projection' },
 ];
 
 /**
- * Inside the light scheme's ink card (the decision header on a day with no buy due), on the card's own ink.
- * @type {Array<{ fg: string, bg: string, bar: 4.5 | 3 | null, what: string }>}
+ * Inside the light scheme's ink card (Today's decision header on a day with no buy due, Portfolio's value, the deepest dip), on the card's own ink.
+ * @type {Array<{ fg: string, bg: string | string[], bar: 4.5 | 3 | null, what: string }>}
  */
 export const INK_PAIRS = [
   { fg: '--text', bg: '--hero-bg', bar: 4.5, what: 'the decision and the next buying day on the ink card' },
@@ -101,6 +105,16 @@ export const INK_PAIRS = [
   { fg: '--on-mark', bg: '--mark-fill', bar: 4.5, what: 'the number on the next buying day, on the ink card' },
   { fg: '--mark-fill', bg: '--hero-bg', bar: 3, what: 'the next buying day against the ink card' },
   { fg: '--mark-edge', bg: '--hero-bg', bar: 3, what: 'the outline of a session to come, on the ink card' },
+  { fg: '--gain', bg: '--hero-bg', bar: 4.5, what: 'a gain on the ink card, with its sign and arrow' },
+  { fg: '--loss', bg: '--hero-bg', bar: 4.5, what: 'a loss on the ink card, with its sign and arrow' },
+  { fg: '--chart-line', bg: ['--hero-bg', '--chart-fill'], bar: 3, what: 'the value line on the ink card, over its fill' },
+  { fg: '--text-2', bg: '--hero-bg', bar: 3, what: 'the dashed "put in" line on the ink card' },
+  { fg: '--on-step-on', bg: ['--hero-bg', '--step-on'], bar: 4.5, what: 'a reached dip level on the ink card' },
+  { fg: '--on-step-current', bg: ['--hero-bg', '--step-current'], bar: 4.5, what: 'the current dip level on the ink card' },
+  { fg: '--step-ring', bg: '--hero-bg', bar: 3, what: 'the ring around the current dip level on the ink card' },
+  { fg: '--step-off-text', bg: ['--hero-bg', '--step-off-bg'], bar: 4.5, what: 'a dip level not reached on the ink card' },
+  { fg: '--text', bg: ['--hero-bg', '--panel'], bar: 4.5, what: 'a dip\'s suggested extra in its panel on the ink card' },
+  { fg: '--text-2', bg: ['--hero-bg', '--panel'], bar: 4.5, what: 'the words "Suggested extra" in their panel on the ink card' },
   { fg: '--outline', bg: '--hero-bg', bar: null, what: 'the edge of a session gone by, on the ink card' },
   { fg: '--closed', bg: '--hero-bg', bar: null, what: 'the dashed edge of a closed day on the ink card (the day is also struck out)' },
 ];
@@ -121,6 +135,8 @@ export const EDGES = [
   { fg: '--track', bg: '--surface', what: 'the empty part of a bar' },
   { fg: '--step-on', bg: '--surface', what: 'a reached dip level\'s fill against its card: in the dark scheme its check, its lettering and the ring say it' },
   { fg: '--step-off-edge', bg: '--surface', what: 'the outline of a dip level not reached' },
+  { fg: '--step-current-edge', bg: '--surface', what: 'the edge of the current dip level: its fill and lettering carry it' },
+  { fg: '--panel', bg: '--surface', what: 'the panel of a dip\'s suggested extra against its card' },
   { fg: '--fill-2', bg: '--raised', what: '"Mark Filled" against its ticket: its lettering carries it' },
   { fg: '--scrim', bg: '--bg', what: 'the dimming behind a sheet' },
   { fg: '--pill-shine', bg: '--surface', what: 'the line of light inside a pill' },
@@ -150,9 +166,11 @@ export function check() {
   }
   {
     const t = { ...tokens.dark, ...tokens.light, ...tokens.ink };
+    /** @param {string | string[]} names @returns {string} */
+    const flat = (names) => (Array.isArray(names) ? names : [names]).reduce((behind, n) => over(t[n], behind), '#000000');
     for (const p of INK_PAIRS) {
-      const behind = over(t[p.bg], '#000000'), ratio = contrast(over(t[p.fg], behind), behind);
-      rows.push({ kind: p.bar ? 'pair' : 'edge', scheme: 'ink', fg: p.fg, bg: p.bg, what: p.what, ratio, bar: p.bar, pass: p.bar ? ratio >= p.bar : true });
+      const behind = flat(p.bg), ratio = contrast(over(t[p.fg], behind), behind);
+      rows.push({ kind: p.bar ? 'pair' : 'edge', scheme: 'ink', fg: p.fg, bg: Array.isArray(p.bg) ? p.bg.join(' under ') : p.bg, what: p.what, ratio, bar: p.bar, pass: p.bar ? ratio >= p.bar : true });
     }
   }
   const ticker = over(tokens.dark['--on-pill'], '#000000');

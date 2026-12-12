@@ -41,7 +41,7 @@ const light = tokens(sheet, ':root[data-scheme="light"]');
 // light color scheme: the gain green is #047857 (the table's #059669 measures 3.5:1 on the light background), and
 // the accent is the dark scheme's own brass with ink lettering. The table's dark brown light accent was rejected.
 const TABLE = /** @type {const} */ ([
-  ['--bg', '#0A0D13', '#F6F7F9'],
+  ['--bg', '#0A0D13', '#EDEFF3'],   // light: a step darker than the table's #F6F7F9, B's choice of 12 Dec 2026 ("bold")
   ['--surface', '#11151D', '#FFFFFF'],
   ['--raised', '#181D27', '#FFFFFF'],
   ['--text', '#F2F4F8', '#0B0E14'],
@@ -49,7 +49,7 @@ const TABLE = /** @type {const} */ ([
   ['--accent', '#E7B45B', '#E7B45B'],
   ['--on-accent', '#0A0D13', '#0B0E14'],
   ['--gain', '#34D399', '#047857'],
-  ['--loss', '#F87171', '#DC2626'],
+  ['--loss', '#F87171', '#B91C1C'],   // light: the table's #DC2626 is 4.2:1 on the darker page
   ['--hairline', 'rgb(255 255 255 / 8%)', 'rgb(0 0 0 / 8%)'],
 ]);
 
@@ -82,14 +82,23 @@ const ROLES = /** @type {const} */ ([
   ['--fill-2', '#2A3240', '#0B0E14'],
   ['--on-fill-2', '#F2F4F8', '#FFFFFF'],
   // Dips, dark scheme (B, 12 Dec 2026): a reached level is the raised surface with white lettering and a small
-  // check; the current level adds a ring in the text color; a level not reached is outlined and dim. The light
-  // scheme is as it was: ink with white lettering, no check, and a ring that cannot be seen on ink.
-  ['--step-on', '#2A3140', '#0B0E14'],
-  ['--on-step-on', '#FFFFFF', '#FFFFFF'],
-  ['--step-check', 'block', 'none'],
+  // check; the current level adds a ring in the text color; a level not reached is outlined and dim, on the page.
+  // Light scheme (B, 12 Dec 2026, "bold"): a reached level is a light ink tint with ink lettering and a check; the
+  // current level is solid ink with white lettering; a level not reached is outlined on its card, its name quiet.
+  ['--step-on', '#2A3140', 'rgb(11 14 20 / 7%)'],
+  ['--on-step-on', '#FFFFFF', '#0B0E14'],
+  ['--step-check', 'block', 'block'],
   ['--step-ring', '#F2F4F8', '#0B0E14'],
-  ['--step-off-text', '#9AA3B2', '#0B0E14'],
-  ['--step-off-edge', 'rgb(255 255 255 / 22%)', 'rgb(0 0 0 / 8%)'],   // the outline in dark, the hairline in light
+  ['--step-current', '#2A3140', '#0B0E14'],
+  ['--on-step-current', '#FFFFFF', '#FFFFFF'],
+  ['--step-current-edge', '#F2F4F8', '#0B0E14'],
+  ['--step-off-bg', '#0A0D13', 'rgb(255 255 255 / 0%)'],
+  ['--step-off-text', '#9AA3B2', '#5B6472'],
+  ['--step-off-edge', 'rgb(255 255 255 / 22%)', 'rgb(0 0 0 / 10%)'],   // the outline in dark, the hairline in light
+  // a weight as a bar: the text color in dark, a step quieter than its ink target line in light; the panel that
+  // holds a dip's suggested extra: the page, under its card
+  ['--bar-fill', '#F2F4F8', '#5B6472'],
+  ['--panel', '#0A0D13', '#EDEFF3'],
   ['--on-gain', '#0A0D13', '#FFFFFF'],
 ]);
 
@@ -199,7 +208,7 @@ test('no drop shadows but two: the ink card in the light scheme, and a soft pixe
     for (const r of rules(read(`app/css/${file}`))) {
       assert.doesNotMatch(r.body, /text-shadow|drop-shadow\(/, `${file}: "${r.selector}"`);
       for (const m of r.body.matchAll(/(?:^|[;\s])box-shadow\s*:\s*([^;]+)/g)) {
-        if (m[1].trim() === 'var(--hero-shadow)') { assert.ok(['.orders-card', '[data-scheme="light"] .decision.ink-card'].includes(r.selector), `${file}: "${r.selector}" uses the card's shadow`); heroes += 1; continue; }
+        if (m[1].trim() === 'var(--hero-shadow)') { assert.ok(['.orders-card', '[data-scheme="light"] .decision.ink-card', '[data-scheme="light"] .card.ink-card'].includes(r.selector), `${file}: "${r.selector}" uses the card's shadow`); heroes += 1; continue; }
         for (const layer of m[1].split(/,(?![^(]*\))/)) {
           if (layer.trim() === 'var(--pill-shadow)') { assert.equal(r.selector, '.ticker-pill', `${file}: "${r.selector}" uses the pill's shadow`); pills += 1; continue; }
           assert.match(layer, /^\s*(?:none|inset\b)/, `${file}: "${r.selector}" has a drop shadow`);
@@ -207,18 +216,23 @@ test('no drop shadows but two: the ink card in the light scheme, and a soft pixe
       }
     }
   }
-  assert.equal(heroes, 2);
+  assert.equal(heroes, 3);
   assert.equal(pills, 1);
   assert.equal(dark['--hero-shadow'], 'none');
   assert.equal(dark['--pill-shadow'], '0 1px 1px rgb(11 14 20 / 20%)');
 });
 
 // The ink card in the light scheme is the dark scheme inside one card: each value it sets is the dark scheme's own,
-// so the buying window on it is drawn exactly as the dark scheme draws it. The dark scheme sets no such block.
+// so the buying window, the gain and loss, the chart and the dip levels on it are drawn exactly as the dark scheme
+// draws them. Only the card's own surfaces differ: the card itself, and the panel inside it. The dark scheme sets
+// no such block.
 test('inside the light scheme\'s ink card every color is the dark scheme\'s own, and the dark scheme has no ink card', () => {
   const ink = tokens(sheet, ':root[data-scheme="light"] .ink-card');
-  assert.deepEqual(Object.keys(ink).sort(), ['--brand-dot', '--closed', '--hairline', '--mark-edge', '--mark-fill', '--on-mark', '--outline', '--text', '--text-2'].sort());
-  for (const [name, value] of Object.entries(ink)) assert.equal(value, dark[name], `${name} inside the ink card`);
+  const SURFACES = { '--bg': 'var(--hero-bg)', '--surface': 'var(--hero-bg)', '--panel': 'rgb(255 255 255 / 6%)' };
+  assert.deepEqual(Object.keys(ink).sort(), ['--brand-dot', '--closed', '--hairline', '--mark-edge', '--mark-fill', '--on-mark', '--outline', '--text', '--text-2',
+    '--bg', '--surface', '--panel', '--gain', '--loss', '--chart-line', '--chart-fill', '--track', '--bar-fill',
+    '--step-on', '--on-step-on', '--step-check', '--step-ring', '--step-off-text', '--step-off-edge', '--step-current', '--on-step-current', '--step-current-edge', '--step-off-bg'].sort());
+  for (const [name, value] of Object.entries(ink)) assert.equal(value, name in SURFACES ? SURFACES[/** @type {keyof typeof SURFACES} */ (name)] : dark[name], `${name} inside the ink card`);
   // it sits on the card's own ink, and it is the light scheme's alone
   assert.equal(light['--hero-bg'], '#0B0E14');
   const inkRules = rules(sheet).filter((r) => r.selector.includes('.ink-card'));

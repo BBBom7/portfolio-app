@@ -57,6 +57,12 @@
   --step-ring: #F2F4F8;     /* around the current level */
   --step-off-text: #9AA3B2; /* a level not reached: outlined and dim */
   --step-off-edge: rgb(255 255 255 / 22%);
+  --step-current: #2A3140;  /* the current level: the reached fill, with the ring */
+  --on-step-current: #FFFFFF;
+  --step-current-edge: #F2F4F8;
+  --step-off-bg: #0A0D13;   /* a level not reached: the page, under its card */
+  --bar-fill: #F2F4F8;      /* a weight drawn as a bar: the text color */
+  --panel: #0A0D13;         /* the panel that holds a dip's suggested extra: the page, under its card */
   --on-gain: #0A0D13;       /* the check on the green dot of a filled order */
 
   /* As drawn on the design canvas. Quiet parts that carry no meaning alone: a bar's empty track, the area under
@@ -132,8 +138,9 @@
 :root[data-scheme="light"] {
   color-scheme: light;
 
-  /* The plan's table. */
-  --bg: #F6F7F9;
+  /* The plan's table, but the page: B's choice of 12 Dec 2026 ("bold") sets it a step darker than the table's
+     #F6F7F9, so that white cards stand off it. */
+  --bg: #EDEFF3;
   --surface: #FFFFFF;
   --raised: #FFFFFF;
   --text: #0B0E14;
@@ -141,7 +148,7 @@
   --accent: #E7B45B;      /* the one button: the dark scheme's own brass, with ink lettering */
   --on-accent: #0B0E14;
   --gain: #047857;   /* not the plan's #059669, which is 3.5:1 on this background: B's choice, 12 Dec 2026 */
-  --loss: #DC2626;
+  --loss: #B91C1C;   /* not the table's #DC2626, which is 4.2:1 on this page: with the page a step darker (12 Dec 2026) */
   --hairline: rgb(0 0 0 / 8%);
 
   /* Direction 8, "Ink hero card" (B, 12 Dec 2026). The buying day is ink with a brass number, sessions to come
@@ -162,12 +169,20 @@
   --hero-shadow: 0 18px 40px -22px rgb(11 14 20 / 60%);
   --fill-2: #0B0E14;
   --on-fill-2: #FFFFFF;
-  --step-on: #0B0E14;       /* ink with white lettering: no check, and a ring that ink hides */
-  --on-step-on: #FFFFFF;
-  --step-check: none;
+  /* Dip levels (B, 12 Dec 2026, "bold"): a reached level is a light ink tint with a check, the current level solid
+     ink with white lettering, a level not reached outlined on its card. */
+  --step-on: rgb(11 14 20 / 7%);
+  --on-step-on: #0B0E14;
+  --step-check: block;
   --step-ring: #0B0E14;
-  --step-off-text: #0B0E14;
-  --step-off-edge: rgb(0 0 0 / 8%);
+  --step-current: #0B0E14;
+  --on-step-current: #FFFFFF;
+  --step-current-edge: #0B0E14;
+  --step-off-bg: rgb(255 255 255 / 0%);   /* clear: the card shows through */
+  --step-off-text: #5B6472;
+  --step-off-edge: rgb(0 0 0 / 10%);
+  --bar-fill: #5B6472;      /* a bar a step quieter than its ink target line */
+  --panel: #EDEFF3;
   --on-gain: #FFFFFF;
 
   /* The light counterparts of the canvas values. Not drawn on the canvas. */
@@ -179,12 +194,16 @@
   --scrim: rgb(11 14 20 / 40%);
 }
 
-/* The ink card in the light scheme: on a day with no buy due, the decision header on Today is the one ink object
-   on the light page, as the orders card is on a buying day (B's choice of 12 Dec 2026, direction 8 carried to the
-   rest of the month). Inside it each role takes the dark scheme's own value, so the buying window is drawn as the
-   dark scheme draws it: the next buying day in brass with an ink number, sessions outlined in brass. A test holds
-   every value here equal to the dark scheme's. The dark scheme has no such block: there the header is unchanged. */
+/* The ink card in the light scheme, one to a screen (B's choices of 12 Dec 2026, direction 8 carried on): on Today
+   the decision header on a day with no buy due (on a buying day the orders card is the ink object); on Portfolio
+   the value and its line; on Dips the deepest dip. Inside it each role takes the dark scheme's own value, so it
+   is drawn as the dark scheme draws it: the buying window in brass, the dark scheme's gain and loss, chart and dip
+   levels. A test holds every value here equal to the dark scheme's, but for the card's own surfaces. The dark
+   scheme has no such block: there these parts are cards like any other. */
 :root[data-scheme="light"] .ink-card {
+  --bg: var(--hero-bg);
+  --surface: var(--hero-bg);
+  --panel: rgb(255 255 255 / 6%);
   --text: #F2F4F8;
   --text-2: #9AA3B2;
   --hairline: rgb(255 255 255 / 8%);
@@ -194,4 +213,20 @@
   --mark-edge: #E7B45B;
   --outline: rgb(255 255 255 / 22%);
   --closed: rgb(255 255 255 / 20%);
+  --gain: #34D399;
+  --loss: #F87171;
+  --chart-line: #C9CED8;
+  --chart-fill: rgb(255 255 255 / 4.5%);
+  --track: #232A36;
+  --bar-fill: #F2F4F8;
+  --step-on: #2A3140;
+  --on-step-on: #FFFFFF;
+  --step-check: block;
+  --step-ring: #F2F4F8;
+  --step-off-text: #9AA3B2;
+  --step-off-edge: rgb(255 255 255 / 22%);
+  --step-current: #2A3140;
+  --on-step-current: #FFFFFF;
+  --step-current-edge: #F2F4F8;
+  --step-off-bg: #0A0D13;
 }
