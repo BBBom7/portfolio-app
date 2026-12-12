@@ -23,15 +23,19 @@ export function sparkline(values, label) {
 }
 
 /**
- * @param {{ points: Array<{ date: string, value: number }>, purchases: Array<{ index: number }> }} series
+ * @param {{ points: Array<{ date: string, value: number, putIn: number }>, purchases: Array<{ index: number }> }} series
  * @param {string} label
  * @returns {SVGElement}
  */
 export function valueLine(series, label) {
-  const H = 132, p = linePath(series.points.map((x) => x.value), { width: W, height: H, pad: 10 });
+  // The value and what was put in share one scale, so the space between the two lines is the gain or the loss.
+  const all = series.points.flatMap((x) => [x.value, x.putIn]);
+  const box = { width: W, height: 132, pad: 10, min: Math.min(...all), max: Math.max(...all) };
+  const H = box.height, p = linePath(series.points.map((x) => x.value), box), paid = linePath(series.points.map((x) => x.putIn), box);
   const last = p.points[p.points.length - 1];
   return s('svg', { class: 'chart value-line', viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': label },
     p.area && s('path', { class: 'chart-area', d: p.area }),
+    paid.line && s('path', { class: 'chart-put-in', d: paid.line }),
     p.line && s('path', { class: 'chart-line', d: p.line }),
     series.purchases.map((b) => p.points[b.index] && s('circle', { class: 'chart-dot', 'data-purchase-dot': '', cx: p.points[b.index].x, cy: p.points[b.index].y, r: 3.25 })),
     last && s('circle', { class: 'chart-end', cx: last.x, cy: last.y, r: 3.5 }));

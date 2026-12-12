@@ -63,10 +63,11 @@ test('the value line: shares held on each day times that day\'s close, from the 
     { id: 'b2', ticker: 'BBB', date: '2027-01-06', shares: 2, price: 41, fee: 3 },
   ] });
   // 4 Jan: nothing owned yet, so the line starts on the 5th. BBB has no bar on the 5th, and is not owned then.
+  // beside the value, what was put in by then: every purchase's cost so far, fees included
   assert.deepEqual(v.points, [
-    { date: '2027-01-05', value: 110 },
-    { date: '2027-01-06', value: 10 * 12 + 2 * 40 },
-    { date: '2027-01-07', value: 10 * 12 + 2 * 44 },
+    { date: '2027-01-05', value: 110, putIn: 113 },
+    { date: '2027-01-06', value: 10 * 12 + 2 * 40, putIn: 113 + 85 },
+    { date: '2027-01-07', value: 10 * 12 + 2 * 44, putIn: 113 + 85 },
   ]);
   assert.deepEqual(v.purchases, [{ date: '2027-01-05', index: 0, usd: 113 }, { date: '2027-01-06', index: 1, usd: 85 }]);
 });
@@ -74,30 +75,33 @@ test('the value line: shares held on each day times that day\'s close, from the 
 test('the value line: starting holdings count from the first day, a missing bar takes the last close, a repeated date takes the later row', () => {
   const prices = /** @type {any} */ ({ funds: { AAA: [['2027-01-04', 10, 10], ['2027-01-05', 10, 11], ['2027-01-05', 10, 11.5]], BBB: [['2027-01-04', 50, 50], ['2027-01-06', 50, 40]] } });
   const v = valueSeries({ plan: PLAN, prices, holdings: [{ ticker: 'BBB', shares: 1 }], buys: [{ id: 'b1', ticker: 'AAA', date: '2027-01-03', shares: 2, price: 9, fee: 0 }] });
+  // starting holdings have no recorded cost, so they add to the value and not to what was put in
   assert.deepEqual(v.points, [
-    { date: '2027-01-04', value: 2 * 10 + 50 },
-    { date: '2027-01-05', value: 2 * 11.5 + 50 },   // BBB has no bar: its last close stands
-    { date: '2027-01-06', value: 2 * 11.5 + 40 },   // AAA has no bar: its last close stands
+    { date: '2027-01-04', value: 2 * 10 + 50, putIn: 18 },
+    { date: '2027-01-05', value: 2 * 11.5 + 50, putIn: 18 },   // BBB has no bar: its last close stands
+    { date: '2027-01-06', value: 2 * 11.5 + 40, putIn: 18 },   // AAA has no bar: its last close stands
   ]);
   // bought before the first price: the dot sits on the first day
   assert.deepEqual(v.purchases, [{ date: '2027-01-03', index: 0, usd: 18 }]);
 });
 
-test('the value line: two purchases on one day are one dot; a purchase that cannot be read is left out; nothing owned draws nothing', () => {
+test('the value line: two purchases on one day are one dot; a purchase that cannot be read, or of a fund not in the plan, is left out; nothing owned draws nothing', () => {
   const v = valueSeries({ plan: PLAN, prices: PRICES, holdings: [], buys: [
     { id: 'b1', ticker: 'AAA', date: '2027-01-05', shares: 1, price: 11, fee: 1 },
     { id: 'b2', ticker: 'BBB', date: '2027-01-05', shares: 1, price: 50, fee: 1 },
     { id: 'b3', ticker: 'AAA', date: 'soon', shares: 1, price: 11, fee: 1 },
     { id: 'b4', ticker: 'ZZZ', date: '2027-01-06', shares: 1, price: 5, fee: 0 },
   ] });
-  assert.deepEqual(v.purchases, [{ date: '2027-01-05', index: 0, usd: 63 }, { date: '2027-01-06', index: 1, usd: 5 }]);
+  // the engine counts no purchase of a fund outside the plan, so neither does the line
+  assert.deepEqual(v.purchases, [{ date: '2027-01-05', index: 0, usd: 63 }]);
   assert.equal(v.points[0].value, 11 + 50);
+  assert.equal(v.points.at(-1)?.putIn, 63);
   assert.deepEqual(valueSeries({ plan: PLAN, prices: PRICES, holdings: [], buys: [] }), { points: [], purchases: [] });
 });
 
 test('the day\'s move and the month\'s move are what the value changed by, less what was paid in', () => {
   const series = {
-    points: [{ date: '2027-01-28', value: 1000 }, { date: '2027-01-29', value: 1010 }, { date: '2027-02-01', value: 1500 }, { date: '2027-02-02', value: 1490 }],
+    points: [{ date: '2027-01-28', value: 1000, putIn: 0 }, { date: '2027-01-29', value: 1010, putIn: 0 }, { date: '2027-02-01', value: 1500, putIn: 503 }, { date: '2027-02-02', value: 1490, putIn: 503 }],
     purchases: [{ date: '2027-02-01', index: 2, usd: 503 }],
   };
   const m = moves(series);
@@ -108,10 +112,10 @@ test('the day\'s move and the month\'s move are what the value changed by, less 
 });
 
 test('a purchase on the last day is not counted as a gain, and a line too short to compare gives no move', () => {
-  const bought = moves({ points: [{ date: '2027-02-01', value: 1000 }, { date: '2027-02-02', value: 1530 }], purchases: [{ date: '2027-02-02', index: 1, usd: 503 }] });
+  const bought = moves({ points: [{ date: '2027-02-01', value: 1000, putIn: 0 }, { date: '2027-02-02', value: 1530, putIn: 503 }], purchases: [{ date: '2027-02-02', index: 1, usd: 503 }] });
   assert.deepEqual(bought.day, { usd: 27, from: '2027-02-01', to: '2027-02-02', paidIn: 503, fromValue: 1000, toValue: 1530 });
   assert.equal(bought.month, null);   // no day of an earlier month to compare against
-  assert.deepEqual(moves({ points: [{ date: '2027-02-02', value: 5 }], purchases: [] }), { day: null, month: null });
+  assert.deepEqual(moves({ points: [{ date: '2027-02-02', value: 5, putIn: 0 }], purchases: [] }), { day: null, month: null });
   assert.deepEqual(moves({ points: [], purchases: [] }), { day: null, month: null });
 });
 

@@ -73,12 +73,12 @@ export function portfolioView({ result, asOf, series, badge }) {
       h('h3', { text: 'Value Since the First Purchase' }),
       h('button', { type: 'button', class: 'chart-button', 'aria-haspopup': 'dialog', 'aria-label': 'Value since the first purchase. Show the purchases.', onclick: (/** @type {Event} */ e) => explain({
         title: 'Purchases on the Line',
-        inputs: series.purchases.map((b) => /** @type {[string, string]} */ ([day(b.date), usd(b.usd)])),
-        note: 'Each mark on the line is a day with a purchase, at its cost with fees.',
+        inputs: [...series.purchases.map((b) => /** @type {[string, string]} */ ([day(b.date), usd(b.usd)])), ['Put in', usd(lastPoint.putIn)], ['Value', usd(lastPoint.value)]],
+        note: 'Each mark on the line is a day with a purchase, at its cost with fees. The dashed line adds them up.',
         rule: 'totals',
-      }, /** @type {HTMLElement} */ (e.currentTarget)) }, valueLine(series, `Portfolio value from ${day(first.date)} to ${day(lastPoint.date)}, with a mark on each of ${series.purchases.length} purchase days`)),
+      }, /** @type {HTMLElement} */ (e.currentTarget)) }, valueLine(series, `Portfolio value from ${day(first.date)} to ${day(lastPoint.date)}, now ${usd(lastPoint.value)} against ${usd(lastPoint.putIn)} put in, with a mark on each of ${series.purchases.length} purchase days`)),
       chartSpan(day(first.date), day(lastPoint.date)),
-      h('p', { class: 'quiet small', text: 'A mark for each purchase.' })),
+      h('p', { class: 'quiet small', text: `A mark for each purchase. The dashed line is the ${usd(lastPoint.putIn, 0)} put in.` })),
 
     h('section', null,
       h('h3', { text: 'Mix by Sleeve' }),

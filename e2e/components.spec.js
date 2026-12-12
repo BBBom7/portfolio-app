@@ -94,6 +94,9 @@ test.describe('charts', () => {
     expect(await band.locator('.chart-band').getAttribute('d')).toMatch(/Z$/);
     await expect(band.locator('.chart-line')).toHaveCount(1);
     await expect(band.locator('.chart-put-in')).toHaveCount(1);
+    // the value line carries a dashed line too: what was put in, which ends at the engine's "invested"
+    await expect(line.locator('.chart-put-in')).toHaveCount(1);
+    expect(Math.abs(/** @type {number} */ (series.points.at(-1)?.putIn) - result.summary[0].invested)).toBeLessThan(0.005);
     await expect(page.locator('[data-case="sparkline"] svg .chart-end')).toHaveCount(1);
     // the charts are drawn in the neutral colors
     expect(await line.locator('.chart-line').evaluate((el) => getComputedStyle(el).stroke)).toBe(await tokenColor(page, '--chart-line'));
