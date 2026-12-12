@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { settle } from '../js/views/sheet.js';
 import { gapText, barScale } from '../js/views/bars.js';
 import { extraLine, noExtraReason, stepsLine } from '../js/views/gauge.js';
-import { newOrderLine, footerLine } from '../js/views/tickets.js';
+import { newOrderLine, noOrderLine, footerLine } from '../js/views/tickets.js';
 
 test('a sheet let go closes when it is more than 30% of the way down, or flicked down, and otherwise goes back', () => {
   assert.equal(settle({ dy: 0, vy: 0, height: 600 }), 'stay');
@@ -73,6 +73,14 @@ test('an order at IBKR\'s price says the new order, its cost, the order it repla
   assert.equal(newOrderLine({ shares: 0, limit: 500, cost: 0 }, planned, TOTAL, 1000), null);
   // the old words are gone
   for (const text of Object.values(newOrderLine({ shares: 1, limit: 217.4, cost: 217.4 }, planned, TOTAL, 1000) ?? {})) assert.doesNotMatch(text, /sized|budget/i);
+});
+
+test('an order that another fund\'s price took off the list says so, with the order it was', () => {
+  assert.deepEqual(noOrderLine({ shares: 23, limit: 9.13, cost: 209.99 }), { lead: 'Nothing to buy now ', order: '', rest: '(was 23 at 9.13).' });
+  assert.equal(noOrderLine({ shares: 1, limit: 215.05, cost: 215.05 })?.rest, '(was 1 at 215.05).');
+  // nothing was planned, so nothing was taken away
+  assert.equal(noOrderLine(null), null);
+  assert.equal(noOrderLine({ shares: 0, limit: 9.13, cost: 0 }), null);
 });
 
 test('the line under the tickets says what is left to place, what is filled, and what is left over this month', () => {

@@ -550,6 +550,65 @@ test.describe('order tickets', () => {
     await expect(el.locator('[data-done]')).toHaveText(`Filled: ${order?.shares} ${order?.shares === 1 ? 'share' : 'shares'} at ${typed}`);
   });
 
+  test('a price typed on one ticket that changes another ticket\'s order says so on that ticket too, in the same words', async ({ page }) => {
+    await seeOrders(page);
+    const first = orders[0];
+    const typed = (close(first.ticker) * 1.03).toFixed(2), want = sized({ [first.ticker]: Number(typed) });
+    const changed = orders.slice(1).filter((o) => want.buy_plan.find((x) => x.ticker === o.ticker)?.shares !== o.shares);
+    expect(changed.length, 'the demo case changes at least one other order').toBeGreaterThan(0);
+    await moved(ticket(page, first.ticker)).click();
+    await page.keyboard.type(typed);
+    await expect(value(ticket(page, first.ticker), 'limit')).toHaveText(typed);
+    for (const before of orders.slice(1)) {
+      const el = ticket(page, before.ticker), now = /** @type {any} */ (want.buy_plan.find((x) => x.ticker === before.ticker));
+      await expect(value(el, 'quantity')).toHaveText(String(now.shares));
+      // the line is shown without "Price moved?" being opened on this ticket
+      await expect(el.locator('[data-panel]')).toBeHidden();
+      if (now.shares === before.shares) await expect(el.locator('[data-new-order]')).toHaveText('');
+      else {
+        await expect(el.locator('[data-new-order]')).toBeVisible();
+        await expect(el.locator('[data-new-order]')).toHaveText(again(now, before, want.order_total[0]));
+      }
+    }
+    // the planned price again: every ticket is its planned order, and no line is left
+    await moved(ticket(page, first.ticker)).click();
+    for (const o of orders) {
+      await expect(value(ticket(page, o.ticker), 'quantity')).toHaveText(String(o.shares));
+      await expect(ticket(page, o.ticker).locator('[data-new-order]')).toHaveText('');
+    }
+  });
+
+  test('an order that another fund\'s price takes off the list stays as a ticket with nothing to buy, and says what it was', async ({ page }) => {
+    // the demo has such a price within 5% of a close: find it with the engine
+    /** @type {{ by: string, typed: string, gone: (typeof orders)[number] } | null} */
+    let found = null;
+    for (const by of orders) {
+      for (let pct = -4.9; pct <= 4.9 && !found; pct += 0.1) {
+        const typed = (close(by.ticker) * (1 + pct / 100)).toFixed(2);
+        const left = sized({ [by.ticker]: Number(typed) }).buy_plan.map((x) => x.ticker);
+        const gone = orders.find((o) => o.ticker !== by.ticker && !left.includes(o.ticker));
+        if (gone) found = { by: by.ticker, typed, gone };
+      }
+      if (found) break;
+    }
+    expect(found, 'a typed price that takes another fund off the list').not.toBeNull();
+    const { by, typed, gone } = /** @type {NonNullable<typeof found>} */ (found);
+    await seeOrders(page);
+    await moved(ticket(page, by)).click();
+    await page.keyboard.type(typed);
+    const el = ticket(page, gone.ticker);
+    await expect(el).toBeVisible();
+    await expect(value(el, 'quantity')).toHaveText('0');
+    await expect(el.locator('[data-new-order]')).toHaveText(`Nothing to buy now (was ${gone.shares} at ${gone.limit.toFixed(2)}).`);
+    await expect(el.locator('[data-fill]')).toBeDisabled();
+    await expect(page.locator('[data-fact="orders-total"]')).toHaveText(total(sized({ [by]: Number(typed) }).order_total[0]));
+    // the planned price again brings it back as it was
+    await moved(ticket(page, by)).click();
+    await expect(value(el, 'quantity')).toHaveText(String(gone.shares));
+    await expect(el.locator('[data-new-order]')).toHaveText('');
+    await expect(el.locator('[data-fill]')).toBeEnabled();
+  });
+
   test('with one order already filled, a new order is still measured against the whole month\'s amount', async ({ page }) => {
     await seeOrders(page);
     const [first, second] = orders;

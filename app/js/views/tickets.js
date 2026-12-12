@@ -43,6 +43,16 @@ export function newOrderLine(order, planned, total, monthAmount) {
 }
 
 /**
+ * What a ticket says when another fund's price has taken its order off the list.
+ * @param {Pick<Order, 'shares' | 'limit' | 'cost'> | null} planned  the order before that price
+ * @returns {{ lead: string, order: string, rest: string } | null}
+ */
+export function noOrderLine(planned) {
+  if (!planned || !(planned.shares > 0)) return null;
+  return { lead: 'Nothing to buy now ', order: '', rest: `(was ${shares(planned.shares)} at ${plain(planned.limit)}).` };
+}
+
+/**
  * The line under the tickets: what is left to place, what is filled, and what is left over.
  *
  * @param {OrderTotal | undefined} total  the engine's total for the orders still to place
@@ -108,6 +118,8 @@ export function ordersView(o) {
    */
   function ticket(first, ticked) {
     let order = first, isFilled = ticked, moved = false;
+    /** @type {[(Order | null)?, OrderTotal?, (number | null)?]} what show() was last told: the order to tell against, the total, the month's amount */
+    let last = [];
     const t = first.ticker, name = first.label ? `${t} ${first.label}` : t;
 
     /** A large field that copies at a tap. @param {string} label @param {string} id */
@@ -193,11 +205,14 @@ export function ordersView(o) {
 
     /**
      * @param {Order | null} next        the order as the engine now sizes it, or null when the fund is off the list
-     * @param {Order | null} [planned]   the order without this ticket's own price, when it has one in use
-     * @param {OrderTotal} [total]       the engine's total for the list as now sized
-     * @param {number | null} [monthAmount]  the engine's amount for the whole month
+     * @param {[(Order | null)?, OrderTotal?, (number | null)?]} told  when the list is sized: the order this one is
+     *   told against (without this ticket's own price when it has one in use, otherwise with no typed price at
+     *   all; null when the fund was not on that list), the engine's total, and its amount for the whole month.
+     *   Left out when the ticket draws itself again ("Price moved?", a fill): what it was last told stays.
      */
-    function show(next, planned = null, total, monthAmount) {
+    function show(next, ...told) {
+      if (told.length > 0) last = told;
+      const [planned = null, total = undefined, monthAmount = undefined] = last;
       if (isFilled) next = order;
       else if (next) order = next;
       else order = { ...order, shares: 0, cost: 0, limit: asks[t] ?? order.limit };
@@ -215,10 +230,16 @@ export function ordersView(o) {
       panel.hidden = !moved;
       movedLink.textContent = moved ? 'Use the planned price' : 'Price moved?';
       mark.disabled = order.shares === 0;
-      if (!isFilled && order.shares === 0 && check.hidden && !note.textContent) note.textContent = 'Nothing to buy at this price.';
-      else if (note.textContent === 'Nothing to buy at this price.' && order.shares > 0) note.textContent = '';
-      const said = inUse ? newOrderLine(order, planned, total, monthAmount) : null;
-      put(again, said && [said.lead, h('strong', { text: said.order }), said.rest]);
+      if (inUse && order.shares === 0 && check.hidden && !note.textContent) note.textContent = 'Nothing to buy at this price.';
+      else if (note.textContent === 'Nothing to buy at this price.' && (order.shares > 0 || !inUse)) note.textContent = '';
+      // A ticket with its own price says what that price did. Any other ticket whose order a typed price changed
+      // says so too, in the same words: an order placed in IBKR before the change may not be the one shown now.
+      const said = isFilled ? null
+        : order.shares > 0 ? newOrderLine(order, planned, total, monthAmount)
+        : inUse ? null : noOrderLine(planned);
+      put(again, said && [said.lead, said.order && h('strong', { text: said.order }), said.rest]);
+      // under IBKR's price when the ticket has its own, under the order otherwise
+      if (moved) { if (again.parentElement !== panel) panel.append(again); } else if (again.parentElement !== body) panel.after(again);
     }
 
     // The list is sized again only after the app has recorded the change: sized sooner, the engine would
@@ -241,9 +262,15 @@ export function ordersView(o) {
   /** Asks the engine for the orders again and brings every ticket up to date. */
   function sized() {
     const { orders, total, monthAmount } = o.size(asks);
-    /** The order a fund would have without its own price: what "in place of" names. @param {string} name */
+    /** The orders with no typed price at all. */
+    const base = Object.keys(asks).length > 0 ? o.size({}).orders : orders;
+    /**
+     * What a fund's order is told against: without its own price when it has one, so the line names what that
+     * price did; otherwise the order with no typed price, so the line names what other prices did.
+     * @param {string} name
+     */
     const planned = (name) => {
-      if (!(asks[name] > 0)) return null;
+      if (!(asks[name] > 0)) return base.find((x) => x.ticker === name) ?? null;
       const { [name]: _own, ...others } = asks;
       return o.size(others).orders.find((x) => x.ticker === name) ?? null;
     };
@@ -254,7 +281,8 @@ export function ordersView(o) {
     }
     for (const [name, t] of tickets) {
       if (orders.some((x) => x.ticker === name)) continue;
-      if (t.filled() || t.inUse()) t.show(null);      // kept: it is done, or its price is being typed
+      // kept: it is done, its price is being typed, or another fund's price took it off the planned list
+      if (t.filled() || t.inUse() || base.some((x) => x.ticker === name)) t.show(null, planned(name));
       else { t.el.remove(); tickets.delete(name); }
     }
     const open = [...tickets.values()].filter((t) => !t.filled() && t.order().shares > 0);
