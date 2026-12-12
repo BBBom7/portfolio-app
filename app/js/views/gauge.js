@@ -34,7 +34,7 @@ export function dipSteps(dip) {
   return h('ol', {
     class: 'steps', role: 'img',
     'aria-label': `Down ${pct(dip.set_drop)} over ${g.period}. ${g.steps.map((s) => `${s.name} from ${pct(s.from)}, ${s.reached ? 'reached' : 'not reached'}`).join('. ')}.`,
-  }, g.steps.map((s) => h('li', { class: 'step', 'data-step': s.name, 'data-reached': s.reached ? 'yes' : 'no', 'data-current': s.current ? 'yes' : null },
+  }, g.steps.map((s) => h('li', { role: 'none', class: 'step', 'data-step': s.name, 'data-reached': s.reached ? 'yes' : 'no', 'data-current': s.current ? 'yes' : null },
     h('strong', { text: s.name }), h('span', { class: 'step-from', text: `from ${pct(s.from)}` }),
     s.reached && h('span', { class: 'step-check' }, icon('check', 12)))));
 }

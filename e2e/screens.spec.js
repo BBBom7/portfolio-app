@@ -46,6 +46,43 @@ test.describe('the screen map', () => {
   });
 });
 
+test.describe('lists, as a screen reader is given them', () => {
+  // A list item is read as one only inside a list. A list drawn as one picture (the day-marks, the dip steps)
+  // keeps its single label, and its items say they are not items (role "none"). Lighthouse's listitem check.
+  for (const when of [BUY_DAY, NOW]) {
+    test(`no list item stands outside a list, on any screen or the orders sheet (${when.slice(0, 10)})`, async ({ page }) => {
+      await page.clock.setSystemTime(new Date(when));
+      await page.goto('./?demo=1');
+      /** @returns {Promise<string[]>} each list item that is read as one, but whose parent is not read as a list */
+      const strays = () => page.evaluate(() => [...document.querySelectorAll('li:not([role])')].filter((li) => {
+        const p = li.parentElement, role = p?.getAttribute('role');
+        return !(p && ['UL', 'OL', 'MENU'].includes(p.tagName) && (role === null || role === 'list'));
+      }).map((li) => `${li.parentElement?.className || li.parentElement?.tagName} > li`));
+      let seen = 0;
+      for (const name of ['Today', 'Portfolio', 'Dips', 'Activity', 'Info']) {
+        await tab(page, name).click();
+        await expect(page.locator(`[data-view="${name.toLowerCase()}"]`)).toBeVisible();
+        seen += await page.locator('li').count();
+        expect(await strays(), name).toEqual([]);
+      }
+      if (when === BUY_DAY) {
+        await tab(page, 'Today').click();
+        await page.getByRole('button', { name: 'See Orders' }).click();
+        await expect(dialog(page)).toBeVisible();
+        expect(await strays(), 'the orders sheet').toEqual([]);
+        await dialog(page).getByRole('button', { name: 'Close' }).click();
+        await expect(dialog(page)).toHaveCount(0);
+      }
+      expect(seen, 'the screens have lists to check').toBeGreaterThan(10);
+      // the pictures still read as one picture, by their label
+      await tab(page, 'Today').click();
+      await expect(page.getByRole('img', { name: /^(January|February|March) 1 to 7\./ })).toBeVisible();
+      await tab(page, 'Dips').click();
+      await expect(page.getByRole('img', { name: /^Down [\d.]+% over / }).first()).toBeVisible();
+    });
+  }
+});
+
 test.describe('the moves on Today', () => {
   const MINUS = '−';
   /** The figure as Today writes it. @param {{ usd: number }} m @param {string} over */
