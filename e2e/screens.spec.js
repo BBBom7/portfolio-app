@@ -627,6 +627,68 @@ test.describe('the light color scheme', () => {
     expect((await style(tab(page, 'Portfolio').locator('span').first(), '::before')).width).not.toBe('6px');
   });
 
+  /** Marks the month's orders filled, so Today is a day with no buy due. @param {Page} page */
+  async function doneForTheMonth(page) {
+    await page.getByRole('button', { name: 'See Orders' }).click();
+    await page.getByRole('button', { name: 'All Filled' }).click();
+    await page.getByRole('button', { name: 'Close' }).click();
+    await expect(page.locator('[data-fact="state"]')).toHaveText('Done for February');
+  }
+
+  test('on a day with no buy due the decision header is the ink card, with the window drawn in brass as the dark scheme draws it (B\'s choice B)', async ({ page }) => {
+    await openToday(page, 'light');
+    // a buying day: the orders card is the ink card, and the header sits on the page
+    expect((await style(page.locator('header.decision'))).background).toBe('rgba(0, 0, 0, 0)');
+    await doneForTheMonth(page);
+    const header = page.locator('header.decision');
+    await expect(header).toHaveClass(/ink-card/);
+    const drawn = await style(header);
+    expect(drawn).toMatchObject({ background: INK, color: 'rgb(242, 244, 248)' });
+    expect(drawn.shadow).not.toBe('none');
+    expect((await style(header.locator('[data-fact="state"]'))).color).toBe('rgb(242, 244, 248)');
+    expect((await style(header.locator('.decision-detail'))).color).toBe('rgb(154, 163, 178)');
+    expect((await style(header.locator('.decision-date'))).color).toBe('rgb(154, 163, 178)');
+    // next month's window: the next buying day brass with an ink number, sessions to come outlined in brass
+    expect(await style(header.locator('.daymarks [data-kind="next"] .daymark'))).toMatchObject({ background: BRASS, color: 'rgb(10, 13, 19)' });
+    expect((await style(header.locator('.daymarks [data-kind="open"] .daymark').first())).border).toBe(BRASS);
+    expect((await style(header.locator('.window-caption'))).color).toBe('rgb(154, 163, 178)');
+    // one ink object: there are no orders today, and the rest of the page stays light
+    await expect(page.locator('.orders-card')).toHaveCount(0);
+    expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(246, 247, 249)');
+    expect((await style(page.locator('.value-block .figure-button').first())).color).toBe(INK);
+    // the card sits inside the page's margins, as the orders card does
+    const box = /** @type {{ x: number, width: number }} */ (await header.boundingBox());
+    const viewport = /** @type {{ width: number }} */ (page.viewportSize());
+    expect(box.x).toBeGreaterThan(0);
+    expect(box.x + box.width).toBeLessThan(viewport.width);
+  });
+
+  test('on the narrowest phone, on a Wednesday, the date and the prices\' date each stay on one line inside the ink card', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.clock.setSystemTime(new Date(NOW));   // Wednesday, the longest day name
+    await page.addInitScript(() => localStorage.setItem('capitalos-appearance', 'light'));
+    await page.goto('./?demo=1');
+    await doneForTheMonth(page);
+    const header = page.locator('header.decision.ink-card');
+    await expect(header.locator('.decision-date')).toHaveText('Wednesday, 10 Feb 2027');
+    for (const part of [header.locator('.decision-date'), header.locator('.decision-meta .t-caption')]) {
+      // the lines the text itself takes: one box per line, with the boxes of one line merged by their top
+      const lines = await part.evaluate((el) => { const r = document.createRange(); r.selectNodeContents(el); return new Set([...r.getClientRects()].map((b) => Math.round(b.top))).size; });
+      expect(lines, await part.innerText()).toBe(1);
+    }
+    expect(await header.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  });
+
+  test('the dark scheme\'s header is the same on a day with no buy due: on the page, not a card', async ({ page }) => {
+    await openToday(page, 'dark');
+    const before = await style(page.locator('header.decision'));
+    await doneForTheMonth(page);
+    const after = await style(page.locator('header.decision'));
+    expect(after).toEqual(before);
+    expect(after).toMatchObject({ background: 'rgba(0, 0, 0, 0)', shadow: 'none' });
+    expect(await style(page.locator('.daymarks [data-kind="next"] .daymark'))).toMatchObject({ background: BRASS, color: 'rgb(10, 13, 19)' });
+  });
+
   test('the dark scheme is as it was: a plain card with no shadow, a brass current tab with no dot, a brass buying day', async ({ page }) => {
     await openToday(page, 'dark');
     const card = await style(page.locator('.orders-card'));

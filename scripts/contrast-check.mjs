@@ -44,7 +44,7 @@ export function over(color, behind) {
   return '#' + [1, 2, 3].map((i) => Math.round(Number(m[i]) * a + back[i - 1] * (1 - a)).toString(16).padStart(2, '0')).join('').toUpperCase();
 }
 
-/** @returns {{ dark: Record<string, string>, light: Record<string, string> }} the tokens of each color scheme; light falls back to dark */
+/** @returns {{ dark: Record<string, string>, light: Record<string, string>, ink: Record<string, string> }} the tokens of each color scheme, light falling back to dark, and what the light scheme's ink card sets inside it */
 export function readTokens() {
   const css = readFileSync(join(REPO, 'app/css/tokens.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   /** @param {string} selector */
@@ -53,7 +53,7 @@ export function readTokens() {
     if (at < 0) throw new Error(`no ${selector} rule in tokens.css`);
     return Object.fromEntries([...css.slice(css.indexOf('{', at) + 1, css.indexOf('}', at)).matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
   };
-  return { dark: block(':root'), light: block(':root[data-scheme="light"]') };
+  return { dark: block(':root'), light: block(':root[data-scheme="light"]'), ink: block(':root[data-scheme="light"] .ink-card') };
 }
 
 /**
@@ -92,6 +92,20 @@ export const PAIRS = [
 ];
 
 /**
+ * Inside the light scheme's ink card (the decision header on a day with no buy due), on the card's own ink.
+ * @type {Array<{ fg: string, bg: string, bar: 4.5 | 3 | null, what: string }>}
+ */
+export const INK_PAIRS = [
+  { fg: '--text', bg: '--hero-bg', bar: 4.5, what: 'the decision and the next buying day on the ink card' },
+  { fg: '--text-2', bg: '--hero-bg', bar: 4.5, what: 'the date, the prices\' date and the window\'s caption on the ink card' },
+  { fg: '--on-mark', bg: '--mark-fill', bar: 4.5, what: 'the number on the next buying day, on the ink card' },
+  { fg: '--mark-fill', bg: '--hero-bg', bar: 3, what: 'the next buying day against the ink card' },
+  { fg: '--mark-edge', bg: '--hero-bg', bar: 3, what: 'the outline of a session to come, on the ink card' },
+  { fg: '--outline', bg: '--hero-bg', bar: null, what: 'the edge of a session gone by, on the ink card' },
+  { fg: '--closed', bg: '--hero-bg', bar: null, what: 'the dashed edge of a closed day on the ink card (the day is also struck out)' },
+];
+
+/**
  * Edges and marks that carry no meaning alone: measured and shown, held to no bar. The logo's brass is here too:
  * WCAG holds a logotype to no contrast bar, and the dots only sit beside words that say the same.
  */
@@ -114,7 +128,7 @@ export const EDGES = [
 ];
 
 /**
- * @typedef {{ kind: 'pair' | 'pill' | 'edge', scheme: 'dark' | 'light' | 'both', fg: string, bg: string, what: string, ratio: number, bar: number | null, pass: boolean }} Row
+ * @typedef {{ kind: 'pair' | 'pill' | 'edge', scheme: 'dark' | 'light' | 'ink' | 'both', fg: string, bg: string, what: string, ratio: number, bar: number | null, pass: boolean }} Row
  * @returns {Row[]}
  */
 export function check() {
@@ -132,6 +146,13 @@ export function check() {
     for (const e of EDGES) {
       const behind = flat(e.bg);
       rows.push({ kind: 'edge', scheme, fg: e.fg, bg: e.bg, what: e.what, ratio: contrast(over(t[e.fg], behind), behind), bar: null, pass: true });
+    }
+  }
+  {
+    const t = { ...tokens.dark, ...tokens.light, ...tokens.ink };
+    for (const p of INK_PAIRS) {
+      const behind = over(t[p.bg], '#000000'), ratio = contrast(over(t[p.fg], behind), behind);
+      rows.push({ kind: p.bar ? 'pair' : 'edge', scheme: 'ink', fg: p.fg, bg: p.bg, what: p.what, ratio, bar: p.bar, pass: p.bar ? ratio >= p.bar : true });
     }
   }
   const ticker = over(tokens.dark['--on-pill'], '#000000');

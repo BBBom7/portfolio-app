@@ -178,3 +178,20 @@
   --closed: rgb(0 0 0 / 24%);
   --scrim: rgb(11 14 20 / 40%);
 }
+
+/* The ink card in the light scheme: on a day with no buy due, the decision header on Today is the one ink object
+   on the light page, as the orders card is on a buying day (B's choice of 12 Dec 2026, direction 8 carried to the
+   rest of the month). Inside it each role takes the dark scheme's own value, so the buying window is drawn as the
+   dark scheme draws it: the next buying day in brass with an ink number, sessions outlined in brass. A test holds
+   every value here equal to the dark scheme's. The dark scheme has no such block: there the header is unchanged. */
+:root[data-scheme="light"] .ink-card {
+  --text: #F2F4F8;
+  --text-2: #9AA3B2;
+  --hairline: rgb(255 255 255 / 8%);
+  --brand-dot: #E7B45B;
+  --mark-fill: #E7B45B;
+  --on-mark: #0A0D13;
+  --mark-edge: #E7B45B;
+  --outline: rgb(255 255 255 / 22%);
+  --closed: rgb(255 255 255 / 20%);
+}

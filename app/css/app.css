@@ -120,11 +120,17 @@ form { display: grid; gap: 0.75rem; }
 
 /* The decision header: the date, the decision in a few words, and the buying window. */
 .decision { display: grid; gap: 10px; margin-bottom: var(--space-5); }
-.decision-meta { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); min-height: 44px; color: var(--text-2); }
+.decision-meta { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 2px var(--space-3); min-height: 44px; color: var(--text-2); }
+/* Each part keeps to one line; when both do not fit side by side, the prices' date goes under the date. */
+.decision-meta > span { white-space: nowrap; }
 .decision-date { font-size: 15px; font-weight: 500; }
 .decision h2 { margin: 4px 0 0; }
 .decision-detail { color: var(--text-2); line-height: 1.4; }
 .decision .window { margin: 8px 0 0; }
+/* On a day with no buy due, the header is the day's card: ink in the light scheme (tokens.css, ".ink-card"), with the
+   orders card's shadow. In the dark scheme nothing here applies and the header is drawn as before. */
+[data-scheme="light"] .decision.ink-card { gap: 8px; padding: 14px 16px 16px; border-radius: var(--r-card); background: var(--hero-bg); color: var(--text); box-shadow: var(--hero-shadow); }
+[data-scheme="light"] .decision.ink-card .decision-meta { min-height: 32px; }
 
 /* A target bar: the weight as a bar in the text color, with the target as a line across it. */
 .target-bar { position: relative; height: 14px; }

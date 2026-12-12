@@ -190,15 +190,16 @@ test('every corner radius is a shape token: no style sheet writes its own', () =
   }
 });
 
-// Two drop shadows are allowed, both by B's direction of 12 Dec 2026: the ink decision card on Today in the light
-// color scheme, and one soft pixel under a ticker pill. Each is a token, and only its own part may use it.
-test('no drop shadows but two: the ink decision card in the light scheme, and a soft pixel under a pill', () => {
+// Two drop shadows are allowed, both by B's direction of 12 Dec 2026: the ink card on Today in the light color
+// scheme, and one soft pixel under a ticker pill. Each is a token, and only its own parts may use it. The ink card
+// is the orders card on a buying day and the decision header on any other day (B's choice B, 12 Dec 2026).
+test('no drop shadows but two: the ink card in the light scheme, and a soft pixel under a pill', () => {
   let heroes = 0, pills = 0;
   for (const file of readdirSync(join(REPO, 'app/css')).filter((f) => f.endsWith('.css'))) {
     for (const r of rules(read(`app/css/${file}`))) {
       assert.doesNotMatch(r.body, /text-shadow|drop-shadow\(/, `${file}: "${r.selector}"`);
       for (const m of r.body.matchAll(/(?:^|[;\s])box-shadow\s*:\s*([^;]+)/g)) {
-        if (m[1].trim() === 'var(--hero-shadow)') { assert.equal(r.selector, '.orders-card', `${file}: "${r.selector}" uses the card's shadow`); heroes += 1; continue; }
+        if (m[1].trim() === 'var(--hero-shadow)') { assert.ok(['.orders-card', '[data-scheme="light"] .decision.ink-card'].includes(r.selector), `${file}: "${r.selector}" uses the card's shadow`); heroes += 1; continue; }
         for (const layer of m[1].split(/,(?![^(]*\))/)) {
           if (layer.trim() === 'var(--pill-shadow)') { assert.equal(r.selector, '.ticker-pill', `${file}: "${r.selector}" uses the pill's shadow`); pills += 1; continue; }
           assert.match(layer, /^\s*(?:none|inset\b)/, `${file}: "${r.selector}" has a drop shadow`);
@@ -206,8 +207,23 @@ test('no drop shadows but two: the ink decision card in the light scheme, and a 
       }
     }
   }
-  assert.equal(heroes, 1);
+  assert.equal(heroes, 2);
   assert.equal(pills, 1);
   assert.equal(dark['--hero-shadow'], 'none');
   assert.equal(dark['--pill-shadow'], '0 1px 1px rgb(11 14 20 / 20%)');
+});
+
+// The ink card in the light scheme is the dark scheme inside one card: each value it sets is the dark scheme's own,
+// so the buying window on it is drawn exactly as the dark scheme draws it. The dark scheme sets no such block.
+test('inside the light scheme\'s ink card every color is the dark scheme\'s own, and the dark scheme has no ink card', () => {
+  const ink = tokens(sheet, ':root[data-scheme="light"] .ink-card');
+  assert.deepEqual(Object.keys(ink).sort(), ['--brand-dot', '--closed', '--hairline', '--mark-edge', '--mark-fill', '--on-mark', '--outline', '--text', '--text-2'].sort());
+  for (const [name, value] of Object.entries(ink)) assert.equal(value, dark[name], `${name} inside the ink card`);
+  // it sits on the card's own ink, and it is the light scheme's alone
+  assert.equal(light['--hero-bg'], '#0B0E14');
+  const inkRules = rules(sheet).filter((r) => r.selector.includes('.ink-card'));
+  assert.deepEqual(inkRules.map((r) => r.selector), [':root[data-scheme="light"] .ink-card']);
+  const drawn = rules(read('app/css/app.css')).filter((r) => r.selector.includes('.ink-card'));
+  assert.ok(drawn.length > 0);
+  for (const r of drawn) assert.match(r.selector, /^\[data-scheme="light"\] /, `app.css: "${r.selector}" applies in the dark scheme too`);
 });

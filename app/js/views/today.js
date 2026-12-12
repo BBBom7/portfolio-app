@@ -97,7 +97,7 @@ export function todayView({ result, asOf, holidays, now, series, moves, pill, on
   const last = series.points.slice(-30);
 
   return h('section', { 'data-view': 'today' },
-    decisionHeader({ date: weekdayDate(action.today_iso), pricesFrom: asOf ? day(asOf) : '', decision: d.decision, detail: d.detail, today: action.today_iso, holidays, month: d.month, session: d.buy ? sessionNote(now, holidays) : null }),
+    decisionHeader({ date: weekdayDate(action.today_iso), pricesFrom: asOf ? day(asOf) : '', decision: d.decision, detail: d.detail, today: action.today_iso, holidays, month: d.month, session: d.buy ? sessionNote(now, holidays) : null, ink: !d.buy }),
 
     d.buy && orders.length > 0 && h('section', { class: 'card orders-card', 'aria-label': 'Orders' },
       h('ul', { class: 'order-rows' }, orders.map((o) => h('li', { 'data-order': o.ticker },
