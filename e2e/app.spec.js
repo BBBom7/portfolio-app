@@ -579,6 +579,68 @@ test.describe('demo mode', () => {
   });
 });
 
+test.describe('the buying window', () => {
+  const marks = (/** @type {import('@playwright/test').Page} */ page) => page.locator('.daymarks li');
+  const kinds = (/** @type {import('@playwright/test').Page} */ page) => marks(page).evaluateAll((all) => all.map((li) => li.getAttribute('data-kind')));
+  /** How each mark is drawn, as the browser worked it out. */
+  const drawn = (/** @type {import('@playwright/test').Page} */ page) => marks(page).evaluateAll((all) => {
+    const root = getComputedStyle(document.documentElement);
+    const probe = document.createElement('span');
+    document.body.append(probe);
+    const color = (/** @type {string} */ token) => { probe.style.color = root.getPropertyValue(token); return getComputedStyle(probe).color; };
+    const accent = color('--accent'), onAccent = color('--on-accent');
+    const out = all.map((li) => {
+      const s = getComputedStyle(/** @type {Element} */ (li.querySelector('.daymark')));
+      return {
+        struck: s.textDecorationLine === 'line-through', edge: s.borderTopStyle,
+        brassEdge: s.borderTopColor === accent, brassFill: s.backgroundColor === accent, inkText: s.color === onAccent,
+      };
+    });
+    probe.remove();
+    return out;
+  });
+
+  test('after the 7th, next month\'s seven days are drawn: sessions outlined, closed days struck out, the next buying day filled', async ({ page }) => {
+    await page.goto('./?demo=1');   // the fixed clock reads 10 Feb 2027, so the window shown is 1 to 7 Mar 2027
+    await expect(page.locator('[data-window]')).toHaveAttribute('data-window', '2027-03');
+    await expect(marks(page)).toHaveText(['M1', 'T2', 'W3', 'T4', 'F5', 'S6', 'S7']);
+    expect(await kinds(page)).toEqual(['next', 'open', 'open', 'open', 'open', 'closed', 'closed']);
+    await expect(page.getByRole('img', { name: 'March 1 to 7. London is closed on the weekend. The next buying day is Monday the 1st.' })).toBeVisible();
+    await expect(page.locator('.window-caption')).toHaveText('March. London is closed on the weekend.');
+
+    const [next, open, , , , closed] = await drawn(page);
+    expect(next).toMatchObject({ brassFill: true, inkText: true, struck: false });
+    expect(open).toMatchObject({ brassEdge: true, edge: 'solid', brassFill: false, struck: false });
+    expect(closed).toMatchObject({ struck: true, edge: 'dashed', brassEdge: false, brassFill: false });
+    // seven marks of one size, inside the screen
+    const boxes = await marks(page).evaluateAll((all) => all.map((li) => { const r = /** @type {Element} */ (li.querySelector('.daymark')).getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height), right: r.right }; }));
+    expect(new Set(boxes.map((b) => `${b.w}x${b.h}`)).size).toBe(1);
+    expect(boxes[0].h).toBe(46);
+    expect(boxes[6].right).toBeLessThanOrEqual(393);
+  });
+
+  test('on a buying day today is the filled mark, and a session gone by is told apart from one to come', async ({ page }) => {
+    await page.clock.setSystemTime(new Date('2027-02-02T09:00:00Z'));
+    await page.goto('./?demo=1');
+    await expect(page.locator('[data-window]')).toHaveAttribute('data-window', '2027-02');
+    expect(await kinds(page)).toEqual(['past', 'today', 'open', 'open', 'open', 'closed', 'closed']);
+    await expect(page.getByRole('img', { name: 'February 1 to 7. London is closed on the weekend. Today is Tuesday the 2nd, a buying day.' })).toBeVisible();
+    const [past, today, open] = await drawn(page);
+    expect(today).toMatchObject({ brassFill: true, inkText: true });
+    expect(open).toMatchObject({ brassEdge: true, brassFill: false });
+    expect(past).toMatchObject({ brassEdge: false, brassFill: false, struck: false, edge: 'solid' });
+  });
+
+  test('the light color scheme keeps the same marks', async ({ page }) => {
+    await page.goto('./?demo=1');
+    await page.evaluate(() => document.documentElement.setAttribute('data-scheme', 'light'));
+    const [next, open, , , , closed] = await drawn(page);
+    expect(next).toMatchObject({ brassFill: true, inkText: true });
+    expect(open).toMatchObject({ brassEdge: true, brassFill: false });
+    expect(closed).toMatchObject({ struck: true, edge: 'dashed' });
+  });
+});
+
 test.describe('type', () => {
   test('the text is set in Geist, loaded from this site alone, and every digit takes the same width', async ({ page, request, seen }) => {
     await page.goto('./?demo=1');

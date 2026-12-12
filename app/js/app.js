@@ -142,7 +142,7 @@ export function createApp(root) {
         standalone: install.standalone, busy: s.sync.busy,
       }, { sync: () => { void sync(); }, lock, replaceToken, showInstall: install.show, setDemo });
     }
-    return todayView({ result: s.result, asOf: s.files.prices?.asOf ?? null });
+    return todayView({ result: s.result, asOf: s.files.prices?.asOf ?? null, holidays: HOLIDAYS });
   }
 
   /** Draws the open app. A form in use is left alone unless `all` is set. @param {boolean} [all] */

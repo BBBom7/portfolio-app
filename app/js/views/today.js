@@ -4,6 +4,7 @@
  * @module app/views/today
  */
 import { h, fact } from '../dom.js';
+import { dayMarks } from './daymarks.js';
 import { usd, shares, percent, day } from '../format.js';
 
 /** @import { Result, Dip } from '../../../engine/types.js' */
@@ -40,17 +41,18 @@ function dipLine(d) {
  * @param {object} o
  * @param {Result | null} o.result
  * @param {string | null} o.asOf  the close date of the prices
+ * @param {string[]} o.holidays   London market holidays
  * @returns {HTMLElement}
  */
-export function todayView({ result, asOf }) {
+export function todayView({ result, asOf, holidays }) {
   if (!result) return h('section', { 'data-view': 'today' }, h('h2', { text: 'Today' }), h('p', { text: 'The data has not been loaded on this phone yet.' }));
   const action = result.action[0], summary = result.summary[0], total = result.order_total[0];
   const open = action.state !== 'done';
   return h('section', { 'data-view': 'today' },
     h('h2', { 'data-fact': 'state', text: stateLabel(action) }),
+    dayMarks({ today: action.today_iso, holidays }),
     h('dl', { class: 'facts' },
       fact(open ? 'Amount to Invest' : 'Monthly Amount', usd(action.amount_usd, 0), 'amount'),
-      fact('Buying Window', `${day(`${action.ym}-01`)} to ${day(`${action.ym}-07`)}`),
       fact('Portfolio Value', usd(summary.total), 'value'),
       fact('Gain', `${usd(summary.gain)} (${percent(summary.gain_pct)})`),
       fact('Prices As Of', day(asOf), 'prices-as-of')),

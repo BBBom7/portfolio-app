@@ -58,6 +58,20 @@ button:disabled { opacity: 0.6; }
 .shell > nav a { display: grid; place-items: center; min-height: 3.4rem; font-size: 0.85rem; text-decoration: none; color: var(--text-2); }
 .shell > nav a[aria-current="page"] { color: var(--accent); font-weight: 600; }
 
+/* The buying window as seven day-marks, the app's signature. Closed days are dashed and struck out, sessions are
+   outlined in brass, the buying day is filled, and a session that has gone by keeps a quiet outline. */
+.window { display: grid; gap: var(--space-2); margin: 0 0 var(--space-5); }
+.daymarks { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.daymarks li { display: grid; justify-items: center; gap: 6px; }
+.daymarks .weekday { font-size: 11px; font-weight: 500; line-height: 1.2; }
+.daymark { display: grid; place-items: center; width: 100%; height: 46px; border: 1.5px solid transparent; border-radius: var(--r-mark); font-size: var(--type-title-size); font-weight: 600; line-height: 1; }
+.daymarks [data-kind="closed"], .daymarks [data-kind="past"] { color: var(--text-2); }
+.daymarks [data-kind="closed"] .daymark { border: 1px dashed var(--closed); font-weight: 500; text-decoration: line-through; }
+.daymarks [data-kind="past"] .daymark { border: 1px solid var(--outline); font-weight: 500; }
+.daymarks [data-kind="open"] .daymark { border-color: var(--accent); }
+.daymarks [data-kind="today"] .daymark, .daymarks [data-kind="next"] .daymark { background: var(--accent); color: var(--on-accent); }
+.window-caption { font-size: 13px; color: var(--text-2); }
+
 .facts { margin: 0 0 0.5rem; display: grid; gap: 0.1rem; }
 .fact { display: flex; justify-content: space-between; gap: 1rem; padding: 0.6rem 0; border-bottom: 1px solid var(--hairline); }
 .fact dt { color: var(--text-2); }

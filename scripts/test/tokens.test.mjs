@@ -91,6 +91,9 @@ const BRASS = new Set([
   '.cover h1',
   '.shell > nav a[aria-current="page"]',
   'button.primary, .button.primary',
+  // the buying window: its sessions, and the buying day
+  '.daymarks [data-kind="open"] .daymark',
+  '.daymarks [data-kind="today"] .daymark, .daymarks [data-kind="next"] .daymark',
 ]);
 
 test('brass is used only where the list above allows it', () => {
