@@ -15,8 +15,14 @@
   <meta name="apple-mobile-web-app-title" content="CapitalOS">
   <title>CapitalOS</title>
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" type="image/png" href="icons/icon-192.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="icons/favicon-16.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon-180.png">
+  <!-- What an iPhone shows while the app starts: the app's background with the mark, one picture for each phone size. -->
+  <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="icons/launch-1125x2436.png">
+  <link rel="apple-touch-startup-image" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="icons/launch-1179x2556.png">
+  <link rel="apple-touch-startup-image" media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="icons/launch-1206x2622.png">
+  <link rel="apple-touch-startup-image" media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="icons/launch-1320x2868.png">
   <link rel="preload" href="fonts/Geist-Variable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/app.css">
@@ -24,7 +30,7 @@
   <script type="module" src="app/js/main.js"></script>
 </head>
 <body>
-  <div id="app"><main class="gate"><h1>CapitalOS</h1></main></div>
+  <div id="app"><main class="gate"><h1 class="wordmark" aria-label="CapitalOS">Capital<span>OS</span></h1></main></div>
   <noscript><p>CapitalOS needs JavaScript.</p></noscript>
 </body>
 </html>

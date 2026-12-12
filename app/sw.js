@@ -4,7 +4,7 @@
 //
 // This worker holds the app only. It stores no data file, never touches a request to another site (the GitHub
 // API, logo images), and never sees the owner's data, which the page keeps encrypted.
-const VERSION = 'capitalos-35abc14539a0';
+const VERSION = 'capitalos-a48265f12f4a';
 const PRECACHE = [
   './',
   'index.html',
@@ -27,6 +27,7 @@ const PRECACHE = [
   'app/js/store.js',
   'app/js/sync.js',
   'app/js/vault.js',
+  'app/js/views/brand.js',
   'app/js/views/daymarks.js',
   'app/js/views/gate.js',
   'app/js/views/holdings.js',
@@ -52,9 +53,16 @@ const PRECACHE = [
   'fonts/Geist-Variable.woff2',
   'fonts/OFL.txt',
   'icons/apple-touch-icon-180.png',
+  'icons/favicon-16.png',
+  'icons/favicon-32.png',
   'icons/icon-192.png',
   'icons/icon-512.png',
+  'icons/icon-maskable-1024.png',
   'icons/icon-maskable-512.png',
+  'icons/launch-1125x2436.png',
+  'icons/launch-1179x2556.png',
+  'icons/launch-1206x2622.png',
+  'icons/launch-1320x2868.png',
   'job/calendar.js',
   'job/holidays-london.json',
   'job/quotes.js',

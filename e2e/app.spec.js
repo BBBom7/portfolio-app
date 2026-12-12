@@ -680,6 +680,33 @@ test.describe('type', () => {
   });
 });
 
+test.describe('the logo', () => {
+  test('the name is set as the wordmark, "OS" in brass, and every icon the page names is served as a picture', async ({ page, request }) => {
+    await page.goto('./');
+    // The page's own heading stands until the app draws its first screen in its place: read the one that stays.
+    await expect(page.locator('[data-screen="setup"]')).toBeVisible();
+    const name = page.getByRole('heading', { level: 1, name: 'CapitalOS' });
+    await expect(name).toHaveText('CapitalOS');
+    const colors = await name.evaluate((h1) => {
+      const root = getComputedStyle(document.documentElement), probe = document.createElement('span');
+      document.body.append(probe);
+      const color = (/** @type {string} */ token) => { probe.style.color = root.getPropertyValue(token); return getComputedStyle(probe).color; };
+      const out = { capital: getComputedStyle(h1).color, os: getComputedStyle(/** @type {Element} */ (h1.querySelector('span'))).color, text: color('--text'), accent: color('--accent') };
+      probe.remove();
+      return out;
+    });
+    expect(colors.capital).toBe(colors.text);
+    expect(colors.os).toBe(colors.accent);
+
+    const links = await page.locator('link[rel="icon"], link[rel="apple-touch-icon"], link[rel="apple-touch-startup-image"]').evaluateAll((all) => all.map((l) => l.getAttribute('href') ?? ''));
+    expect(links).toHaveLength(7);
+    for (const href of links) expect((await request.get(href)).headers()['content-type'], href).toBe('image/png');
+
+    await page.goto('./?demo=1');
+    await expect(page.getByRole('heading', { level: 1, name: 'CapitalOS' })).toBeVisible();
+  });
+});
+
 test.describe('install', () => {
   test('the page carries the manifest, the worker controls it, and every address works under /portfolio-app/', async ({ page, request }) => {
     test.skip(!hasWorker(), 'Needs the service worker, which Playwright supports in Chromium only.');

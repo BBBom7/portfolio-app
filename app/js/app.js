@@ -22,6 +22,7 @@ import { mountInstall } from './install.js';
 import { day, dayTime } from './format.js';
 import { setupScreen, tokenScreen, unlockScreen } from './views/gate.js';
 import { todayView } from './views/today.js';
+import { wordmark } from './views/brand.js';
 import { holdingsView } from './views/holdings.js';
 import { purchasesView, purchaseForm } from './views/purchases.js';
 import { statusView } from './views/status.js';
@@ -157,7 +158,7 @@ export function createApp(root) {
       all = true;
     }
     const [header, list, main, nav] = /** @type {HTMLElement[]} */ ([...shell.children]);
-    fill(header, h('h1', { text: 'CapitalOS' }), s.demo && h('span', { class: 'mark', 'data-demo': '', text: 'Demo Data' }), s.sync.busy && h('span', { class: 'mark', text: 'Syncing' }));
+    fill(header, wordmark(), s.demo && h('span', { class: 'mark', 'data-demo': '', text: 'Demo Data' }), s.sync.busy && h('span', { class: 'mark', text: 'Syncing' }));
     fill(list, notices(s).map((text) => h('li', { text })));
     fill(nav, TABS.map(([id, label]) => h('a', { href: `#${id}`, 'aria-current': at === id || (id === 'purchases' && at.startsWith('purchase/')) ? 'page' : null, text: label })));
     if (all || !main.querySelector('form')) fill(main, view(s));
@@ -349,7 +350,7 @@ export function createApp(root) {
   function cover(hidden) {
     root.hidden = hidden;
     const shown = document.querySelector('[data-cover]');
-    if (hidden && !shown) document.body.append(h('div', { class: 'cover', 'data-cover': '' }, h('h1', { text: 'CapitalOS' })));
+    if (hidden && !shown) document.body.append(h('div', { class: 'cover', 'data-cover': '' }, wordmark()));
     if (!hidden) shown?.remove();
   }
 

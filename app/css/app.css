@@ -16,13 +16,16 @@ h3 { margin: 1.5rem 0 0.5rem; font-size: var(--type-title-size); font-weight: va
 p { margin: 0; }
 a { color: var(--text); }
 
+/* The name as the logo sets it: one weight, tight, with "OS" in brass. */
+.wordmark { letter-spacing: -0.04em; }
+.wordmark span { color: var(--accent); }
+
 /* The screens before the data: setup, token, unlock. */
 .gate {
   max-width: 30rem; margin: 0 auto;
   padding: calc(env(safe-area-inset-top) + 2rem) calc(env(safe-area-inset-right) + var(--space-gutter)) calc(env(safe-area-inset-bottom) + 2rem) calc(env(safe-area-inset-left) + var(--space-gutter));
   display: grid; gap: 1rem;
 }
-.gate h1 { color: var(--accent); }
 .stack { display: grid; gap: 0.75rem; }
 .words { padding: 0.9rem 1rem; border: 1px solid var(--hairline); border-radius: var(--r-mark); background: var(--surface); font-size: 1.15rem; font-weight: 600; user-select: all; -webkit-user-select: all; }
 .alert:empty { display: none; }
@@ -45,7 +48,7 @@ button:disabled { opacity: 0.6; }
 /* The open app: header, notices, the screen, and the tab bar at the bottom. */
 .shell { max-width: 34rem; margin: 0 auto; padding: 0 calc(env(safe-area-inset-right) + var(--space-gutter)) calc(env(safe-area-inset-bottom) + 5.5rem) calc(env(safe-area-inset-left) + var(--space-gutter)); }
 .shell > header { display: flex; align-items: center; gap: 0.75rem; padding: calc(env(safe-area-inset-top) + 0.9rem) 0 0.9rem; }
-.shell > header h1 { color: var(--accent); margin-right: auto; }
+.shell > header h1 { margin-right: auto; }
 .mark { font-size: 0.8rem; color: var(--text-2); border: 1px solid var(--hairline); border-radius: var(--r-button); padding: 0.1rem 0.6rem; white-space: nowrap; }
 .notices { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: 0.5rem; }
 .notices:empty { display: none; }
@@ -102,4 +105,4 @@ form { display: grid; gap: 0.75rem; }
 
 [hidden] { display: none !important; }
 .cover { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; background: var(--bg); }
-.cover h1 { color: var(--accent); }
+

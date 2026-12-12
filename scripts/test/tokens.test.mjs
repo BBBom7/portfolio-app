@@ -86,9 +86,7 @@ test('colors are written in tokens.css only: no other style sheet holds a color 
 // Brass: the brand (the name and the current tab, as drawn on the design canvas), the buying window, and the one
 // action to take. Never a warning, an error, stale data, a dip level or a gauge.
 const BRASS = new Set([
-  '.gate h1',
-  '.shell > header h1',
-  '.cover h1',
+  '.wordmark span',
   '.shell > nav a[aria-current="page"]',
   'button.primary, .button.primary',
   // the buying window: its sessions, and the buying day

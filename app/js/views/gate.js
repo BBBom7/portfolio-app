@@ -6,6 +6,7 @@
  * @module app/views/gate
  */
 import { h, fill } from '../dom.js';
+import { wordmark } from './brand.js';
 import { randomBytes, keyFromSecret, keyFromPassphrase, normalizePassphrase, PBKDF2_ITERATIONS } from '../crypto.js';
 import { suggestPassphrase } from '../passphrase.js';
 import * as passkey from '../passkey.js';
@@ -49,7 +50,7 @@ const sameBytes = (a, b) => a.byteLength === b.byteLength && new Uint8Array(a).e
 export function setupScreen({ onKey, onDemo, now, installFirst }) {
   const body = h('div', { class: 'stack' });
   const alert = alertBox();
-  const root = h('main', { class: 'gate', 'data-screen': 'setup' }, h('h1', { text: 'CapitalOS' }), h('h2', { text: 'Unlock Method' }), body, alert);
+  const root = h('main', { class: 'gate', 'data-screen': 'setup' }, wordmark(), h('h2', { text: 'Unlock Method' }), body, alert);
   const stamp = () => now().toISOString();
 
   /** @param {() => Promise<void>} step */
@@ -147,7 +148,7 @@ export function tokenScreen({ onToken, onCancel = null }) {
   const alert = alertBox();
   const input = /** @type {HTMLInputElement} */ (h('input', { id: 'token', type: 'password', ...QUIET }));
   return h('main', { class: 'gate', 'data-screen': 'token' },
-    h('h1', { text: 'CapitalOS' }),
+    wordmark(),
     h('h2', { text: 'GitHub Token' }),
     h('div', { class: 'stack' },
       h('p', { text: 'A fine-grained token with only portfolio-data selected and Contents set to read and write. It is checked, then stored encrypted on this phone.' }),
@@ -194,7 +195,7 @@ export function unlockScreen({ meta, onUnlock, onReset }) {
   }
 
   return h('main', { class: 'gate', 'data-screen': 'unlock' },
-    h('h1', { text: 'CapitalOS' }),
+    wordmark(),
     h('h2', { text: 'Locked' }),
     body,
     alert,
