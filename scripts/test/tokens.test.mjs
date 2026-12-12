@@ -93,6 +93,7 @@ const BRASS = new Set([
   // the buying window: its sessions, and the buying day
   '.daymarks [data-kind="open"] .daymark',
   '.daymarks [data-kind="today"] .daymark, .daymarks [data-kind="next"] .daymark',
+  '.open-dot',
 ]);
 
 test('brass is used only where the list above allows it', () => {

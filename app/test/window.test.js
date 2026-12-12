@@ -1,7 +1,7 @@
 // The seven days of the buying window, as the day-marks draw them. Made-up dates; the holidays are passed in.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buyingWindow } from '../js/window.js';
+import { buyingWindow, sessionNote } from '../js/window.js';
 
 const NEW_YEAR = ['2027-01-01'];
 const kinds = (/** @type {ReturnType<typeof buyingWindow>} */ w) => w.days.map((d) => d.kind);
@@ -67,6 +67,37 @@ test('a named month is shown whatever the date: a late month shows its own windo
   assert.equal(next.nextDay, 'Monday, 01 Mar 2027');
   assert.equal(buyingWindow('2027-03-07', []).nextDay, null);
   assert.throws(() => buyingWindow('2027-02-10', [], 'March'), /month/);
+});
+
+// The buying session: 14:30 to 16:15 London time on a day London trades. Shown in Muscat time, which is four
+// hours ahead of London in winter and three in summer. Display only.
+test('in winter the session is 18:30 to 20:15 in Muscat: before it, during it, and after it', () => {
+  // Tuesday 2 Feb 2027. London is on GMT.
+  assert.deepEqual(sessionNote('2027-02-02T09:00:00Z', []), { state: 'before', text: 'Opens today at 18:30, Muscat time.', changesAt: '2027-02-02T14:30:00.000Z' });
+  assert.deepEqual(sessionNote('2027-02-02T14:29:59Z', [])?.state, 'before');
+  assert.deepEqual(sessionNote('2027-02-02T14:30:00Z', []), { state: 'open', text: 'Open now until 20:15, Muscat time.', changesAt: '2027-02-02T16:15:00.000Z' });
+  assert.deepEqual(sessionNote('2027-02-02T16:14:59Z', [])?.state, 'open');
+  assert.equal(sessionNote('2027-02-02T16:15:00Z', []), null);
+  assert.equal(sessionNote('2027-02-02T22:00:00Z', []), null);
+});
+
+test('in summer London is an hour ahead, so the session is 17:30 to 19:15 in Muscat', () => {
+  // Tuesday 1 Jun 2027. London is on British Summer Time: 14:30 there is 13:30 UTC.
+  assert.deepEqual(sessionNote('2027-06-01T08:00:00Z', []), { state: 'before', text: 'Opens today at 17:30, Muscat time.', changesAt: '2027-06-01T13:30:00.000Z' });
+  assert.deepEqual(sessionNote('2027-06-01T13:30:00Z', []), { state: 'open', text: 'Open now until 19:15, Muscat time.', changesAt: '2027-06-01T15:15:00.000Z' });
+  assert.equal(sessionNote('2027-06-01T15:15:00Z', []), null);
+});
+
+test('the clocks change on the last Sunday of March: the Friday before is winter time, the Monday after is summer time', () => {
+  assert.equal(sessionNote('2027-03-26T15:00:00Z', [])?.text, 'Open now until 20:15, Muscat time.');
+  assert.equal(sessionNote('2027-03-29T14:00:00Z', [])?.text, 'Open now until 19:15, Muscat time.');
+});
+
+test('there is no session on a weekend or a London holiday, and the day is London\'s own', () => {
+  assert.equal(sessionNote('2027-02-06T15:00:00Z', []), null);                 // a Saturday
+  assert.equal(sessionNote('2027-02-02T15:00:00Z', ['2027-02-02']), null);     // a holiday
+  // 21:00 UTC on a Sunday is already Monday in Muscat, and still Sunday in London: nothing opens "today"
+  assert.equal(sessionNote('2027-02-07T21:00:00Z', []), null);
 });
 
 test('a date that is not a date is refused', () => {

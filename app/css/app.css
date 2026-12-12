@@ -69,7 +69,9 @@ button:disabled { opacity: 0.6; }
 .daymarks [data-kind="past"] .daymark { border: 1px solid var(--outline); font-weight: 500; }
 .daymarks [data-kind="open"] .daymark { border-color: var(--accent); }
 .daymarks [data-kind="today"] .daymark, .daymarks [data-kind="next"] .daymark { background: var(--accent); color: var(--on-accent); }
-.window-caption { font-size: 13px; color: var(--text-2); }
+.window-caption { display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--text-2); }
+/* The buying session is open: a brass dot, as brass marks the buying window. */
+.open-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
 
 .facts { margin: 0 0 0.5rem; display: grid; gap: 0.1rem; }
 .fact { display: flex; justify-content: space-between; gap: 1rem; padding: 0.6rem 0; border-bottom: 1px solid var(--hairline); }

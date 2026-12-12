@@ -7,7 +7,7 @@
  */
 import { h } from '../dom.js';
 import { usd, shares, percent, day } from '../format.js';
-import { buyingWindow } from '../window.js';
+import { buyingWindow, sessionNote } from '../window.js';
 import { decisionHeader } from './header.js';
 import { figure } from './figure.js';
 import { roll } from './roll.js';
@@ -79,13 +79,14 @@ function moveFigure(move, over, id) {
  * @param {Result | null} o.result
  * @param {string | null} o.asOf  the close date of the prices
  * @param {string[]} o.holidays   London market holidays
+ * @param {Date | string | number} o.now  the moment, for today's buying session
  * @param {ReturnType<typeof valueSeries>} o.series  the portfolio's value day by day
  * @param {{ day: Move | null, month: Move | null }} o.moves
  * @param {(ticker: string, size?: number) => Node | null} o.badge
  * @param {(opener: HTMLElement) => void} o.onSeeOrders
  * @returns {HTMLElement}
  */
-export function todayView({ result, asOf, holidays, series, moves, badge, onSeeOrders }) {
+export function todayView({ result, asOf, holidays, now, series, moves, badge, onSeeOrders }) {
   if (!result) return h('section', { 'data-view': 'today' }, h('h2', { class: 'screen-title', text: 'Today' }), h('p', { text: 'The data has not been loaded on this phone yet.' }));
   const action = result.action[0], summary = result.summary[0], total = result.order_total[0], orders = result.buy_plan;
   const d = decide(action, orders, total, holidays);
@@ -95,7 +96,7 @@ export function todayView({ result, asOf, holidays, series, moves, badge, onSeeO
   const last = series.points.slice(-30);
 
   return h('section', { 'data-view': 'today' },
-    decisionHeader({ date: weekdayDate(action.today_iso), pricesFrom: asOf ? day(asOf) : '', decision: d.decision, detail: d.detail, today: action.today_iso, holidays, month: d.month }),
+    decisionHeader({ date: weekdayDate(action.today_iso), pricesFrom: asOf ? day(asOf) : '', decision: d.decision, detail: d.detail, today: action.today_iso, holidays, month: d.month, session: d.buy ? sessionNote(now, holidays) : null }),
 
     d.buy && orders.length > 0 && h('section', { class: 'card orders-card', 'aria-label': 'Orders' },
       h('ul', { class: 'order-rows' }, orders.map((o) => h('li', { 'data-order': o.ticker },

@@ -317,3 +317,41 @@ test.describe('motion', () => {
     expect(await dialog(page).evaluate((el) => getComputedStyle(el).transitionDuration)).toBe('0s');
   });
 });
+
+test.describe('the buying session', () => {
+  const caption = (/** @type {Page} */ page) => page.locator('.window-caption');
+
+  test('on a buying day Today says when the session opens, that it is open and until when, and goes quiet when it closes', async ({ page }) => {
+    await page.clock.setSystemTime(new Date('2027-02-02T09:00:00Z'));   // a Tuesday morning in London, winter time
+    await page.goto('./?demo=1');
+    await expect(caption(page)).toHaveText('Opens today at 18:30, Muscat time.');
+    await expect(caption(page).locator('.open-dot')).toHaveCount(0);
+
+    await page.clock.fastForward('05:31:00');   // 14:31 in London: the timer has drawn Today again
+    await expect(caption(page)).toHaveText('Open now until 20:15, Muscat time.');
+    const dot = caption(page).locator('.open-dot');
+    await expect(dot).toHaveCount(1);
+    expect(await dot.evaluate((el) => { const p = document.createElement('span'); document.body.append(p); p.style.color = getComputedStyle(document.documentElement).getPropertyValue('--accent'); const brass = getComputedStyle(p).color; p.remove(); return getComputedStyle(el).backgroundColor === brass; })).toBe(true);
+
+    await page.clock.fastForward('01:45:00');   // 16:16 in London
+    await expect(caption(page)).toHaveText('February. London is closed on the weekend.');
+    await expect(caption(page)).not.toHaveAttribute('data-session');
+  });
+
+  test('the session is not mentioned once the month is done, or when today is not a buying day', async ({ page }) => {
+    await page.clock.setSystemTime(new Date('2027-02-02T15:00:00Z'));
+    await page.goto('./?demo=1');
+    await expect(caption(page)).toHaveText('Open now until 20:15, Muscat time.');
+    await page.getByRole('button', { name: 'See Orders' }).click();
+    await page.getByRole('button', { name: 'All Filled' }).click();
+    await page.getByRole('button', { name: 'Close' }).click();
+    await expect(fact(page, 'state')).toHaveText('Done for February');
+    await expect(caption(page)).toHaveText('March. London is closed on the weekend.');
+
+    // 10 Feb, a Wednesday with London open, but the window closed on the 7th: the late month shows no session
+    await page.clock.setSystemTime(new Date('2027-02-10T15:00:00Z'));
+    await page.goto('./?demo=1');
+    await expect(fact(page, 'state')).toHaveText('Buy now');
+    await expect(caption(page)).toHaveText('February. London is closed on the weekend.');
+  });
+});

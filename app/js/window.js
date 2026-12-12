@@ -5,6 +5,7 @@
  * @module app/window
  */
 import { isTradingDay } from '../../engine/index.js';
+import { localParts } from '../../job/calendar.js';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -68,4 +69,37 @@ export function buyingWindow(today, holidays, named) {
     ym, month: MONTHS[month - 1], days, caption: `${MONTHS[month - 1]}. ${closed}`, label: `${MONTHS[month - 1]} 1 to 7. ${closed} ${state}`,
     nextDay: on ? `${WEEKDAYS[weekday(on.date)]}, ${String(on.day).padStart(2, '0')} ${MONTHS[month - 1].slice(0, 3)} ${year}` : null,
   };
+}
+
+/** The buying session on a day London trades, in London time. Display only: no order or alert depends on it. */
+export const SESSION = { opens: '14:30', closes: '16:15' };
+/** Muscat keeps one time all year, four hours ahead of UTC. */
+const MUSCAT_MINUTES = 240;
+
+/**
+ * What to say about today's buying session, in Muscat time. London is on GMT in winter and an hour ahead in
+ * summer, so the same London hours fall an hour earlier in Muscat in summer.
+ *
+ * @param {Date | string | number} now
+ * @param {string[]} holidays  London market holidays
+ * @returns {{ state: 'before' | 'open', text: string, changesAt: string } | null} null when London has no session
+ *   today or it is over; changesAt is the moment the answer changes, in UTC
+ */
+export function sessionNote(now, holidays) {
+  const at = new Date(now).getTime();
+  const london = localParts(at, 'Europe/London');
+  if (!isTradingDay(london.date, holidays)) return null;
+  // How far London's clock is ahead of UTC right now, in minutes: 0 in winter, 60 in summer.
+  const ahead = Math.round((Date.parse(`${london.date}T${london.time}:00Z`) - at) / 60000);
+  /** @param {string} time a London time today @returns {number} that moment */
+  const moment = (time) => Date.parse(`${london.date}T${time}:00Z`) - ahead * 60000;
+  /** @param {string} time a London time @returns {string} the same moment on Muscat's clock, HH:MM */
+  const inMuscat = (time) => {
+    const minutes = Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5)) - ahead + MUSCAT_MINUTES;
+    return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+  };
+  const opens = moment(SESSION.opens), closes = moment(SESSION.closes);
+  if (at < opens) return { state: 'before', text: `Opens today at ${inMuscat(SESSION.opens)}, Muscat time.`, changesAt: new Date(opens).toISOString() };
+  if (at < closes) return { state: 'open', text: `Open now until ${inMuscat(SESSION.closes)}, Muscat time.`, changesAt: new Date(closes).toISOString() };
+  return null;
 }

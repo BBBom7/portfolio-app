@@ -21,6 +21,7 @@ import { watchBackground } from './lock.js';
 import { mountInstall } from './install.js';
 import { day, dayTime } from './format.js';
 import { valueSeries, moves } from './chart.js';
+import { sessionNote } from './window.js';
 import { setupScreen, tokenScreen, unlockScreen } from './views/gate.js';
 import { todayView } from './views/today.js';
 import { wordmark } from './views/brand.js';
@@ -89,6 +90,8 @@ export function createApp(root) {
   /** True while setup, the token screen or the unlock screen is showing: a reload then would interrupt it. */
   let gate = true;
   const now = () => new Date();
+  /** The timer that draws Today again when the buying session opens or closes. */
+  let sessionTick = /** @type {ReturnType<typeof setTimeout> | undefined} */ (undefined);
 
   const install = mountInstall({ isBusy: () => gate || Boolean(session?.queue.length), host: document.body });
 
@@ -209,7 +212,7 @@ export function createApp(root) {
         logos: s.files.badges?.logos?.key ? { on: s.logos } : null,
       }, { sync: () => { void sync(); }, lock, replaceToken, showInstall: install.show, setDemo, setLogos });
     }
-    return todayView({ result: s.result, asOf, holidays: HOLIDAYS, series: s.series, moves: moves(s.series), badge: badges, onSeeOrders: (opener) => seeOrders(s, opener) });
+    return todayView({ result: s.result, asOf, holidays: HOLIDAYS, now: now(), series: s.series, moves: moves(s.series), badge: badges, onSeeOrders: (opener) => seeOrders(s, opener) });
   }
 
   /** Draws the open app. A form in use is left alone unless `all` is set. @param {boolean} [all] */
@@ -230,6 +233,10 @@ export function createApp(root) {
     const dips = s.result?.dips.length ?? 0, current = at.startsWith('purchase/') ? 'activity' : at;
     fill(nav, tabLinks(TABS.map((t) => (t.id === 'dips' && dips > 0 ? { ...t, dot: true, dotLabel: `${dips} ${dips === 1 ? 'dip' : 'dips'} open` } : t)), current));
     if (all || !main.querySelector('form')) fill(main, view(s));
+    // Today says when the buying session opens and closes: the screen is drawn again when that changes.
+    clearTimeout(sessionTick);
+    const changes = sessionNote(now(), HOLIDAYS)?.changesAt;
+    if (changes) sessionTick = setTimeout(() => { if (session && !gate) draw(false); }, Math.max(1000, Date.parse(changes) - now().getTime() + 1000));
   }
 
   // ---------- opening and closing ----------
@@ -280,6 +287,7 @@ export function createApp(root) {
   /** Ends a session: nothing of it stays in use or on screen, and its requests to GitHub stop where they are. */
   function end() {
     closeSheets();
+    clearTimeout(sessionTick);
     session?.stop.abort();
     session = null;
   }

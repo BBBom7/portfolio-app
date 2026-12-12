@@ -16,12 +16,13 @@ import { dayMarks } from './daymarks.js';
  * @param {string} o.today         YYYY-MM-DD, the date the engine calls today
  * @param {string[]} o.holidays    London market holidays
  * @param {string} [o.month]       YYYY-MM, the month whose window to show
+ * @param {{ state: 'before' | 'open', text: string } | null} [o.session]  today's buying session, when a buy is due
  * @returns {HTMLElement}
  */
-export function decisionHeader({ date, pricesFrom, decision, detail, today, holidays, month }) {
+export function decisionHeader({ date, pricesFrom, decision, detail, today, holidays, month, session = null }) {
   return h('header', { class: 'decision' },
     h('p', { class: 'decision-meta' }, h('span', { class: 'decision-date', text: date }), pricesFrom && h('span', { class: 't-caption' }, 'Prices from ', h('span', { 'data-fact': 'prices-as-of', text: pricesFrom }))),
     h('h2', { class: 't-headline', 'data-fact': 'state', text: decision }),
     detail && h('p', { class: 'decision-detail', text: detail }),
-    dayMarks({ today, holidays, month }));
+    dayMarks({ today, holidays, month, session }));
 }

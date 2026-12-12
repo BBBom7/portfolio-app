@@ -11,15 +11,18 @@ import { buyingWindow } from '../window.js';
  * @param {string} o.today       YYYY-MM-DD, the date the engine calls today
  * @param {string[]} o.holidays  London market holidays
  * @param {string} [o.month]     YYYY-MM, the month whose window to show; by the date when left out
+ * @param {{ state: 'before' | 'open', text: string } | null} [o.session]  today's buying session, said under the
+ *   marks in place of the closed days when today is the marked day
  * @returns {HTMLElement}
  */
-export function dayMarks({ today, holidays, month }) {
+export function dayMarks({ today, holidays, month, session = null }) {
   const w = buyingWindow(today, holidays, month);
+  const note = session && w.days.some((d) => d.kind === 'today') ? session : null;
   return h('div', { class: 'window', 'data-window': w.ym },
     // One picture to a screen reader, read out by its label: the marks alone would be seven bare numbers.
     h('ol', { class: 'daymarks', role: 'img', 'aria-label': w.label },
       w.days.map((d) => h('li', { 'data-day': d.day, 'data-kind': d.kind },
         h('span', { class: 'weekday', text: d.letter }),
         h('span', { class: 'daymark', text: d.day })))),
-    h('p', { class: 'window-caption', text: w.caption }));
+    h('p', { class: 'window-caption', 'data-session': note?.state }, note?.state === 'open' && h('span', { class: 'open-dot', 'aria-hidden': 'true' }), note ? note.text : w.caption));
 }
