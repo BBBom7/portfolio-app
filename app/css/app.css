@@ -141,7 +141,8 @@ form { display: grid; gap: 0.75rem; }
 /* In the dark color scheme a reached level carries a small check, and the current level a ring. */
 .step-check { display: var(--step-check); line-height: 0; }
 .step-check .icon { stroke-width: 2.6; }
-.step[data-current="yes"] { box-shadow: inset 0 0 0 1.5px var(--step-ring); }
+/* The ring is the tile's own edge: its one pixel of border and half a pixel inside it. */
+.step[data-current="yes"] { border-color: var(--step-ring); box-shadow: inset 0 0 0 0.5px var(--step-ring); }
 .steps-line { font-size: 13px; line-height: 1.4; color: var(--text-2); }
 .dip-cards { display: grid; gap: var(--space-3); }
 .dip-level { font-size: var(--type-caption-size); font-weight: 600; }

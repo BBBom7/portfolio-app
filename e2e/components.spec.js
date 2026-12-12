@@ -59,6 +59,8 @@ test.describe('charts', () => {
       const whole = page.locator(`[data-steps-for="${dip.ticker}"]`), steps = whole.locator('.step');
       await expect(steps).toHaveCount(3);
       await expect(whole.locator('.steps')).toHaveAttribute('aria-label', `Down ${pct(dip.set_drop)} over ${g.period}. ${g.steps.map((s) => `${s.name} from ${pct(s.from)}, ${s.reached ? 'reached' : 'not reached'}`).join('. ')}.`);
+      // each step's size, to a tenth of a pixel: the browser places thirds of a row a hair apart
+      const sizes = /** @type {string[]} */ ([]);
       for (const [i, s] of g.steps.entries()) {
         const step = steps.nth(i);
         await expect(step.locator('strong')).toHaveText(s.name);
@@ -66,7 +68,7 @@ test.describe('charts', () => {
         expect(s.reached).toBe(i < dip.level);
         const drawn = await step.evaluate((el) => {
           const c = getComputedStyle(el), check = el.querySelector('.step-check'), from = /** @type {Element} */ (el.querySelector('.step-from'));
-          return { fill: c.backgroundColor, text: c.color, from: getComputedStyle(from).color, edge: c.borderTopColor, ring: c.boxShadow, fits: el.scrollWidth <= el.clientWidth,
+          return { fill: c.backgroundColor, text: c.color, from: getComputedStyle(from).color, edge: c.borderTopColor, ring: c.boxShadow, box: [el.getBoundingClientRect().width, el.getBoundingClientRect().height].map((n) => n.toFixed(1)).join(' x '), fits: el.scrollWidth <= el.clientWidth,
             check: check ? { shown: getComputedStyle(check).display !== 'none' && check.getBoundingClientRect().width > 0, color: getComputedStyle(check).color, drawn: check.querySelectorAll('svg path').length } : null };
         });
         if (s.reached) {
@@ -81,9 +83,12 @@ test.describe('charts', () => {
         // the current level, and only it, carries a 1.5 pixel ring in the text color
         expect(s.current).toBe(i === dip.level - 1);
         expect(await step.getAttribute('data-current')).toBe(s.current ? 'yes' : null);
-        if (s.current) expect(drawn.ring).toBe(`${ring} 0px 0px 0px 1.5px inset`); else expect(drawn.ring).toBe('none');
+        // the ring is the tile's own edge, one pixel of border and half a pixel inside it, so the tile is the size of its neighbors
+        if (s.current) expect([drawn.edge, drawn.ring]).toEqual([ring, `${ring} 0px 0px 0px 0.5px inset`]); else expect(drawn.ring).toBe('none');
+        sizes.push(drawn.box);
         expect(drawn.fits, `${s.name} does not fit its step at 375 points`).toBe(true);
       }
+      expect(new Set(sizes).size, `the three steps are not one size: ${sizes.join(', ')}`).toBe(1);
       await expect(whole.locator('.steps-line')).toHaveText(stepsLine(dip));
       // the card on Today: the level, the drop, and the same three steps, named
       const card = page.locator(`[data-case="dips"] [data-dip="${dip.ticker}"]`);
@@ -583,7 +588,7 @@ test.describe('components in the light color scheme', () => {
     expect(await page.locator('.step[data-reached="yes"]').first().evaluate((el) => { const c = getComputedStyle(el); return [c.backgroundColor, c.color]; })).toEqual([text, 'rgb(255, 255, 255)']);
     expect(await page.locator('.step-check').evaluateAll((all) => all.filter((el) => getComputedStyle(el).display !== 'none').length)).toBe(0);
     expect(await page.locator('.step[data-reached="no"]').first().evaluate((el) => { const c = getComputedStyle(el); return [c.color, c.borderTopColor]; })).toEqual([text, 'rgba(0, 0, 0, 0.08)']);
-    expect(await page.locator('.step[data-current="yes"]').first().evaluate((el) => getComputedStyle(el).boxShadow)).toBe(`${text} 0px 0px 0px 1.5px inset`);
+    expect(await page.locator('.step[data-current="yes"]').first().evaluate((el) => [getComputedStyle(el).borderTopColor, getComputedStyle(el).boxShadow])).toEqual([text, `${text} 0px 0px 0px 0.5px inset`]);
     expect(await page.locator('.bar-fill').first().evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(text);
     await page.locator('[data-open="orders"]').click();
     const sheet = page.getByRole('dialog', { name: 'February orders' });
