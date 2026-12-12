@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!-- The app's own policy, so that each component is seen to work under it. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.github.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Components</title>
+  <link rel="stylesheet" href="/portfolio-app/css/tokens.css">
+  <link rel="stylesheet" href="/portfolio-app/css/app.css">
+  <link rel="stylesheet" href="/components.css">
+  <script type="module" src="/components.js"></script>
+</head>
+<body>
+  <!-- Not part of the app. The browser tests open this page to try each component by itself, with the demo's made-up funds. -->
+  <main id="cases" class="shell"></main>
+</body>
+</html>

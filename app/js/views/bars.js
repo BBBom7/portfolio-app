@@ -1,0 +1,47 @@
+/**
+ * Target bars: a weight drawn against its target, with the gap said in dollars.
+ *
+ * @module app/views/bars
+ */
+import { h } from '../dom.js';
+import { targetBar } from '../chart.js';
+import { usd, weight } from '../format.js';
+
+/**
+ * The gap between a holding and its target, in words. Positive means under the target.
+ * @param {number | null | undefined} gapUsd
+ */
+export function gapText(gapUsd) {
+  if (typeof gapUsd !== 'number' || !Number.isFinite(gapUsd)) return '';
+  if (Math.abs(gapUsd) < 0.5) return 'On target';
+  return `${usd(Math.abs(gapUsd), 0)} ${gapUsd > 0 ? 'under' : 'over'} target`;
+}
+
+/**
+ * @param {object} o
+ * @param {string} o.name            the fund or the sleeve
+ * @param {string} [o.detail]        a second, quieter line
+ * @param {number} o.weight          percent of the portfolio
+ * @param {number} o.target          percent of the portfolio
+ * @param {number | null} [o.gapUsd] dollars under (positive) or over (negative) the target
+ * @param {number} o.scale           the weight a full bar stands for, the same for every row in the list
+ * @param {Node | null} [o.badge]
+ * @param {string} [o.id]            a name the tests can find the row by
+ * @returns {HTMLElement}
+ */
+export function targetRow({ name, detail, weight: w, target, gapUsd, scale, badge, id }) {
+  const bar = targetBar({ weight: w, target }, scale), gap = gapText(gapUsd);
+  return h('li', { class: 'target-row', 'data-row': id ?? name },
+    h('div', { class: 'target-head' },
+      h('div', { class: 'fund-id' }, badge, h('span', { class: 'fund-names' }, h('strong', { text: name }), detail && h('span', { class: 'quiet small', text: detail }))),
+      h('p', { class: 'target-figures' }, h('strong', { text: weight(w) }), h('span', { class: 'quiet small', text: `Target ${weight(target)}` }))),
+    h('div', { class: 'target-bar', role: 'img', 'aria-label': `${weight(w)} of the portfolio, against a target of ${weight(target)}.`, vars: { '--fill': `${bar.fill}%`, '--mark': `${bar.mark}%` } },
+      h('span', { class: 'bar-track' }), h('span', { class: 'bar-fill' }), h('span', { class: 'bar-mark' })),
+    gap && h('p', { class: 'quiet small', 'data-gap': '', text: gap }));
+}
+
+/**
+ * The weight a full bar stands for: a little more than the largest weight or target in the list.
+ * @param {Array<{ weight: number, target: number }>} rows
+ */
+export const barScale = (rows) => Math.max(0, ...rows.flatMap((r) => [r.weight, r.target])) * 1.1;

@@ -1,0 +1,5 @@
+/* Only for the components test page: room between the cases, and a tab bar that stays in its case. */
+#cases { padding-top: 16px; padding-bottom: 40px; display: grid; gap: 28px; }
+#cases > section { display: grid; gap: 12px; }
+#cases > section > h3 { margin: 0; font-size: 12px; font-weight: 500; color: var(--text-2); }
+[data-case="tabs"] .tabs { position: static; }

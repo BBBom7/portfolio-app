@@ -42,6 +42,8 @@
   --chart-fill: rgb(255 255 255 / 4.5%);
   --outline: rgb(255 255 255 / 22%);
   --closed: rgb(255 255 255 / 20%);
+  /* What dims the screen behind a sheet. */
+  --scrim: rgb(0 0 0 / 60%);
 
   /* Shapes and spacing, the same in both color schemes. Depth comes from the surface steps and the hairline,
      never from a drop shadow. Spacing sits on a 4-point grid. */
@@ -49,6 +51,8 @@
   --r-sheet: 28px;
   --r-button: 16px;
   --r-mark: 12px;
+  --r-small: 7px;   /* a tick box */
+  --r-bar: 3px;     /* a bar, its track, a sheet's grip */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -96,4 +100,5 @@
   --chart-fill: rgb(0 0 0 / 4%);
   --outline: rgb(0 0 0 / 22%);
   --closed: rgb(0 0 0 / 24%);
+  --scrim: rgb(11 14 20 / 40%);
 }

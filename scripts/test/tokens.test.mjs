@@ -88,6 +88,7 @@ test('colors are written in tokens.css only: no other style sheet holds a color 
 const BRASS = new Set([
   '.wordmark span',
   '.shell > nav a[aria-current="page"]',
+  '.tab[aria-current="page"]',
   'button.primary, .button.primary',
   // the buying window: its sessions, and the buying day
   '.daymarks [data-kind="open"] .daymark',
@@ -102,10 +103,11 @@ test('brass is used only where the list above allows it', () => {
   }
 });
 
-// Step 3, shapes. Card 20 px, sheet 28 px, buttons 16 px, day-marks and inputs 12 px, screen gutters 20 px on a
+// Step 3, shapes. Card 20 px, sheet 28 px, buttons 16 px, day-marks and inputs 12 px, and from step 5 a tick box
+// at 7 px and bars at 3 px, as drawn on the design canvas. Screen gutters 20 px on a
 // 4-point grid. Depth comes from the surface steps and hairlines, never from a drop shadow.
 const SHAPES = /** @type {const} */ ([
-  ['--r-card', '20px'], ['--r-sheet', '28px'], ['--r-button', '16px'], ['--r-mark', '12px'],
+  ['--r-card', '20px'], ['--r-sheet', '28px'], ['--r-button', '16px'], ['--r-mark', '12px'], ['--r-small', '7px'], ['--r-bar', '3px'],
   ['--space-1', '4px'], ['--space-2', '8px'], ['--space-3', '12px'], ['--space-4', '16px'], ['--space-5', '20px'], ['--space-6', '24px'], ['--space-8', '32px'],
   ['--space-gutter', '20px'],
 ]);
@@ -121,7 +123,7 @@ test('every corner radius is a shape token: no style sheet writes its own', () =
   for (const file of readdirSync(join(REPO, 'app/css')).filter((f) => f.endsWith('.css') && f !== 'tokens.css')) {
     const radii = rules(read(`app/css/${file}`)).flatMap((r) => [...r.body.matchAll(/border(?:-[a-z]+)*-radius\s*:\s*([^;]+)/g)].map((m) => ({ selector: r.selector, value: m[1].trim() })));
     assert.ok(radii.length > 0, `${file}: the scan found no corner radius at all`);
-    for (const { selector, value } of radii) assert.match(value, /^(?:var\(--r-(?:card|sheet|button|mark)\)|50%|0)$/, `${file}: "${selector}" has the radius ${value}`);
+    for (const { selector, value } of radii) for (const corner of value.split(/\s+/)) assert.match(corner, /^(?:var\(--r-(?:card|sheet|button|mark|small|bar)\)|50%|0)$/, `${file}: "${selector}" has the radius ${value}`);
   }
 });
 

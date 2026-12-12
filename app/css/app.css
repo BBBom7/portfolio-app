@@ -106,3 +106,130 @@ form { display: grid; gap: 0.75rem; }
 [hidden] { display: none !important; }
 .cover { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; background: var(--bg); }
 
+
+/* ---------- Components (Phase 4, step 5) ---------- */
+
+/* Small shared pieces. */
+.quiet { color: var(--text-2); }
+.small { font-size: var(--type-caption-size); }
+.icon { flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.arrow { flex: none; fill: currentColor; }
+.icon-button { width: 44px; min-height: 44px; padding: 0; border: 0; border-radius: var(--r-mark); color: var(--text-2); }
+.card { display: grid; gap: 10px; padding: 13px 14px 14px; border: 1px solid var(--hairline); border-radius: var(--r-card); background: var(--surface); color: inherit; text-decoration: none; }
+.fund-id { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.fund-names { display: grid; gap: 2px; min-width: 0; line-height: 1.2; }
+.fund-names strong { font-size: 15px; font-weight: 600; }
+
+/* The decision header: the date, the decision in a few words, and the buying window. */
+.decision { display: grid; gap: 10px; margin-bottom: var(--space-5); }
+.decision-meta { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); min-height: 44px; color: var(--text-2); }
+.decision-date { font-size: 15px; font-weight: 500; }
+.decision h2 { margin: 4px 0 0; }
+.decision-detail { color: var(--text-2); line-height: 1.4; }
+.decision .window { margin: 8px 0 0; }
+
+/* The dip gauge, a bullet chart in the text color: the drop as a bar, with a cut at each threshold. */
+.gauge, .target-bar { position: relative; height: 14px; }
+.gauge-track, .gauge-fill, .bar-track, .bar-fill { position: absolute; left: 0; top: 4px; height: 6px; border-radius: var(--r-bar); }
+.gauge-track, .bar-track { right: 0; background: var(--track); }
+.gauge-fill, .bar-fill { width: var(--fill); background: var(--text); }
+.gauge-tick { position: absolute; left: var(--at); top: 0; width: 2px; height: 14px; margin-left: -1px; background: var(--surface); }
+.dip-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+.dip-level { font-size: var(--type-caption-size); font-weight: 600; }
+.dip-drop { display: flex; align-items: baseline; gap: 6px; }
+.dip-drop .figure { font-size: 26px; font-weight: 600; letter-spacing: -0.03em; line-height: 1; }
+.dip-drop .quiet { font-size: var(--type-caption-size); white-space: nowrap; }
+
+/* Target bars: the weight as a bar, the target as a line across it, the gap in dollars under it. */
+.targets { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-4); }
+.target-row { display: grid; gap: var(--space-2); }
+.target-head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); }
+.target-figures { display: grid; justify-items: end; gap: 2px; line-height: 1.2; white-space: nowrap; }
+.target-figures strong { font-size: 15px; font-weight: 600; }
+.bar-mark { position: absolute; left: var(--mark); top: 0; width: 2px; height: 14px; margin-left: -1px; background: var(--text); }
+
+/* Line charts, in the neutral chart colors. */
+.chart { display: block; width: 100%; height: auto; overflow: visible; }
+.chart-line { fill: none; stroke: var(--chart-line); stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.chart-area, .chart-band { fill: var(--chart-fill); }
+.chart-end { fill: var(--text); }
+.chart-dot { fill: var(--bg); stroke: var(--text); stroke-width: 1.5; }
+.chart-put-in { fill: none; stroke: var(--text-2); stroke-width: 1.25; stroke-dasharray: 3 4; }
+.chart-span { display: flex; justify-content: space-between; margin-top: 5px; font-size: 11px; }
+
+/* Rolling numbers: each digit on a strip of 0 to 9 that slides to its place. */
+.roll { display: inline-block; white-space: nowrap; }
+.roll-digit { position: relative; display: inline-block; overflow: hidden; height: 1em; line-height: 1; vertical-align: bottom; }
+.roll-space { visibility: hidden; }
+.roll-strip { position: absolute; left: 0; right: 0; top: 0; display: grid; transform: translateY(calc(var(--digit, 0) * -10%)); transition: transform 300ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.roll-strip span { display: block; height: 1em; line-height: 1; text-align: center; }
+.roll-cents { font-size: 0.5em; font-weight: 500; letter-spacing: -0.03em; color: var(--text-2); }
+
+/* The tab bar: five places, the current one in brass. */
+.tabs {
+  position: fixed; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+  padding: 6px calc(10px + env(safe-area-inset-right)) max(env(safe-area-inset-bottom), 6px) calc(10px + env(safe-area-inset-left));
+  background: var(--bg); border-top: 1px solid var(--hairline);
+}
+.tab { position: relative; display: grid; justify-items: center; align-content: center; gap: 3px; height: 46px; font-size: 10px; font-weight: 500; color: var(--text-2); text-decoration: none; }
+.tab[aria-current="page"] { color: var(--accent); font-weight: 600; }
+.tab-dot { position: absolute; top: 4px; left: 50%; margin-left: 9px; width: 7px; height: 7px; border-radius: 50%; background: var(--text); }
+
+/* A bottom sheet: it rises over the screen and follows the finger when pulled down by its top. */
+.sheet-layer { position: fixed; inset: 0; z-index: 5; display: grid; align-items: end; }
+.sheet-scrim { position: absolute; inset: 0; background: var(--scrim); opacity: 0; transition: opacity 240ms ease; }
+.sheet {
+  position: relative; display: flex; flex-direction: column; max-height: calc(100dvh - 56px - env(safe-area-inset-top));
+  padding-bottom: env(safe-area-inset-bottom); border-top: 1px solid var(--hairline); border-radius: var(--r-sheet) var(--r-sheet) 0 0;
+  background: var(--surface); outline: none; transform: translateY(100%); transition: transform 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.sheet-layer.open .sheet { transform: translateY(var(--pull, 0px)); }
+.sheet-layer.open .sheet-scrim { opacity: 1; }
+.sheet-layer.closing .sheet { transform: translateY(100%); }
+.sheet-layer.closing .sheet-scrim { opacity: 0; }
+.sheet.pulled { transition: none; }
+.sheet-top { padding: 10px var(--space-gutter) 0; touch-action: none; }
+.sheet-grip { display: block; width: 36px; height: 5px; margin: 0 auto; border-radius: var(--r-bar); background: var(--outline); }
+.sheet-head { display: flex; justify-content: space-between; align-items: center; margin-top: var(--space-2); }
+.sheet-head h2 { margin: 0; font-size: 24px; letter-spacing: -0.02em; }
+.sheet-head .icon-button { margin-right: -10px; }
+.sheet-body { overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--space-gutter) var(--space-5); }
+.sheet-status { min-height: 1.4em; margin-top: var(--space-2); font-size: 13px; color: var(--text-2); text-align: center; }
+
+/* Order tickets: every field copies at a tap, one field takes the live ask, one box is ticked when it fills. */
+.tickets { display: grid; gap: var(--space-2); margin-top: var(--space-3); }
+.ticket { display: grid; gap: var(--space-2); padding: 11px 14px 12px; border: 1px solid var(--hairline); border-radius: var(--r-card); background: var(--raised); }
+.ticket-head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); }
+.ticket-cost { font-size: var(--type-title-size); font-weight: 600; }
+.ticket-fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; margin: 0 -6px; }
+.copy { display: grid; justify-content: start; justify-items: start; align-content: center; gap: 3px; width: auto; min-height: 44px; padding: 0 6px; border: 0; border-radius: var(--r-mark); text-align: left; }
+.copy-ticker { margin-left: -6px; gap: 2px; line-height: 1.2; }
+.copy-ticker strong { font-size: 16px; font-weight: 600; }
+.copy-ticker .quiet { font-weight: 400; }
+.copy-key { font-size: 11px; font-weight: 400; color: var(--text-2); }
+.copy-value { display: inline-flex; align-items: center; gap: 4px; font-size: 14px; font-weight: 600; }
+.copy-value .icon { color: var(--text-2); }
+.ticket-row { display: flex; align-items: center; gap: var(--space-2); }
+.ask { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: var(--space-2); height: 44px; padding: 0 12px; border: 1px solid var(--outline); border-radius: var(--r-mark); background: var(--bg); font-size: 13px; }
+.ask input { flex: 1 1 auto; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 0; background: transparent; font-size: 15px; font-weight: 600; outline: none; }
+.ask:focus-within { outline: 2px solid var(--text); outline-offset: 2px; }
+.ticket.has-ask .ask { border-color: var(--text); }
+.filled { flex: none; display: flex; align-items: center; gap: 7px; height: 44px; font-size: 14px; font-weight: 500; color: var(--text); }
+input[type="checkbox"] { flex: none; appearance: none; -webkit-appearance: none; width: 22px; height: 22px; min-height: 0; margin: 0; padding: 0; border: 1.5px solid var(--text-2); border-radius: var(--r-small); background: transparent; }
+input[type="checkbox"]:checked { border-color: var(--text); background: var(--text); }
+input[type="checkbox"]:checked::after { content: ""; display: block; width: 100%; height: 100%; background: var(--bg); clip-path: polygon(22% 52%, 30% 44%, 43% 57%, 70% 28%, 78% 36%, 43% 73%); }
+input[type="checkbox"]:disabled { opacity: 0.45; }
+.ticket.is-filled { background: transparent; }
+.ticket.is-filled .ticket-fields, .ticket.is-filled .ask, .ticket.is-filled .ticket-cost { color: var(--text-2); }
+.ticket-note { font-size: 13px; color: var(--text-2); }
+.ticket-note:empty { display: none; }
+.ticket-check { display: grid; gap: var(--space-2); padding: 10px 12px; border: 1px solid var(--text-2); border-radius: var(--r-mark); font-size: 14px; }
+.ticket-check-buttons { display: flex; gap: var(--space-2); }
+.ticket-check-buttons button { min-height: 44px; font-size: 14px; }
+.tickets-total { margin: var(--space-3) 0; font-size: 14px; color: var(--text-2); }
+.tickets-total:empty { display: none; }
+
+/* Reduce Motion: nothing slides or rolls. */
+@media (prefers-reduced-motion: reduce) {
+  .roll-strip, .sheet, .sheet-scrim { transition: none; }
+}
