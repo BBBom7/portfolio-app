@@ -101,13 +101,13 @@ test('the line under the tickets says what is left to place, what is filled, and
 
 // The value line (B, 12 Dec 2026): a loss of a few dollars is drawn small, and the line waits for a week of prices.
 test('a small gap between the value and what was put in is drawn small, and a wide one fills the drawing', () => {
-  // two days, 63 dollars under the 3,982 put in: 1.6%
-  const points = [{ value: 3982.5, putIn: 3982 }, { value: 3919, putIn: 3982 }];
+  // two days, 79 dollars under the 5,000 put in: 1.6%
+  const points = [{ value: 5000.5, putIn: 5000 }, { value: 4921, putIn: 5000 }];
   const box = valueBox(points);
-  assert.ok(box.max - box.min >= 398.2 - 1e-9, 'the scale spans at least a tenth of the largest value');
+  assert.ok(box.max - box.min >= 500.05 - 1e-9, 'the scale spans at least a tenth of the largest value');
   const y = (/** @type {number} */ v) => linePath([v], box).points[0].y;
   const inner = box.height - 2 * box.pad;
-  assert.ok(Math.abs(y(3919) - y(3982)) / inner <= 0.16, 'the 63 dollar gap takes at most 16% of the height');
+  assert.ok(Math.abs(y(4921) - y(5000)) / inner <= 0.16, 'the 79 dollar gap takes at most 16% of the height');
   // a wide range is drawn as it is, from the bottom edge to the top
   const wide = valueBox([{ value: 1000, putIn: 1000 }, { value: 6000, putIn: 5000 }]);
   assert.deepEqual([wide.min, wide.max], [1000, 6000]);
