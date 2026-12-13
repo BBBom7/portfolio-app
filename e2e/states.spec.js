@@ -17,7 +17,7 @@ async function walk(page, state) {
     await expect(screen).toBeVisible();
     expect(await page.locator('.shell').innerText(), `${state}, ${name}`).not.toMatch(BROKEN);
     // and in what each figure opens
-    const figures = screen.locator('.figure-button, .fund-button, .family-head, .chart-button');
+    const figures = screen.locator('.figure-button, .fund-button, .family-head, .family-tile, .chart-button');
     for (let i = 0, n = await figures.count(); i < n; i++) {
       await figures.nth(i).click();
       expect(await page.getByRole('dialog').innerText(), `${state}, ${name}, figure ${i + 1}`).not.toMatch(BROKEN);
@@ -48,6 +48,7 @@ test.describe('before there is much to show', () => {
     await expect(page.locator('.decision-detail')).toContainText('First purchase.');
     await expect(page.locator('[data-fact="value"]')).toHaveText('$0');
     await expect(page.locator('.moves')).toHaveCount(0);            // nothing has moved: nothing is said
+    await expect(page.locator('.mix-block')).toHaveCount(0);        // nothing bought: no mix to show
     await walk(page, 'empty');
     // a dip in an empty portfolio suggests nothing, and says why in true words
     await tab(page, 'Dips').click();
@@ -68,6 +69,11 @@ test.describe('before there is much to show', () => {
     github.setFile('data/buys.json', [{ id: 'sparsepurchase000001', date: '2027-02-03', ticker: 'DEMA', shares: 3, price: 93.1, fee: 2, how: 'filled' }]);
     await openApp(page);
     await walk(page, 'sparse');
+    // one fund bought: its family is the whole of the mix now, the others at nothing, each still a tile
+    await tab(page, 'Today').click();
+    await expect(page.locator('.mix-bar[data-mix="weight"] .mix-part')).toHaveCount(1);
+    await expect(page.locator('.family-tile')).toHaveCount(3);
+    await expect(page.locator('.family-tile .family-weight')).toHaveText(['100.0%', '0.0%', '0.0%']);
     await tab(page, 'Portfolio').click();
     await expect(page.locator('[data-holding="DEMA"]')).toContainText('3 shares');
     await tab(page, 'Activity').click();

@@ -215,7 +215,7 @@ export function createApp(root) {
         appearance: s.appearance,
       }, { sync: () => { void sync(); }, lock, replaceToken, showInstall: install.show, setDemo, setAppearance: (choice) => { void setAppearance(choice); } });
     }
-    return todayView({ result: s.result, asOf, holidays: HOLIDAYS, now: now(), series: s.series, moves: moves(s.series), pill: pills, onSeeOrders: (opener) => seeOrders(s, opener) });
+    return todayView({ result: s.result, asOf, holidays: HOLIDAYS, now: now(), series: s.series, moves: moves(s.series), pill: pills, onSeeOrders: (opener) => seeOrders(s, opener), families: s.files.sleeves ?? null });
   }
 
   /** Draws the open app. A form in use is left alone unless `all` is set. @param {boolean} [all] */

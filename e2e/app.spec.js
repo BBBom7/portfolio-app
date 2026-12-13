@@ -30,7 +30,7 @@ test.describe('first load, and offline after unlock', () => {
     await expect(fact(page, 'state')).toHaveText('Buy now');
     await expect(page.locator('.decision-detail')).toContainText('The window closed on the 7th.');
     await expect(notices(page)).toContainText('Offline. Showing the copy from 10 Feb 2027');
-    await page.getByRole('link', { name: 'Portfolio' }).click();
+    await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Portfolio' }).click();
     await expect(page.locator('[data-holding]')).toHaveCount(demo.plan.length);
   });
 
@@ -251,7 +251,7 @@ test.describe('the token', () => {
     await page.getByRole('link', { name: 'Today' }).click();
     await expect(notices(page)).not.toContainText('GitHub token'); // 59 days old: 31 days left
     await page.clock.setSystemTime(new Date(Date.parse(NOW) + 61 * 86400000 + 60000));
-    await page.getByRole('link', { name: 'Portfolio' }).click();
+    await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Portfolio' }).click();
     await expect(notices(page)).toContainText('The GitHub token expires in 29 days, on 11 May 2027.');
   });
 });
@@ -540,7 +540,7 @@ test.describe('what the jobs reported', () => {
   test('prices more than one trading day old are called out, calmly: late prices are the usual state for now', async ({ page }) => {
     await setUp(page);
     await page.clock.setSystemTime(new Date('2027-02-12T09:00:00Z'));
-    await page.getByRole('link', { name: 'Portfolio' }).click();
+    await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Portfolio' }).click();
     const late = notices(page).getByRole('listitem').filter({ hasText: 'Prices are from the 09 Feb 2027 close. A newer close has not arrived yet.' });
     await expect(late).toBeVisible();
     // it reads as where things stand, not as a fault: the quiet kind of notice, in the neutral colors

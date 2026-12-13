@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { settle } from '../js/views/sheet.js';
 import { gapText, gapSide, barScale } from '../js/views/bars.js';
 import { focusAt } from '../js/views/dips.js';
-import { FAMILY, familyName, familyVars } from '../js/views/families.js';
+import { FAMILY, familyName, familyVars, familyRows } from '../js/views/families.js';
 import { extraLine, noExtraReason, stepsLine } from '../js/views/gauge.js';
 import { newOrderLine, noOrderLine, footerLine } from '../js/views/tickets.js';
 import { valueBox, VALUE_LINE_DAYS } from '../js/views/charts.js';
@@ -152,4 +152,25 @@ test('a family\'s color follows its sleeve key, never its label or its place; a 
   assert.deepEqual(familyVars('Growth'), {
     '--family': 'var(--family-growth)', '--family-deep': 'var(--family-growth-deep)', '--family-tint': 'var(--family-growth-tint)', '--family-ink': 'var(--family-growth-ink)',
   });
+});
+
+test('the families come from the result: each sleeve\'s weight, target and gap, its funds behind it, and the funds in no family set apart', () => {
+  const result = /** @type {any} */ ({
+    summary: [{ total: 1000 }],
+    sleeves: [{ sleeve: 'Wide', weight: 50, target: 60, value: 500 }, { sleeve: 'Soft', weight: 40, target: 40, value: 400 }, { sleeve: 'Ideas', weight: 0, target: 0, value: 0 }],
+    positions: [
+      { ticker: 'AAA', label: 'A fund', sleeve: 'Core', weight: 30, target: 35, value: 300 }, { ticker: 'BBB', label: '', sleeve: 'Core', weight: 20, target: 25, value: 200 },
+      { ticker: 'CCC', label: 'C fund', sleeve: 'Growth', weight: 40, target: 40, value: 400 }, { ticker: 'LOOS', label: 'Loose', sleeve: 'Odd', weight: 10, target: 0, value: 100 },
+    ],
+  });
+  const { rows, other } = familyRows(result, [{ key: 'Core', label: 'Wide' }, { key: 'Growth', label: 'Soft' }, { key: 'Theme', label: 'Ideas' }]);
+  assert.deepEqual(rows.map((r) => [r.key, r.label, r.weight, r.target, r.gapUsd, r.count]), [['Core', 'Wide', 50, 60, 100, 2], ['Growth', 'Soft', 40, 40, 0, 1], ['Theme', 'Ideas', 0, 0, 0, 0]]);
+  assert.deepEqual(rows[0].behind().inputs, [['Value', '$500.00'], ['Weight', '50.0%'], ['Target', '60.0%'], ['Gap', '$100 under target'], ['AAA A fund', '$300.00, 30.0%'], ['BBB', '$200.00, 20.0%']]);
+  assert.equal(rows[0].behind().rule, 'sleeves');
+  assert.deepEqual(other, { weight: 10, target: 0 });
+  // with nothing bought there is no gap to say; with every fund in a family, nothing is set apart
+  const empty = familyRows({ ...result, summary: [{ total: 0 }], positions: result.positions.slice(0, 3) });
+  assert.deepEqual(empty.rows.map((r) => r.gapUsd), [null, null, null]);
+  assert.equal(empty.other, null);
+  assert.deepEqual(empty.rows.map((r) => r.key), ['Core', 'Growth', 'Theme']);   // the engine's own order when no labels are given
 });

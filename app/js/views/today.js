@@ -1,7 +1,7 @@
 /**
  * Today: the decision in a few words with the buying window under it. When a buy is due, the orders with
- * their total and one button. Always: the portfolio's value with the day's and the month's move, and the
- * open dips.
+ * their total and one button. Always: the portfolio's value with the day's and the month's move, its mix by family
+ * against the targets, and the open dips.
  *
  * @module app/views/today
  */
@@ -15,8 +15,9 @@ import { arrow } from './icons.js';
 import { sparkline, chartSpan } from './charts.js';
 import { dipCard } from './gauge.js';
 import { fundId } from './pill.js';
+import { familyRows, mixCard } from './families.js';
 
-/** @import { Result, Action, Order, OrderTotal } from '../../../engine/types.js' */
+/** @import { Result, Action, Order, OrderTotal, SleeveLabel } from '../../../engine/types.js' */
 /** @import { Move, valueSeries } from '../chart.js' */
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -85,16 +86,17 @@ function moveFigure(move, over, id) {
  * @param {{ day: Move | null, month: Move | null }} o.moves
  * @param {(ticker: string) => Node | null} o.pill
  * @param {(opener: HTMLElement) => void} o.onSeeOrders
+ * @param {SleeveLabel[] | null} [o.families]  the sleeves' keys and labels, in the order the result gives them
  * @returns {HTMLElement}
  */
-export function todayView({ result, asOf, holidays, now, series, moves, pill, onSeeOrders }) {
+export function todayView({ result, asOf, holidays, now, series, moves, pill, onSeeOrders, families }) {
   if (!result) return h('section', { 'data-view': 'today' }, h('h2', { class: 'screen-title', text: 'Today' }), h('p', { text: 'The data has not been loaded on this phone yet.' }));
   const action = result.action[0], summary = result.summary[0], total = result.order_total[0], orders = result.buy_plan;
   const d = decide(action, orders, total, holidays);
 
   const hero = h('span', { class: d.buy ? 't-hero compact' : 't-hero' });
   roll(hero, usd(summary.total, 0), 'value');   // whole dollars; the sheet behind the figure has the cents
-  const last = series.points.slice(-30);
+  const last = series.points.slice(-30), mix = summary.total > 0 ? familyRows(result, families) : null;
 
   return h('section', { 'data-view': 'today' },
     decisionHeader({ date: weekdayDate(action.today_iso), pricesFrom: asOf ? day(asOf) : '', decision: d.decision, detail: d.detail, today: action.today_iso, holidays, month: d.month, session: d.buy ? sessionNote(now, holidays) : null, ink: !d.buy }),
@@ -132,6 +134,13 @@ export function todayView({ result, asOf, holidays, now, series, moves, pill, on
       (moves.day || moves.month) && h('p', { class: 'moves' }, moves.day && moveFigure(moves.day, 'today', 'move-day'), moves.month && moveFigure(moves.month, 'this month', 'move-month')),
       !d.buy && last.length > 1 && sparkline(last.map((p) => p.value), `Portfolio value from ${day(last[0].date)} to ${day(last[last.length - 1].date)}`),
       !d.buy && last.length > 1 && chartSpan(day(last[0].date), day(last[last.length - 1].date))),
+
+    // The mix (B, 13 Dec 2026): once something is bought, where the money is against where it is meant to be.
+    mix && h('section', { class: 'mix-block' },
+      h('div', { class: 'block-head' },
+        h('h3', { text: 'Portfolio mix' }),
+        h('a', { class: 'pill', href: '#portfolio', text: 'See Portfolio' })),
+      mixCard(mix.rows, mix.other)),
 
     result.dips.length > 0 && h('section', { class: 'dips-block' },
       h('div', { class: 'block-head' },

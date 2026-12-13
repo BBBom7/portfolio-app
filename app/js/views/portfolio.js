@@ -11,8 +11,7 @@ import { roll } from './roll.js';
 import { arrow } from './icons.js';
 import { valueLine, projectionBand, chartSpan, VALUE_LINE_DAYS } from './charts.js';
 import { barScale, gapText } from './bars.js';
-import { familyHead, fundCard } from './families.js';
-import { SLEEVES } from '../../../engine/sleeves.js';
+import { familyHead, fundCard, familyRows } from './families.js';
 
 /** @import { Result, Position, SleeveLabel } from '../../../engine/types.js' */
 /** @import { valueSeries } from '../chart.js' */
@@ -56,17 +55,12 @@ export function portfolioView({ result, asOf, series, pill, families }) {
   roll(hero, usd(summary.total, 0), 'value');   // whole dollars; the sheet behind the figure has the cents
   const scale = barScale(result.positions), sleeveScale = barScale(result.sleeves);
   const first = series.points[0], lastPoint = series.points[series.points.length - 1];
-  const keys = (families ?? SLEEVES).map((f) => f.key);
-  const rows = result.sleeves.map((s, i) => {
-    const key = keys[i] ?? '', gap = summary.total > 0 ? (s.target - s.weight) / 100 * summary.total : null;
-    return { key, label: s.sleeve, weight: s.weight, target: s.target, gapUsd: gap, count: result.positions.filter((p) => p.sleeve === key).length,
-      behind: () => ({ title: s.sleeve, inputs: /** @type {Array<[string, string]>} */ ([['Value', usd(s.value)], ['Weight', weight(s.weight)], ['Target', weight(s.target)], ['Gap', gapText(gap)]]), rule: 'sleeves' }) };
-  });
+  const { rows } = familyRows(result, families);
   /** @param {Position} p @param {string} [alone] the family's name, when this is its one fund */
   const card = (p, alone) => fundCard({ p, pill: pill(p.ticker), scale, behind: () => fundBehind(p, asOf), alone });
   // The families (B, 13 Dec 2026): each sleeve a band in its own color, with its funds under it; a fund whose sleeve
   // is none of the three comes after them.
-  const grouped = new Set(keys), loose = result.positions.filter((p) => !grouped.has(p.sleeve));
+  const grouped = new Set(rows.map((r) => r.key)), loose = result.positions.filter((p) => !grouped.has(p.sleeve));
   const lists = [
     ...rows.map((r) => h('section', { class: 'family-block', 'aria-label': r.label, 'data-family-block': r.key }, familyHead(r, sleeveScale),
       h('ul', { class: 'fund-list' }, result.positions.filter((p) => p.sleeve === r.key).map((p) => card(p, r.count === 1 ? r.label : undefined))))),

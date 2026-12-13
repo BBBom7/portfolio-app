@@ -104,6 +104,15 @@ export const PAIRS = [
     { fg: `--family-${f}`, bg: ['--surface', `--family-${f}-tint`], bar: /** @type {const} */ (3), what: `a fund's bar on its family's tinted track (${f})` },
     { fg: `--family-${f}-ink`, bg: ['--surface', `--family-${f}-tint`], bar: /** @type {const} */ (4.5), what: `a fund's gap under its target, in its family's chip (${f})` },
   ]),
+  // Today's mix (B, 13 Dec 2026): each family a tile on its tint, its parts of the two bars in its color on the card
+  ...['core', 'growth', 'theme'].flatMap((f) => [
+    { fg: '--text', bg: ['--surface', `--family-${f}-tint`], bar: /** @type {const} */ (4.5), what: `a family's name and weight on its tile (${f})` },
+    { fg: '--text-2', bg: ['--surface', `--family-${f}-tint`], bar: /** @type {const} */ (4.5), what: `a family's target, and a gap over its target, on its tile (${f})` },
+    { fg: `--family-${f}`, bg: ['--surface', `--family-${f}-tint`], bar: /** @type {const} */ (3), what: `a family's swatch on its tile (${f})` },
+    { fg: `--family-${f}`, bg: '--surface', bar: /** @type {const} */ (3), what: `a family's part of the mix bars (${f})` },
+    { fg: '--on-family', bg: `--family-${f}`, bar: /** @type {const} */ (4.5), what: `a gap under its target, in its chip on the dark scheme's tile (${f})` },
+  ]),
+  { fg: '--family-other', bg: '--surface', bar: 3, what: 'the funds in no family, as a part of the mix bars' },
   { fg: '--family-mark', bg: '--on-family', bar: 4.5, what: 'a family\'s gap under its target: ink in a white chip on the band' },
   { fg: '--text-2', bg: ['--surface', '--chip'], bar: 4.5, what: 'a fund\'s gap over or on its target, in its quiet chip' },
 ];

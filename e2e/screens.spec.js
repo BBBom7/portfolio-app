@@ -3,7 +3,7 @@
 import { test, expect, app, setUp, unlock, setHidden, choosePassphrase, enterToken, addPurchase, demo, VALUE, NOW, TOKEN } from './helpers.js';
 import { demoFiles } from '../app/js/demo.js';
 import { compute } from '../app/js/model.js';
-import { usd, day as dayWords } from '../app/js/format.js';
+import { usd, weight, day as dayWords } from '../app/js/format.js';
 import { moves, valueSeries } from '../app/js/chart.js';
 
 /** @typedef {import('@playwright/test').Page} Page */
@@ -138,13 +138,16 @@ test.describe('the moves on Today', () => {
 
 test.describe('figures', () => {
   test('every figure on every screen opens a sheet with its inputs, the rule in a sentence, and a link to the rule', async ({ page }) => {
+    // It opens and closes some thirty sheets: WebKit took 24 to 26 seconds before Today's three tiles joined the walk
+    // (polish round, W3), and past the usual 30 with them. The time is raised; every check stays.
+    test.setTimeout(60_000);
     await page.clock.setSystemTime(new Date(BUY_DAY));
     await page.goto('./?demo=1');
     let opened = 0;
     for (const name of ['Today', 'Portfolio', 'Dips', 'Activity']) {
       await tab(page, name).click();
       await expect(page.locator(`[data-view="${name.toLowerCase()}"]`)).toBeVisible();
-      const figures = page.locator('main').locator('.figure-button, .fund-button, .family-head, .chart-button');
+      const figures = page.locator('main').locator('.figure-button, .fund-button, .family-head, .family-tile, .chart-button');
       const count = await figures.count();
       expect(count, `${name} has no figure to open`).toBeGreaterThan(0);
       for (let i = 0; i < count; i++) {
@@ -451,6 +454,7 @@ test.describe('motion', () => {
     await expect(page.locator('[data-view="today"]')).toBeVisible();
     expect(await page.evaluate(() => /** @type {any} */ (window).transitions)).toBe(0);
     expect(await page.locator('.roll-strip').first().evaluate((el) => getComputedStyle(el).transitionDuration)).toBe('0s');
+    expect(await page.locator('.mix-bar').first().evaluate((el) => getComputedStyle(el).animationName)).toBe('none');
     await page.getByRole('button', { name: 'See Orders' }).click();
     expect(await dialog(page).evaluate((el) => getComputedStyle(el).transitionDuration)).toBe('0s');
   });
@@ -766,6 +770,86 @@ test.describe('the light color scheme', () => {
     expect((await style(page.locator('.family-head').first())).background).toBe(DEEP.Core);
     expect((await style(page.locator('[data-holding]').first())).background).toBe('rgb(17, 21, 29)');
     expect((await style(page.locator('[data-holding][data-family="core"] [data-gap="under"]').first())).color).toBe('rgb(140, 192, 245)');
+  });
+
+  test('Today\'s mix (B, 13 Dec 2026): the mix now and at target as two bars split by family, over a tile for each family with its weight, target and gap; a tile opens its family\'s funds', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await openToday(page, 'light');
+    const files = demoFiles(BUY_DAY), result = compute(files, files.buys, BUY_DAY).result, total = result.summary[0].total;
+    const sleeves = /** @type {Array<{ key: string, label: string }>} */ (files.sleeves);
+    /** @type {Record<string, string>} */
+    const DEEP = { Core: 'rgb(0, 87, 172)', Growth: 'rgb(3, 100, 79)', Theme: 'rgb(90, 56, 168)' };
+    /** @type {Record<string, string>} */
+    const COLOR = { Core: 'rgb(28, 117, 214)', Growth: 'rgb(2, 133, 106)', Theme: 'rgb(117, 87, 201)' };
+    const block = page.locator('[data-view="today"] > section.mix-block');
+    await expect(block.getByRole('heading', { name: 'Portfolio mix' })).toBeVisible();
+    await expect(block.getByRole('link', { name: 'See Portfolio' })).toHaveAttribute('href', '#portfolio');
+    // after the value, before the dips
+    expect(await page.locator('[data-view="today"] > section').evaluateAll((els) => els.map((el) => el.className))).toEqual(['orders-card card', 'value-block', 'mix-block', 'dips-block'].map((c) => expect.stringContaining(c.split(' ')[0])));
+    // each bar split by family in its color, each part as wide as its share
+    for (const [field, mix] of /** @type {const} */ ([['weight', 'weight'], ['target', 'target']])) {
+      const parts = block.locator(`.mix-bar[data-mix="${mix}"] .mix-part`), shown = result.sleeves.filter((s) => s[field] > 0);
+      await expect(parts).toHaveCount(shown.length);
+      const widths = await parts.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().width)), drawn = widths.reduce((a, b) => a + b, 0);
+      for (const [i, s] of shown.entries()) {
+        const key = sleeves[result.sleeves.indexOf(s)].key;
+        expect((await style(parts.nth(i))).background).toBe(COLOR[key]);
+        expect(Math.abs(widths[i] / drawn - s[field] / 100)).toBeLessThan(0.01);
+      }
+    }
+    await expect(block.locator('.mix')).toHaveAttribute('aria-label', /^Now: .+\. Target: .+\.$/);
+    // a tile for each family, its weight on one line with the others', whatever the length of its name
+    const tiles = block.locator('.family-tile');
+    await expect(tiles).toHaveCount(3);
+    const tops = await tiles.locator('.family-weight').evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)));
+    expect(new Set(tops).size).toBe(1);
+    let under = 0;
+    for (const [i, s] of result.sleeves.entries()) {
+      const tile = tiles.nth(i), key = sleeves[i].key, gap = (s.target - s.weight) / 100 * total;
+      await expect(tile.locator('.family-name')).toHaveText(s.sleeve);
+      await expect(tile.locator('.family-weight')).toHaveText(weight(s.weight));
+      await expect(tile.locator('.family-target')).toHaveText(`Target ${weight(s.target)}`);
+      expect((await style(tile)).background).toBe(COLOR[key].replace('rgb(', 'rgba(').replace(')', ', 0.12)'));
+      expect((await style(tile.locator('.family-swatch'))).background).toBe(COLOR[key]);
+      const amount = tile.locator('.gap-amount');
+      if (Math.abs(gap) < 0.5) { await expect(tile.locator('.family-gap')).toHaveText('On target'); continue; }
+      await expect(amount).toHaveText(usd(Math.abs(gap), 0));
+      await expect(tile.locator('.gap-side')).toHaveText(gap > 0 ? 'under target' : 'over target');
+      // under its target, where the monthly money goes, the amount is a chip in the family's deep shade; over it, plain
+      if (gap > 0) { under += 1; expect(await style(amount)).toMatchObject({ background: DEEP[key], color: 'rgb(255, 255, 255)' }); }
+      else expect(await style(amount)).toMatchObject({ background: 'rgba(0, 0, 0, 0)', color: INK });
+      // nothing runs past the tile's edge on the narrow phone
+      const right = await tile.evaluate((t) => Math.max(...[...t.querySelectorAll('*')].map((el) => el.getBoundingClientRect().right)) - t.getBoundingClientRect().right);
+      expect(right).toBeLessThanOrEqual(0);
+    }
+    expect(under).toBeGreaterThan(0);
+    // every amount and its words on the same lines across the tiles, chip or not
+    for (const part of ['.gap-amount', '.gap-side']) {
+      const lines = await tiles.locator(part).evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top + el.getBoundingClientRect().height / 2)));
+      expect(new Set(lines).size, part).toBe(1);
+    }
+    // a tile opens its family: its figures, then each of its funds
+    await tiles.nth(0).click();
+    const sheet = dialog(page), core = result.positions.filter((p) => p.sleeve === sleeves[0].key);
+    await expect(sheet.getByRole('heading', { name: sleeves[0].label })).toBeVisible();
+    await expect(sheet.locator('.fact dt')).toHaveText(['Value', 'Weight', 'Target', 'Gap', ...core.map((p) => (p.label ? `${p.ticker} ${p.label}` : p.ticker))]);
+    await page.keyboard.press('Escape');
+    // the dark scheme: the same chip, the tile a tint of its family on the dark card
+    await page.evaluate(() => { document.documentElement.dataset.scheme = 'dark'; });
+    expect((await style(block.locator('.mix-card'))).background).toBe('rgb(17, 21, 29)');
+    const chip = block.locator('[data-gap="under"] .gap-amount').first(), chipKey = sleeves[await tiles.evaluateAll((els) => els.findIndex((el) => el.querySelector('[data-gap="under"]')))].key;
+    expect(await style(chip)).toMatchObject({ background: COLOR[chipKey], color: 'rgb(255, 255, 255)' });   // brighter than the deep shade, to stand out on the dark tile
+    expect((await style(tiles.nth(0))).color).toBe(await page.evaluate(() => getComputedStyle(document.body).color));
+  });
+
+  test('Today\'s mix: its bars grow in when the mix is new, not each time Today is drawn again', async ({ page }) => {
+    await openToday(page, 'light');
+    await expect(page.locator('.mix[data-grow]')).toHaveCount(1);
+    expect(await page.locator('.mix-bar').first().evaluate((el) => getComputedStyle(el).animationName)).toBe('mix-wipe');
+    await tab(page, 'Portfolio').click();
+    await tab(page, 'Today').click();
+    await expect(page.locator('.mix')).toHaveCount(1);
+    await expect(page.locator('.mix[data-grow]')).toHaveCount(0);
   });
 
   test('Dips: on opening, the deepest dip alone is the ink card; each dip says its suggested extra and shares in a panel under the drop', async ({ page }) => {
