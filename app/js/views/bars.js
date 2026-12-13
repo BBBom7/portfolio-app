@@ -22,6 +22,18 @@ export function gapText(gapUsd) {
 }
 
 /**
+ * Which side of its target a holding is on, as its gap's tag is drawn: under the target, the side the monthly
+ * money goes to, stands out; over and on target are quiet.
+ * @param {number | null | undefined} gapUsd
+ * @returns {'under' | 'over' | 'on' | null}
+ */
+export function gapSide(gapUsd) {
+  if (typeof gapUsd !== 'number' || !Number.isFinite(gapUsd)) return null;
+  if (Math.abs(gapUsd) < 0.5) return 'on';
+  return gapUsd > 0 ? 'under' : 'over';
+}
+
+/**
  * @param {object} o
  * @param {string} o.name            the fund or the sleeve
  * @param {string} [o.detail]        a second, quieter line
@@ -44,7 +56,7 @@ export function targetRow({ name, detail, weight: w, target, gapUsd, scale, pill
       h('span', { class: 'target-figures' }, h('strong', { text: weight(w) }), h('span', { class: 'quiet small', text: `Target ${weight(target)}` }))),
     h('span', { class: 'target-bar', role: 'img', 'aria-label': `${weight(w)} of the portfolio, against a target of ${weight(target)}.`, vars: { '--fill': `${bar.fill}%`, '--mark': `${bar.mark}%` } },
       h('span', { class: 'bar-track' }), h('span', { class: 'bar-fill' }), h('span', { class: 'bar-mark' })),
-    gap && h('span', { class: 'gap-line', 'data-gap': '', text: gap }),
+    gap && h('span', { class: 'gap-tag', 'data-gap': gapSide(gapUsd), text: gap }),
     extra && h('span', { class: 'quiet small', 'data-extra': '', text: extra }),
   ];
   return h('li', { class: 'target-row', 'data-row': id ?? name, 'data-holding': holding ? (id ?? name) : null },

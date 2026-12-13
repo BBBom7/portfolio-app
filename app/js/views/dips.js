@@ -35,6 +35,51 @@ export function heldBack(ticker, status) {
 }
 
 /**
+ * Which dip is the ink card as the page scrolls (B, 13 Dec 2026): the one under a line 40% down the screen, or the
+ * nearest to it when the line falls between two cards. At the top of the page it is the first, the deepest dip,
+ * and at the foot the last, so that every dip can be reached however short it is.
+ * @param {Array<{ top: number, bottom: number }>} cards  each card's top and bottom edge, from the top of the screen
+ * @param {{ height: number, atTop: boolean, atFoot: boolean }} view  the screen's height, and where the page is
+ * @returns {number} the card's place in the list, or -1 when there is none
+ */
+export function focusAt(cards, { height, atTop, atFoot }) {
+  if (cards.length === 0) return -1;
+  if (atTop) return 0;
+  if (atFoot) return cards.length - 1;
+  const line = height * 0.4;
+  let at = 0, nearest = Infinity;
+  cards.forEach((c, i) => {
+    const off = line < c.top ? c.top - line : line > c.bottom ? line - c.bottom : 0;
+    if (off < nearest) { at = i; nearest = off; }
+  });
+  return at;
+}
+
+/**
+ * Moves the ink card to the dip in view as the page scrolls, once a frame at most. It stops when the list leaves
+ * the page.
+ * @param {HTMLElement} list
+ */
+function followScroll(list) {
+  let frame = 0, seen = false;
+  const update = () => {
+    frame = 0;
+    if (!list.isConnected) {
+      if (seen) { removeEventListener('scroll', schedule); removeEventListener('resize', schedule); }
+      return;
+    }
+    seen = true;
+    const cards = /** @type {HTMLElement[]} */ ([...list.children]), page = document.documentElement;
+    const at = focusAt(cards.map((c) => c.getBoundingClientRect()), { height: innerHeight, atTop: scrollY <= 4, atFoot: scrollY + innerHeight >= page.scrollHeight - 4 });
+    cards.forEach((c, i) => c.classList.toggle('ink-card', i === at));
+  };
+  const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
+  addEventListener('scroll', schedule, { passive: true });
+  addEventListener('resize', schedule, { passive: true });
+  schedule();
+}
+
+/**
  * @param {Dip} d
  * @param {string | null} asOf
  */
@@ -66,30 +111,32 @@ const dipBehind = (d, asOf) => {
 export function dipsView({ result, asOf, status, pill, onBought }) {
   if (!result) return h('section', { 'data-view': 'dips' }, h('h2', { class: 'screen-title', text: 'Dips' }), h('p', { text: 'The data has not been loaded on this phone yet.' }));
   const dips = result.dips;
+  const list = h('div', { class: 'dip-list' }, dips.map((d, i) => {
+    const g = gauge(d), other = d.set_by === '1m' ? d.quarter : d.month, held = heldBack(d.ticker, status);
+    // The ink card, in the light scheme: the deepest dip, first in the list, until the page scrolls.
+    return h('article', { class: i === 0 ? 'card dip-full ink-card' : 'card dip-full', 'data-dip': d.ticker, 'aria-label': `${d.ticker} ${d.level_name}` },
+      fundId(pill(d.ticker), d.label, h('span', { class: 'dip-level', text: d.level_name })),
+      h('div', { class: 'dip-figures' },
+        h('p', { class: 'dip-drop' },
+          figure(`${MINUS}${pct(d.set_drop)}`, () => dipBehind(d, asOf), { class: 'figure', id: `dip-${d.ticker}` }),
+          h('span', { class: 'quiet', text: g.period })),
+        h('div', { class: 'dip-extra' },
+          h('p', { class: 'dip-extra-head' },
+            h('span', { class: 'quiet', text: 'Suggested extra' }),
+            h('strong', { 'data-extra': '', class: d.no_extra ? 'none' : null, text: d.no_extra ? `None: ${noExtraReason(d)}` : range(d.range_low, d.range_high, (n) => usd(n, 0)) })),
+          !d.no_extra && h('p', { class: 'dip-shares' }, `${range(d.shares_low, d.shares, shares)} shares at a ${usd(d.limit)} limit`))),
+      dipSteps(d),
+      h('p', { class: 'steps-line', 'data-steps-line': '', text: stepsLine(d) }),
+      other != null && h('p', { class: 'quiet small', text: `${d.set_by === '1m' ? 'Three months' : 'One month'}: ${percent(other)}.` }),
+      d.capped && !d.no_extra && h('p', { class: 'quiet small', text: `Capped at ${usd(d.cap_usd, 0)}, so the fund stays under twice its target.` }),
+      d.on_orders && h('p', { class: 'quiet small', text: d.no_extra ? 'Also on this month\u2019s orders.' : `Also on this month\u2019s orders: consider adding ${range(d.range_low, d.range_high, (n) => usd(n, 0))} to that order.` }),
+      held && h('p', { class: 'callout', 'data-held': '' }, icon('notice', 18), h('span', { text: held })),
+      h('button', { type: 'button', class: 'card-action', text: 'I Bought Some', onclick: () => onBought(d.ticker) }));
+  }));
+  if (dips.length > 1) followScroll(list);
   return h('section', { 'data-view': 'dips' },
     h('header', { class: 'decision' },
       h('h2', { class: 't-headline', 'data-fact': 'dips-state', text: dips.length === 0 ? 'No dip open' : `${dips.length} ${dips.length === 1 ? 'dip' : 'dips'} open` }),
       dips.length > 0 && h('p', { class: 'decision-detail', text: 'Extra cash is optional. One dip bonus a month.' })),
-    h('div', { class: 'dip-list' }, dips.map((d, i) => {
-      const g = gauge(d), other = d.set_by === '1m' ? d.quarter : d.month, held = heldBack(d.ticker, status);
-      // The deepest dip, first in the list, is the screen's card: ink in the light scheme.
-      return h('article', { class: i === 0 ? 'card dip-full ink-card' : 'card dip-full', 'data-dip': d.ticker, 'aria-label': `${d.ticker} ${d.level_name}` },
-        fundId(pill(d.ticker), d.label, h('span', { class: 'dip-level', text: d.level_name })),
-        h('div', { class: 'dip-figures' },
-          h('p', { class: 'dip-drop' },
-            figure(`${MINUS}${pct(d.set_drop)}`, () => dipBehind(d, asOf), { class: 'figure', id: `dip-${d.ticker}` }),
-            h('span', { class: 'quiet', text: g.period })),
-          h('div', { class: 'dip-extra' },
-            h('p', { class: 'dip-extra-head' },
-              h('span', { class: 'quiet', text: 'Suggested extra' }),
-              h('strong', { 'data-extra': '', class: d.no_extra ? 'none' : null, text: d.no_extra ? `None: ${noExtraReason(d)}` : range(d.range_low, d.range_high, (n) => usd(n, 0)) })),
-            !d.no_extra && h('p', { class: 'dip-shares' }, `${range(d.shares_low, d.shares, shares)} shares at a ${usd(d.limit)} limit`))),
-        dipSteps(d),
-        h('p', { class: 'steps-line', 'data-steps-line': '', text: stepsLine(d) }),
-        other != null && h('p', { class: 'quiet small', text: `${d.set_by === '1m' ? 'Three months' : 'One month'}: ${percent(other)}.` }),
-        d.capped && !d.no_extra && h('p', { class: 'quiet small', text: `Capped at ${usd(d.cap_usd, 0)}, so the fund stays under twice its target.` }),
-        d.on_orders && h('p', { class: 'quiet small', text: d.no_extra ? 'Also on this month\u2019s orders.' : `Also on this month\u2019s orders: consider adding ${range(d.range_low, d.range_high, (n) => usd(n, 0))} to that order.` }),
-        held && h('p', { class: 'callout', 'data-held': '' }, icon('notice', 18), h('span', { text: held })),
-        h('button', { type: 'button', class: 'plain', text: 'I Bought Some', onclick: () => onBought(d.ticker) }));
-    })));
+    list);
 }

@@ -75,6 +75,7 @@ export const PAIRS = [
   { fg: '--gain', bg: '--bg', bar: 4.5, what: 'a gain, with its sign and arrow' },
   { fg: '--loss', bg: '--bg', bar: 4.5, what: 'a loss, with its sign and arrow' },
   { fg: '--on-fill-2', bg: '--fill-2', bar: 4.5, what: 'lettering on "Mark Filled"' },
+  { fg: '--on-card-action', bg: '--card-action', bar: 4.5, what: 'lettering on "I Bought Some", on a dip\'s card' },
   { fg: '--on-step-on', bg: ['--surface', '--step-on'], bar: 4.5, what: 'a reached dip level: its name, where it starts, and its check' },
   { fg: '--on-step-current', bg: ['--surface', '--step-current'], bar: 4.5, what: 'the current dip level: its name, where it starts, and its check' },
   { fg: '--step-off-text', bg: ['--surface', '--step-off-bg'], bar: 4.5, what: 'a dip level not reached: its name, on the step' },
@@ -96,7 +97,7 @@ export const PAIRS = [
 ];
 
 /**
- * Inside the light scheme's ink card (Today's decision header on a day with no buy due, Portfolio's value, the deepest dip), on the card's own ink.
+ * Inside the light scheme's ink card (Today's decision header on a day with no buy due, Portfolio's value, the dip in view), on the card's own ink.
  * @type {Array<{ fg: string, bg: string | string[], bar: 4.5 | 3 | null, what: string }>}
  */
 export const INK_PAIRS = [
@@ -115,6 +116,8 @@ export const INK_PAIRS = [
   { fg: '--step-off-text', bg: ['--hero-bg', '--step-off-bg'], bar: 4.5, what: 'a dip level not reached on the ink card' },
   { fg: '--text', bg: ['--hero-bg', '--panel'], bar: 4.5, what: 'a dip\'s suggested extra in its panel on the ink card' },
   { fg: '--text-2', bg: ['--hero-bg', '--panel'], bar: 4.5, what: 'the words "Suggested extra" in their panel on the ink card' },
+  { fg: '--on-card-action', bg: '--card-action', bar: 4.5, what: 'lettering on "I Bought Some" on the ink card' },
+  { fg: '--card-action', bg: '--hero-bg', bar: 3, what: '"I Bought Some" against the ink card' },
   { fg: '--outline', bg: '--hero-bg', bar: null, what: 'the edge of a session gone by, on the ink card' },
   { fg: '--closed', bg: '--hero-bg', bar: null, what: 'the dashed edge of a closed day on the ink card (the day is also struck out)' },
 ];
@@ -130,6 +133,7 @@ export const EDGES = [
   { fg: '--hero-line', bg: '--hero-bg', what: 'a row line on the decision card' },
   { fg: '--hero-bg', bg: '--bg', what: 'the decision card against the page: a card\'s fill, like any other card\'s' },
   { fg: '--hairline', bg: '--bg', what: 'a hairline between rows' },
+  { fg: '--outline', bg: '--surface', what: 'the outline of a row\'s gap over or on its target: its lettering carries it' },
   { fg: '--outline', bg: '--bg', what: 'the edge of an outlined control' },
   { fg: '--closed', bg: '--bg', what: 'the dashed edge of a closed day (the day is also struck out)' },
   { fg: '--track', bg: '--surface', what: 'the empty part of a bar' },

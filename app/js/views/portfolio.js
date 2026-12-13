@@ -81,7 +81,8 @@ export function portfolioView({ result, asOf, series, pill }) {
       chartSpan(day(first.date), day(lastPoint.date)),
       h('p', { class: 'quiet small', text: `A mark for each purchase. The dashed line is the ${usd(lastPoint.putIn, 0)} put in.` }))),
 
-    h('section', { class: 'card list-card' },
+    // The lists (B, 13 Dec 2026, "cards"): the title on the page, and each sleeve and each fund a card of its own.
+    h('section', { class: 'list-block' },
       h('h3', { text: 'Mix by sleeve' }),
       h('ul', { class: 'targets' }, result.sleeves.map((s) => {
         const gap = (s.target - s.weight) / 100 * summary.total;
@@ -89,7 +90,7 @@ export function portfolioView({ result, asOf, series, pill }) {
           behind: () => ({ title: s.sleeve, inputs: [['Value', usd(s.value)], ['Weight', weight(s.weight)], ['Target', weight(s.target)], ['Gap', gapText(summary.total > 0 ? gap : null)]], rule: 'sleeves' }) });
       }))),
 
-    h('section', { class: 'card list-card' },
+    h('section', { class: 'list-block' },
       h('h3', { text: 'Funds' }),
       h('ul', { class: 'targets' }, result.positions.map((p) => targetRow({
         name: p.ticker, detail: p.label, weight: p.weight, target: p.target, gapUsd: p.gap_usd, scale, pill: pill(p.ticker), id: p.ticker, holding: true,

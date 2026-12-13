@@ -2,7 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { settle } from '../js/views/sheet.js';
-import { gapText, barScale } from '../js/views/bars.js';
+import { gapText, gapSide, barScale } from '../js/views/bars.js';
+import { focusAt } from '../js/views/dips.js';
 import { extraLine, noExtraReason, stepsLine } from '../js/views/gauge.js';
 import { newOrderLine, noOrderLine, footerLine } from '../js/views/tickets.js';
 import { valueBox, VALUE_LINE_DAYS } from '../js/views/charts.js';
@@ -110,4 +111,34 @@ test('a small gap between the value and what was put in is drawn small, and a wi
   const wide = valueBox([{ value: 1000, putIn: 1000 }, { value: 6000, putIn: 5000 }]);
   assert.deepEqual([wide.min, wide.max], [1000, 6000]);
   assert.equal(VALUE_LINE_DAYS, 5);
+});
+
+// Portfolio's rows (B, 13 Dec 2026): each row's gap is a tag, drawn by the side of its target the holding is on.
+test('a gap\'s side: under its target (the side the monthly money goes to), over it, or on it within half a dollar', () => {
+  assert.equal(gapSide(214.4), 'under');
+  assert.equal(gapSide(-0.6), 'over');
+  assert.equal(gapSide(0.49), 'on');
+  assert.equal(gapSide(-0.49), 'on');
+  for (const nothing of [null, undefined, Number.NaN, Infinity]) assert.equal(gapSide(nothing), null);
+  // the tag's words and its side agree
+  assert.match(gapText(214.4), /under target$/);
+  assert.match(gapText(-0.6), /over target$/);
+  assert.equal(gapText(0.49), 'On target');
+});
+
+// Dips (B, 13 Dec 2026): the ink card follows the reader down the page.
+test('the dip in view: the card under a line 40% down the screen, the first at the top of the page, the last at its foot', () => {
+  const screen = { height: 800, atTop: false, atFoot: false };   // the line is at 320
+  const cards = [{ top: -500, bottom: 100 }, { top: 112, bottom: 700 }, { top: 712, bottom: 1300 }];
+  assert.equal(focusAt(cards, screen), 1, 'the second card covers the line');
+  assert.equal(focusAt([{ top: -500, bottom: 330 }, { top: 342, bottom: 900 }], screen), 0, 'the first card still covers the line');
+  // the line falls in the gap between two cards: the nearer one
+  assert.equal(focusAt([{ top: -500, bottom: 310 }, { top: 326, bottom: 900 }], screen), 1);
+  assert.equal(focusAt([{ top: -500, bottom: 316 }, { top: 328, bottom: 900 }], screen), 0);
+  // at the top of the page the deepest dip, first in the list; at the foot the last, however short it is
+  assert.equal(focusAt(cards, { ...screen, atTop: true }), 0);
+  assert.equal(focusAt(cards, { ...screen, atFoot: true }), 2);
+  assert.equal(focusAt(cards, { ...screen, atTop: true, atFoot: true }), 0, 'a page too short to scroll keeps the first');
+  assert.equal(focusAt([{ top: 900, bottom: 1500 }], screen), 0, 'one dip is always the one');
+  assert.equal(focusAt([], screen), -1);
 });

@@ -384,19 +384,15 @@ input[role="switch"]:checked::after { background: var(--bg); transform: translat
 .choice { justify-content: space-between; border-color: var(--outline); font-weight: 500; }
 .choice[aria-checked="true"] { border-color: var(--text); font-weight: 600; }
 
-/* Portfolio and Dips (B, 12 Dec 2026, "bold"): each section a card, the gap to a target said plainly, a dip's drop
+/* Portfolio and Dips (B, 12 Dec 2026, "bold"): sections on cards, the gap to a target said plainly, a dip's drop
    at the top with its suggested extra in a panel under it, and the current dip level drawn apart from the others. */
 .value-card { gap: 6px; padding: 16px 16px 14px; }
 .value-card .hero-button { margin-top: 2px; }
 .value-card .chart-block { margin-top: var(--space-3); }
 .chart-title { margin: 0 0 6px; }
 .shell [data-view] > section.card { margin-top: var(--space-5); }
-.list-card { gap: 0; padding: 14px 16px 6px; }
-.shell .list-card h3, .shell .card.chart-block h3 { margin: 0 0 var(--space-2); }
-.list-card .targets { gap: 0; }
-.list-card .target-row { padding: var(--space-3) 0; border-top: 1px solid var(--hairline); }
+.shell .card.chart-block h3 { margin: 0 0 var(--space-2); }
 .card.chart-block { padding: 14px 16px 16px; }
-.gap-line { font-size: 14px; font-weight: 500; color: var(--text); }
 .dip-figures { display: grid; gap: var(--space-3); }
 .dip-figures .dip-drop { margin: 0; }
 .dip-extra { display: grid; gap: 4px; padding: 10px 12px; border-radius: var(--r-mark); background: var(--panel); }
@@ -409,3 +405,31 @@ input[role="switch"]:checked::after { background: var(--bg); transform: translat
 .step[data-current="yes"] .step-from { color: var(--on-step-current); }
 /* The ink card on Portfolio and Dips, in the light scheme: the colors inside it are in tokens.css, ".ink-card". */
 [data-scheme="light"] .card.ink-card { background: var(--hero-bg); border-color: transparent; color: var(--text); box-shadow: var(--hero-shadow); }
+
+/* Portfolio's lists (B, 13 Dec 2026, "cards"): each section's title on the page, on the screen title's edge, and each
+   sleeve and each fund a card of its own, the whole card the button. A row's gap is a tag, outlined: under a target,
+   the side the monthly money goes to, in the text color; over or on it, quiet. The ink stays the value card's alone.
+   The bar is a step thicker, to be read at arm's length. */
+.shell [data-view] > section.list-block, .shell [data-view] > section.list-block + section.card { margin-top: var(--space-8); }
+.shell .list-block h3 { margin: 0 0 var(--space-3); font-size: 20px; }
+.list-block .targets { gap: 10px; }
+.list-block .target-row { border: 1px solid var(--hairline); border-radius: var(--r-card); background: var(--surface); }
+.list-block .row-button { gap: 10px; padding: 14px 16px 16px; border-radius: var(--r-card); }
+.target-figures strong { font-size: 17px; }
+.target-row [data-extra] { font-size: 13px; }
+.row-button > .gap-tag { display: inline-flex; }
+.gap-tag { justify-self: start; align-items: center; min-height: 26px; padding: 0 10px; border: 1px solid var(--outline); border-radius: var(--r-pill); color: var(--text-2); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.gap-tag[data-gap="under"] { border-color: var(--text); box-shadow: inset 0 0 0 0.5px var(--text); color: var(--text); }
+.row-button .target-bar { height: 18px; }
+.row-button .bar-track, .row-button .bar-fill { top: 5px; height: 8px; }
+.row-button .bar-mark { height: 18px; }
+.value-card .small { text-wrap: pretty; }
+
+/* Dips (B, 13 Dec 2026): "I Bought Some" is a filled button, ink on a white card and light grey on the ink card and
+   in the dark scheme. The ink card follows the reader: it is the dip in view as the page scrolls (dips.js), and its
+   colors change over a quarter second. */
+button.card-action { border-color: var(--card-action); border-radius: var(--r-button); background: var(--card-action); color: var(--on-card-action); font-size: 16px; }
+.dip-full, .dip-full * { transition: background-color 240ms cubic-bezier(0.2, 0.8, 0.2, 1), border-color 240ms cubic-bezier(0.2, 0.8, 0.2, 1), color 240ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 240ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+@media (prefers-reduced-motion: reduce) {
+  .dip-full, .dip-full * { transition: none; }
+}

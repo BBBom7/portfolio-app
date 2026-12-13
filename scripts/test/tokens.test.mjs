@@ -100,6 +100,10 @@ const ROLES = /** @type {const} */ ([
   ['--bar-fill', '#F2F4F8', '#5B6472'],
   ['--panel', '#0A0D13', '#EDEFF3'],
   ['--on-gain', '#0A0D13', '#FFFFFF'],
+  // "I Bought Some" on a dip's card (B, 13 Dec 2026): light grey with ink lettering in the dark scheme and on the
+  // light scheme's ink card, ink with white lettering on a white card
+  ['--card-action', '#D3D7DE', '#0B0E14'],
+  ['--on-card-action', '#0A0D13', '#FFFFFF'],
 ]);
 
 test('brass and ink by role: the dark scheme as it always was, the light scheme as direction 8 draws it', () => {
@@ -231,7 +235,8 @@ test('inside the light scheme\'s ink card every color is the dark scheme\'s own,
   const SURFACES = { '--bg': 'var(--hero-bg)', '--surface': 'var(--hero-bg)', '--panel': 'rgb(255 255 255 / 6%)' };
   assert.deepEqual(Object.keys(ink).sort(), ['--brand-dot', '--closed', '--hairline', '--mark-edge', '--mark-fill', '--on-mark', '--outline', '--text', '--text-2',
     '--bg', '--surface', '--panel', '--gain', '--loss', '--chart-line', '--chart-fill', '--track', '--bar-fill',
-    '--step-on', '--on-step-on', '--step-check', '--step-ring', '--step-off-text', '--step-off-edge', '--step-current', '--on-step-current', '--step-current-edge', '--step-off-bg'].sort());
+    '--step-on', '--on-step-on', '--step-check', '--step-ring', '--step-off-text', '--step-off-edge', '--step-current', '--on-step-current', '--step-current-edge', '--step-off-bg',
+    '--card-action', '--on-card-action'].sort());   // "I Bought Some" on the ink card: the dark scheme's own (B, 13 Dec 2026)
   for (const [name, value] of Object.entries(ink)) assert.equal(value, name in SURFACES ? SURFACES[/** @type {keyof typeof SURFACES} */ (name)] : dark[name], `${name} inside the ink card`);
   // it sits on the card's own ink, and it is the light scheme's alone
   assert.equal(light['--hero-bg'], '#0B0E14');
