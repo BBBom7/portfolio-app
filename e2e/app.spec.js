@@ -461,6 +461,9 @@ test.describe('what leaves the phone, and what stays readable on it', () => {
     expect(meta.entries.map((/** @type {any} */ e) => e[0])).toEqual(['unlock']);
     expect(Object.keys(JSON.parse(meta.entries[0][1])).sort()).toEqual(['createdAt', 'iterations', 'method', 'salt']);
     if (hasWorker()) expect(dump.caches.length).toBeGreaterThan(40); // the worker's cache holds the app, and is read too
+    // readable outside the boxes: the Appearance choice alone, so a new readable key fails here (push review F5)
+    expect(JSON.parse(dump.local)).toEqual({ 'capitalos-appearance': 'dark' });
+    expect(JSON.parse(dump.session)).toEqual({});
 
     const everything = JSON.stringify(dump);
     const marks = [token, 'markertokenvalue9471', github.owner, 'Marker DEMA Zeta', 'Zeta', '7654321', 'uniquemarkerid000001', '31337', '9876.54321', '424242', 'Wide and home', 'demopurchase00000001'];

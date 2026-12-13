@@ -544,6 +544,22 @@ test.describe('appearance', () => {
     await expect(html(page)).not.toHaveAttribute('data-scheme', 'light');
   });
 
+  test('a settings write leaves every other key in prefs.json as it was, a key changed on another device meanwhile too', async ({ page, github }) => {
+    // keys this version does not know stay as they are, nested values, nulls and cents included (push review F4)
+    const before = { monthly_usd: 750.5, alerts: { dips: true, quiet: ['22:00', '07:00'] }, note: 'set on another device', limit: null };
+    github.setFile('data/prefs.json', before);
+    await setUp(page);
+    await choose(page, 'Light');
+    await expect.poll(() => github.file('data/prefs.json')).toEqual({ ...before, appearance: 'light' });
+    await expect(page.getByRole('button', { name: 'Sync Now' })).toBeEnabled();   // the sync that sent it has fetched too
+    // another device changes a key after this phone last read the file: the phone's write is refused once, it
+    // reads the file again, and both changes stand
+    github.setFile('data/prefs.json', { ...before, appearance: 'light', note: 'changed on another device' });
+    await choose(page, 'Dark');
+    await expect.poll(() => github.file('data/prefs.json')).toEqual({ ...before, note: 'changed on another device', appearance: 'dark' });
+    expect(github.log.filter((r) => r.method === 'PUT' && r.path.endsWith('/data/prefs.json')).map((r) => r.status)).toEqual([200, 409, 200]);
+  });
+
   test('"Match iPhone" follows the phone between light and dark, as it changes', async ({ page, github }) => {
     await page.emulateMedia({ colorScheme: 'light' });
     await setUp(page);
