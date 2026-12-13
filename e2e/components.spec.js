@@ -644,7 +644,8 @@ test.describe('components in the light color scheme', () => {
     expect(text).toBe('rgb(11, 14, 20)');
     // Dip levels in the light scheme (B, 12 Dec 2026, "bold"): a reached level is a light ink tint with ink
     // lettering and a check; the current level is solid ink with white lettering; a level not reached is outlined
-    // on its card with its name in the quiet color. A bar is a step quieter than its ink target line.
+    // on its card with its name in the quiet color. A fund's bar is its family's color (B, 13 Dec 2026: the first fund
+    // is in the Core family, blue), with its target an ink line across it.
     const reached = page.locator('.step[data-reached="yes"]:not([data-current])').first();
     expect(await reached.evaluate((el) => { const c = getComputedStyle(el); return [c.backgroundColor, c.color]; })).toEqual(['rgba(11, 14, 20, 0.07)', text]);
     await expect(reached.locator('.step-check')).toBeVisible();
@@ -652,7 +653,7 @@ test.describe('components in the light color scheme', () => {
     expect(await current.evaluate((el) => { const c = getComputedStyle(el); return [c.backgroundColor, c.color, c.borderTopColor]; })).toEqual([text, 'rgb(255, 255, 255)', text]);
     await expect(current.locator('.step-check')).toBeVisible();
     expect(await page.locator('.step[data-reached="no"]').first().evaluate((el) => { const c = getComputedStyle(el); return [c.color, c.borderTopColor, c.backgroundColor]; })).toEqual(['rgb(91, 100, 114)', 'rgba(0, 0, 0, 0.1)', 'rgba(255, 255, 255, 0)']);   // clear: the card shows through
-    expect(await page.locator('.bar-fill').first().evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(91, 100, 114)');
+    expect(await page.locator('[data-family="core"] .bar-fill').first().evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(28, 117, 214)');
     expect(await page.locator('.bar-mark').first().evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(text);
     await page.locator('[data-open="orders"]').click();
     const sheet = page.getByRole('dialog', { name: 'February orders' });

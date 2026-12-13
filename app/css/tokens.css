@@ -67,6 +67,33 @@
   --card-action: #D3D7DE;   /* "I Bought Some" on a dip's card: light grey with ink lettering (B, 13 Dec 2026) */
   --on-card-action: #0A0D13;
 
+  /* Families (B, 13 Dec 2026): each sleeve has a color of its own, by its key: Core blue, Growth emerald, Theme
+     violet, from the pill hues and checked as a set for color vision. A family's band is the deep shade, with white
+     lettering at 7:1 or better; a fund's bar is the family's color on the family's tint; a gap under its target is
+     lettered in the family's ink on that tint. The plain family is for a fund in none of the three sleeves. */
+  --family-core: #1C75D6;
+  --family-growth: #02856A;
+  --family-theme: #7557C9;
+  --family-other: #8A93A3;
+  --family-core-deep: #0057AC;
+  --family-growth-deep: #03644F;
+  --family-theme-deep: #5A38A8;
+  --family-other-deep: #454D5A;
+  --family-core-tint: rgb(28 117 214 / 12%);
+  --family-growth-tint: rgb(2 133 106 / 12%);
+  --family-theme-tint: rgb(117 87 201 / 12%);
+  --family-other-tint: rgb(138 147 163 / 12%);
+  --family-core-ink: #8CC0F5;
+  --family-growth-ink: #6FD3B4;
+  --family-theme-ink: #B9A6F0;
+  --family-other-ink: #C3CAD6;
+  --on-family: #FFFFFF;
+  --on-family-2: rgb(255 255 255 / 88%);
+  --family-track: rgb(255 255 255 / 28%);
+  --family-chip: rgb(255 255 255 / 18%);
+  --family-mark: #0B0E14;
+  --chip: rgb(255 255 255 / 7%);   /* a quiet chip: a gap over or on its target */
+
   /* As drawn on the design canvas. Quiet parts that carry no meaning alone: a bar's empty track, the area under
      a line, the edge of an outlined control, the dashed edge of a closed day. */
   --track: #232A36;
@@ -188,6 +215,28 @@
   --on-gain: #FFFFFF;
   --card-action: #0B0E14;   /* on a white card: ink with white lettering */
   --on-card-action: #FFFFFF;
+  --family-core: #1C75D6;
+  --family-growth: #02856A;
+  --family-theme: #7557C9;
+  --family-other: #5B6472;
+  --family-core-deep: #0057AC;
+  --family-growth-deep: #03644F;
+  --family-theme-deep: #5A38A8;
+  --family-other-deep: #454D5A;
+  --family-core-tint: rgb(28 117 214 / 12%);
+  --family-growth-tint: rgb(2 133 106 / 12%);
+  --family-theme-tint: rgb(117 87 201 / 12%);
+  --family-other-tint: rgb(91 100 114 / 12%);
+  --family-core-ink: #0057AC;   /* the deep shade */
+  --family-growth-ink: #03644F;
+  --family-theme-ink: #5A38A8;
+  --family-other-ink: #454D5A;
+  --on-family: #FFFFFF;
+  --on-family-2: rgb(255 255 255 / 88%);
+  --family-track: rgb(255 255 255 / 28%);
+  --family-chip: rgb(255 255 255 / 18%);
+  --family-mark: #0B0E14;
+  --chip: rgb(11 14 20 / 6%);
 
   /* The light counterparts of the canvas values. Not drawn on the canvas. */
   --track: #E1E4EA;

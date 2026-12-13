@@ -17,7 +17,7 @@ async function walk(page, state) {
     await expect(screen).toBeVisible();
     expect(await page.locator('.shell').innerText(), `${state}, ${name}`).not.toMatch(BROKEN);
     // and in what each figure opens
-    const figures = screen.locator('.figure-button, .row-button[aria-haspopup], .chart-button');
+    const figures = screen.locator('.figure-button, .fund-button, .family-head, .chart-button');
     for (let i = 0, n = await figures.count(); i < n; i++) {
       await figures.nth(i).click();
       expect(await page.getByRole('dialog').innerText(), `${state}, ${name}, figure ${i + 1}`).not.toMatch(BROKEN);
@@ -56,7 +56,7 @@ test.describe('before there is much to show', () => {
     await tab(page, 'Portfolio').click();
     await expect(page.locator('.value-line')).toHaveCount(0);       // no line without a purchase
     await expect(page.locator('[data-holding]')).toHaveCount(demo.plan.length);
-    await expect(page.locator('[data-holding]').first()).toContainText('Not bought yet.');
+    await expect(page.locator('[data-holding]').first()).toContainText('Not bought yet');
     await tab(page, 'Activity').click();
     await expect(page.locator('[data-purchase]')).toHaveCount(0);
     await expect(page.locator('[data-month]')).toHaveCount(0);

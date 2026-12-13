@@ -158,11 +158,6 @@ form { display: grid; gap: 0.75rem; }
 .dip-drop .quiet { font-size: var(--type-caption-size); white-space: nowrap; }
 
 /* Target bars: the weight as a bar, the target as a line across it, the gap in dollars under it. */
-.targets { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-4); }
-.target-row { display: grid; gap: var(--space-2); }
-.target-head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); }
-.target-figures { display: grid; justify-items: end; gap: 2px; line-height: 1.2; white-space: nowrap; }
-.target-figures strong { font-size: 15px; font-weight: 600; }
 .bar-mark { position: absolute; left: var(--mark); top: 0; width: 2px; height: 14px; margin-left: -1px; background: var(--text); }
 
 /* Line charts, in the neutral chart colors. */
@@ -322,12 +317,6 @@ button.plain, .button.plain { border-color: var(--outline); }
 /* Portfolio. */
 .chart-block .small { margin-top: var(--space-1); }
 .chart-button { display: block; width: 100%; min-height: 0; padding: 0; border: 0; border-radius: var(--r-mark); }
-.row-button { display: grid; grid-template-columns: minmax(0, 1fr); justify-content: stretch; gap: var(--space-2); width: 100%; min-height: 0; padding: 0; border: 0; border-radius: var(--r-mark); font: inherit; font-weight: 400; color: inherit; text-align: left; }
-.row-button > span { display: block; }
-.row-button .target-head { display: flex; }
-.row-button .fund-id { display: flex; }
-.row-button .fund-names, .row-button .target-figures { display: grid; }
-.row-button .target-bar { display: block; }
 .trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); margin: var(--space-3) 0 var(--space-2); }
 .trio dt { font-size: var(--type-caption-size); font-weight: 500; color: var(--text-2); }
 .trio dd { margin: 2px 0 0; }
@@ -406,23 +395,6 @@ input[role="switch"]:checked::after { background: var(--bg); transform: translat
 /* The ink card on Portfolio and Dips, in the light scheme: the colors inside it are in tokens.css, ".ink-card". */
 [data-scheme="light"] .card.ink-card { background: var(--hero-bg); border-color: transparent; color: var(--text); box-shadow: var(--hero-shadow); }
 
-/* Portfolio's lists (B, 13 Dec 2026, "cards"): each section's title on the page, on the screen title's edge, and each
-   sleeve and each fund a card of its own, the whole card the button. A row's gap is a tag, outlined: under a target,
-   the side the monthly money goes to, in the text color; over or on it, quiet. The ink stays the value card's alone.
-   The bar is a step thicker, to be read at arm's length. */
-.shell [data-view] > section.list-block, .shell [data-view] > section.list-block + section.card { margin-top: var(--space-8); }
-.shell .list-block h3 { margin: 0 0 var(--space-3); font-size: 20px; }
-.list-block .targets { gap: 10px; }
-.list-block .target-row { border: 1px solid var(--hairline); border-radius: var(--r-card); background: var(--surface); }
-.list-block .row-button { gap: 10px; padding: 14px 16px 16px; border-radius: var(--r-card); }
-.target-figures strong { font-size: 17px; }
-.target-row [data-extra] { font-size: 13px; }
-.row-button > .gap-tag { display: inline-flex; }
-.gap-tag { justify-self: start; align-items: center; min-height: 26px; padding: 0 10px; border: 1px solid var(--outline); border-radius: var(--r-pill); color: var(--text-2); font-size: 13px; font-weight: 600; white-space: nowrap; }
-.gap-tag[data-gap="under"] { border-color: var(--text); box-shadow: inset 0 0 0 0.5px var(--text); color: var(--text); }
-.row-button .target-bar { height: 18px; }
-.row-button .bar-track, .row-button .bar-fill { top: 5px; height: 8px; }
-.row-button .bar-mark { height: 18px; }
 .value-card .small { text-wrap: pretty; }
 
 /* Dips (B, 13 Dec 2026): "I Bought Some" is a filled button, ink on a white card and light grey on the ink card and
@@ -433,3 +405,45 @@ button.card-action { border-color: var(--card-action); border-radius: var(--r-bu
 @media (prefers-reduced-motion: reduce) {
   .dip-full, .dip-full * { transition: none; }
 }
+
+/* Families (B, 13 Dec 2026): each sleeve a band in the deep shade of its own color (tokens.css, "Families") at the
+   head of its funds; the one fund of a family is its head alone, the band above saying the rest. Each fund a card: its pill, name and shares beside its
+   value and gain; its weight and target beside its gap; a bar in its family's color on its family's tint. A gap
+   under the target, where the monthly money goes, is a chip in the family's tint; over or on it, a quiet one. */
+.shell [data-view] > section.family-block { margin-top: var(--space-8); }
+.shell [data-view] > section.family-block + section.card { margin-top: var(--space-8); }
+.family-block { display: grid; gap: var(--space-2); }
+.fund-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.family-head { display: grid; grid-template-columns: minmax(0, 1fr); justify-content: stretch; gap: 6px; width: 100%; min-height: 0; padding: 14px 16px 16px; border: 0; border-radius: var(--r-card); background: var(--family-deep); font: inherit; font-weight: 400; color: var(--on-family); text-align: left; }
+.family-head-top { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); min-height: 28px; }
+.family-head-name { font-size: 19px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.2; }
+.family-head .family-gap { flex: none; display: inline-flex; align-items: center; min-height: 28px; padding: 0 11px; border-radius: var(--r-pill); background: var(--family-chip); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.family-head .family-gap[data-gap="under"] { background: var(--on-family); color: var(--family-mark); }
+.family-head-figures { display: flex; align-items: baseline; gap: 8px; line-height: 1.2; }
+.family-head-figures strong { font-size: 15px; font-weight: 600; }
+.family-head-figures span { font-size: 13px; color: var(--on-family-2); }
+.fund-card { border: 1px solid var(--hairline); border-radius: var(--r-card); background: var(--surface); }
+.fund-button { display: grid; grid-template-columns: minmax(0, 1fr); justify-content: stretch; gap: 12px; width: 100%; min-height: 0; padding: 14px 16px 16px; border: 0; border-radius: var(--r-card); font: inherit; font-weight: 400; color: inherit; text-align: left; }
+.fund-card:not([data-owned]) .fund-button, .fund-card[data-alone] .fund-button { padding-bottom: 14px; }
+.fund-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-3); }
+.fund-head .fund-names { gap: 3px; }
+.fund-shares { font-size: 12px; color: var(--text-2); }
+.fund-money { display: grid; justify-items: end; gap: 3px; white-space: nowrap; line-height: 1.2; }
+.fund-money strong { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
+.fund-money .quiet { font-size: 13px; padding-top: 6px; }
+.fund-money .move { display: inline-flex; align-items: center; gap: 3px; font-size: 13px; font-weight: 600; }
+.fund-alloc { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); min-height: 28px; }
+.fund-weight { display: flex; align-items: baseline; gap: 8px; line-height: 1.2; }
+.fund-weight strong { font-size: 17px; font-weight: 600; }
+.fund-weight .quiet { font-size: 13px; }
+.gap-tag { flex: none; display: inline-flex; align-items: center; min-height: 28px; padding: 0 11px; border-radius: var(--r-pill); background: var(--chip); color: var(--text-2); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.gap-tag[data-gap="under"] { background: var(--family-tint); color: var(--family-ink); }
+.fund-button .target-bar, .family-head .target-bar { display: block; height: 18px; margin-top: -4px; }
+.fund-button .bar-track, .fund-button .bar-fill { top: 4px; height: 10px; }
+.fund-button .bar-mark, .family-head .bar-mark { height: 18px; }
+.fund-button .bar-track { background: var(--family-tint); }
+.fund-button .bar-fill { background: var(--family); }
+.family-head .bar-track, .family-head .bar-fill { top: 6px; height: 6px; }
+.family-head .bar-track { background: var(--family-track); }
+.family-head .bar-fill { background: var(--on-family); }
+.family-head .bar-mark { width: 4px; margin-left: -2px; border: 1px solid var(--family-mark); background: var(--on-family); }

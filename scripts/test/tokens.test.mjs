@@ -246,3 +246,22 @@ test('inside the light scheme\'s ink card every color is the dark scheme\'s own,
   assert.ok(drawn.length > 0);
   for (const r of drawn) assert.match(r.selector, /^\[data-scheme="light"\] /, `app.css: "${r.selector}" applies in the dark scheme too`);
 });
+
+// Families (B, 13 Dec 2026): each sleeve a color of its own, from the pill hues, checked as a set for color vision
+// (blue, emerald, violet). The color and its deep shade are the same in both schemes, as a pill's are; the tint and
+// the ink each scheme sets for itself, and in the light scheme the ink is the deep shade.
+test('each family has its color, deep shade, tint and ink in both schemes, each color and deep shade a pill\'s own', () => {
+  for (const f of ['core', 'growth', 'theme', 'other']) {
+    for (const part of ['', '-deep', '-tint', '-ink']) {
+      assert.ok(dark[`--family-${f}${part}`], `--family-${f}${part}, dark`);
+      assert.ok(light[`--family-${f}${part}`], `--family-${f}${part}, light`);
+    }
+    assert.equal(light[`--family-${f}-ink`], light[`--family-${f}-deep`], `--family-${f}-ink, light`);
+  }
+  for (const [f, hue] of [['core', 'blue'], ['growth', 'emerald'], ['theme', 'violet']]) {
+    assert.equal(dark[`--pill-${hue}`], `linear-gradient(180deg, ${dark[`--family-${f}`]}, ${dark[`--family-${f}-deep`]})`, f);
+    assert.equal(light[`--family-${f}`], dark[`--family-${f}`], `--family-${f}`);
+    assert.equal(light[`--family-${f}-deep`], dark[`--family-${f}-deep`], `--family-${f}-deep`);
+  }
+  for (const shared of ['--on-family', '--on-family-2', '--family-track', '--family-chip', '--family-mark']) assert.equal(light[shared], dark[shared], shared);
+});

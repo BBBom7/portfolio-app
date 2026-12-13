@@ -10,9 +10,11 @@ import { figure, explain } from './figure.js';
 import { roll } from './roll.js';
 import { arrow } from './icons.js';
 import { valueLine, projectionBand, chartSpan, VALUE_LINE_DAYS } from './charts.js';
-import { targetRow, barScale, gapText } from './bars.js';
+import { barScale, gapText } from './bars.js';
+import { familyHead, fundCard } from './families.js';
+import { SLEEVES } from '../../../engine/sleeves.js';
 
-/** @import { Result, Position } from '../../../engine/types.js' */
+/** @import { Result, Position, SleeveLabel } from '../../../engine/types.js' */
 /** @import { valueSeries } from '../chart.js' */
 
 const MINUS = '\u2212';
@@ -44,15 +46,32 @@ const fundBehind = (p, asOf) => ({
  * @param {string | null} o.asOf
  * @param {ReturnType<typeof valueSeries>} o.series
  * @param {(ticker: string) => Node | null} o.pill
+ * @param {SleeveLabel[] | null} [o.families]  the sleeves' keys and labels, in the order the result gives them
  * @returns {HTMLElement}
  */
-export function portfolioView({ result, asOf, series, pill }) {
+export function portfolioView({ result, asOf, series, pill, families }) {
   if (!result) return h('section', { 'data-view': 'portfolio' }, h('h2', { class: 'screen-title', text: 'Portfolio' }), h('p', { text: 'The data has not been loaded on this phone yet.' }));
   const summary = result.summary[0], facts = result.proj_facts[0], up = summary.gain >= 0;
   const hero = h('span', { class: 't-hero' });
   roll(hero, usd(summary.total, 0), 'value');   // whole dollars; the sheet behind the figure has the cents
   const scale = barScale(result.positions), sleeveScale = barScale(result.sleeves);
   const first = series.points[0], lastPoint = series.points[series.points.length - 1];
+  const keys = (families ?? SLEEVES).map((f) => f.key);
+  const rows = result.sleeves.map((s, i) => {
+    const key = keys[i] ?? '', gap = summary.total > 0 ? (s.target - s.weight) / 100 * summary.total : null;
+    return { key, label: s.sleeve, weight: s.weight, target: s.target, gapUsd: gap, count: result.positions.filter((p) => p.sleeve === key).length,
+      behind: () => ({ title: s.sleeve, inputs: /** @type {Array<[string, string]>} */ ([['Value', usd(s.value)], ['Weight', weight(s.weight)], ['Target', weight(s.target)], ['Gap', gapText(gap)]]), rule: 'sleeves' }) };
+  });
+  /** @param {Position} p @param {string} [alone] the family's name, when this is its one fund */
+  const card = (p, alone) => fundCard({ p, pill: pill(p.ticker), scale, behind: () => fundBehind(p, asOf), alone });
+  // The families (B, 13 Dec 2026): each sleeve a band in its own color, with its funds under it; a fund whose sleeve
+  // is none of the three comes after them.
+  const grouped = new Set(keys), loose = result.positions.filter((p) => !grouped.has(p.sleeve));
+  const lists = [
+    ...rows.map((r) => h('section', { class: 'family-block', 'aria-label': r.label, 'data-family-block': r.key }, familyHead(r, sleeveScale),
+      h('ul', { class: 'fund-list' }, result.positions.filter((p) => p.sleeve === r.key).map((p) => card(p, r.count === 1 ? r.label : undefined))))),
+    loose.length > 0 && h('section', { class: 'family-block', 'aria-label': 'Other funds' }, h('ul', { class: 'fund-list' }, loose.map((p) => card(p)))),
+  ];
 
   return h('section', { 'data-view': 'portfolio' },
     h('h2', { class: 'screen-title', text: 'Portfolio' }),
@@ -81,22 +100,7 @@ export function portfolioView({ result, asOf, series, pill }) {
       chartSpan(day(first.date), day(lastPoint.date)),
       h('p', { class: 'quiet small', text: `A mark for each purchase. The dashed line is the ${usd(lastPoint.putIn, 0)} put in.` }))),
 
-    // The lists (B, 13 Dec 2026, "cards"): the title on the page, and each sleeve and each fund a card of its own.
-    h('section', { class: 'list-block' },
-      h('h3', { text: 'Mix by sleeve' }),
-      h('ul', { class: 'targets' }, result.sleeves.map((s) => {
-        const gap = (s.target - s.weight) / 100 * summary.total;
-        return targetRow({ name: s.sleeve, weight: s.weight, target: s.target, gapUsd: summary.total > 0 ? gap : null, scale: sleeveScale, id: `sleeve-${s.sleeve}`,
-          behind: () => ({ title: s.sleeve, inputs: [['Value', usd(s.value)], ['Weight', weight(s.weight)], ['Target', weight(s.target)], ['Gap', gapText(summary.total > 0 ? gap : null)]], rule: 'sleeves' }) });
-      }))),
-
-    h('section', { class: 'list-block' },
-      h('h3', { text: 'Funds' }),
-      h('ul', { class: 'targets' }, result.positions.map((p) => targetRow({
-        name: p.ticker, detail: p.label, weight: p.weight, target: p.target, gapUsd: p.gap_usd, scale, pill: pill(p.ticker), id: p.ticker, holding: true,
-        extra: p.shares > 0 ? `${shares(p.shares)} shares, ${usd(p.value)}. Gain ${gainText(p.gain, p.gain_pct)}.` : 'Not bought yet.',
-        behind: () => fundBehind(p, asOf),
-      })))),
+    lists,
 
     result.projection.length > 1 && facts && h('section', { class: 'card chart-block' },
       h('h3', { text: `${facts.years}-year projection` }),

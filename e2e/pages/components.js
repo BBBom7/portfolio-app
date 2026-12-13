@@ -7,7 +7,8 @@ import { valueSeries } from '/portfolio-app/app/js/chart.js';
 import { usd, day } from '/portfolio-app/app/js/format.js';
 import { decisionHeader } from '/portfolio-app/app/js/views/header.js';
 import { dipCard, dipSteps, stepsLine } from '/portfolio-app/app/js/views/gauge.js';
-import { targetRow, barScale } from '/portfolio-app/app/js/views/bars.js';
+import { barScale } from '/portfolio-app/app/js/views/bars.js';
+import { fundCard } from '/portfolio-app/app/js/views/families.js';
 import { sparkline, valueLine, projectionBand, chartSpan } from '/portfolio-app/app/js/views/charts.js';
 import { roll } from '/portfolio-app/app/js/views/roll.js';
 import { tabLinks } from '/portfolio-app/app/js/views/tabbar.js';
@@ -68,7 +69,7 @@ document.getElementById('cases')?.append(
   kase('sparkline', sparkline(series.points.slice(-30).map((p) => p.value), 'Portfolio value over the last 30 trading days'), chartSpan(day(series.points.at(-30)?.date), day(series.points.at(-1)?.date))),
   kase('dips', h('div', { class: 'dip-cards' }, result.dips.map((d) => dipCard(d, { href: '#dips', pill: pill(d.ticker, files.badges) })))),
   kase('steps', ...result.dips.map((d) => h('div', { class: 'card', 'data-steps-for': d.ticker }, dipSteps(d), h('p', { class: 'steps-line', text: stepsLine(d) })))),
-  kase('targets', h('ul', { class: 'targets' }, result.positions.map((p) => targetRow({ name: p.ticker, detail: p.label, weight: p.weight, target: p.target, gapUsd: p.gap_usd, scale, pill: pill(p.ticker, files.badges) })))),
+  kase('targets', h('ul', { class: 'fund-list' }, result.positions.map((p) => fundCard({ p, pill: pill(p.ticker, files.badges), scale, behind: () => ({ title: p.ticker, inputs: [] }) })))),
   kase('value-line', valueLine(series, 'Portfolio value since the first purchase, with a mark on each purchase'), chartSpan(day(series.points[0]?.date), day(series.points.at(-1)?.date))),
   kase('projection', projectionBand(result.projection, 'Projected value over 20 years: a band from the low to the high outcome around the middle one')),
   // every pill the demo has, one the data gives no color, and the same pills as they sit on Today's ink card

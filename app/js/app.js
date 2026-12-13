@@ -184,7 +184,7 @@ export function createApp(root) {
   /** @param {Session} s */
   function view(s) {
     const at = route(), asOf = s.files.prices?.asOf ?? null, pills = pillOf(s);
-    if (at === 'portfolio') return portfolioView({ result: s.result, asOf, series: s.series, pill: pills });
+    if (at === 'portfolio') return portfolioView({ result: s.result, asOf, series: s.series, pill: pills, families: s.files.sleeves ?? null });
     if (at === 'dips') {
       return dipsView({ result: s.result, asOf, status: s.files.status ?? null, pill: pills, onBought: (ticker) => { s.draft = { ticker, how: 'bonus' }; location.hash = '#purchase/new'; } });
     }

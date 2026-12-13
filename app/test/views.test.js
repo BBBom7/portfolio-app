@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { settle } from '../js/views/sheet.js';
 import { gapText, gapSide, barScale } from '../js/views/bars.js';
 import { focusAt } from '../js/views/dips.js';
+import { FAMILY, familyName, familyVars } from '../js/views/families.js';
 import { extraLine, noExtraReason, stepsLine } from '../js/views/gauge.js';
 import { newOrderLine, noOrderLine, footerLine } from '../js/views/tickets.js';
 import { valueBox, VALUE_LINE_DAYS } from '../js/views/charts.js';
@@ -141,4 +142,14 @@ test('the dip in view: the card under a line 40% down the screen, the first at t
   assert.equal(focusAt(cards, { ...screen, atTop: true, atFoot: true }), 0, 'a page too short to scroll keeps the first');
   assert.equal(focusAt([{ top: 900, bottom: 1500 }], screen), 0, 'one dip is always the one');
   assert.equal(focusAt([], screen), -1);
+});
+
+// Portfolio's families (B, 13 Dec 2026): a family's color follows its sleeve key, so a renamed sleeve keeps its color.
+test('a family\'s color follows its sleeve key, never its label or its place; a fund in no sleeve is drawn plain', () => {
+  assert.deepEqual(FAMILY, { Core: 'core', Growth: 'growth', Theme: 'theme' });
+  assert.equal(familyName('Theme'), 'theme');
+  for (const stray of ['Ideas', 'theme', '', 'constructor', 'toString']) assert.equal(familyName(stray), 'other', stray);
+  assert.deepEqual(familyVars('Growth'), {
+    '--family': 'var(--family-growth)', '--family-deep': 'var(--family-growth-deep)', '--family-tint': 'var(--family-growth-tint)', '--family-ink': 'var(--family-growth-ink)',
+  });
 });

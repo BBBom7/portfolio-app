@@ -94,6 +94,18 @@ export const PAIRS = [
   { fg: '--text', bg: '--track', bar: 3, what: 'a target line across a bar\'s track' },
   { fg: '--text', bg: '--bg', bar: 3, what: 'a target mark, a chart\'s end dot and a purchase mark' },
   { fg: '--text-2', bg: '--bg', bar: 3, what: 'the dashed "put in" line of the projection' },
+  // Families (B, 13 Dec 2026): a family's band is its deep shade with white lettering; a fund's bar is the family's
+  // color on the family's tint; a gap under its target is lettered in the family's ink on that tint
+  ...['core', 'growth', 'theme', 'other'].flatMap((f) => [
+    { fg: '--on-family', bg: `--family-${f}-deep`, bar: /** @type {const} */ (4.5), what: `a family's name and weight on its band (${f})` },
+    { fg: '--on-family-2', bg: `--family-${f}-deep`, bar: /** @type {const} */ (4.5), what: `a family's target on its band (${f})` },
+    { fg: '--on-family', bg: [`--family-${f}-deep`, '--family-chip'], bar: /** @type {const} */ (4.5), what: `a family's gap over its target, in its chip on the band (${f})` },
+    { fg: '--on-family', bg: [`--family-${f}-deep`, '--family-track'], bar: /** @type {const} */ (3), what: `a family's weight as a white bar on its track (${f})` },
+    { fg: `--family-${f}`, bg: ['--surface', `--family-${f}-tint`], bar: /** @type {const} */ (3), what: `a fund's bar on its family's tinted track (${f})` },
+    { fg: `--family-${f}-ink`, bg: ['--surface', `--family-${f}-tint`], bar: /** @type {const} */ (4.5), what: `a fund's gap under its target, in its family's chip (${f})` },
+  ]),
+  { fg: '--family-mark', bg: '--on-family', bar: 4.5, what: 'a family\'s gap under its target: ink in a white chip on the band' },
+  { fg: '--text-2', bg: ['--surface', '--chip'], bar: 4.5, what: 'a fund\'s gap over or on its target, in its quiet chip' },
 ];
 
 /**
