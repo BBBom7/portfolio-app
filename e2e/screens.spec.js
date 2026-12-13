@@ -784,7 +784,7 @@ test.describe('the light color scheme', () => {
     const block = page.locator('[data-view="today"] > section.mix-block');
     await expect(block.getByRole('heading', { name: 'Portfolio mix' })).toBeVisible();
     await expect(block.getByRole('link', { name: 'See Portfolio' })).toHaveAttribute('href', '#portfolio');
-    // after the value, before the dips
+    // on a buying day: after the value, above the dips' one-line link (a done month puts the dips first: below)
     expect(await page.locator('[data-view="today"] > section').evaluateAll((els) => els.map((el) => el.className))).toEqual(['orders-card card', 'value-block', 'mix-block', 'dips-block'].map((c) => expect.stringContaining(c.split(' ')[0])));
     // each bar split by family in its color, each part as wide as its share
     for (const [field, mix] of /** @type {const} */ ([['weight', 'weight'], ['target', 'target']])) {
@@ -850,6 +850,19 @@ test.describe('the light color scheme', () => {
     await tab(page, 'Today').click();
     await expect(page.locator('.mix')).toHaveCount(1);
     await expect(page.locator('.mix[data-grow]')).toHaveCount(0);
+  });
+
+  test('Today\'s mix on a done month (B, 13 Dec 2026): the open dips come first, still on the first screen, and the mix last', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openToday(page, 'light');
+    await doneForTheMonth(page);
+    const today = page.locator('[data-view="today"]');
+    expect(await today.locator(':scope > section').evaluateAll((els) => els.map((el) => el.className))).toEqual(['value-block', 'dips-block', 'mix-block']);
+    await expect(today.locator('.dips-block .dip-card').first()).toBeVisible();
+    // the dips' heading and the top of their first card show before any scrolling, above the tab bar
+    const bar = /** @type {{ y: number }} */ (await page.getByRole('navigation', { name: 'Main' }).boundingBox());
+    const card = /** @type {{ y: number }} */ (await today.locator('.dip-card').first().boundingBox());
+    expect(card.y).toBeLessThan(bar.y);
   });
 
   test('Dips: on opening, the deepest dip alone is the ink card; each dip says its suggested extra and shares in a panel under the drop', async ({ page }) => {

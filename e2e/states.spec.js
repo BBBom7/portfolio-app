@@ -95,6 +95,20 @@ test.describe('before there is much to show', () => {
     await expect(page.locator('.value-card')).not.toContainText('Value since the first purchase');
   });
 
+  test('the first days on Today: once the month is done, its short line waits for five days of prices too', async ({ page, github }) => {
+    // found 13 Dec 2026: two days of prices drew a line on Today alone, where Portfolio's waits
+    github.setFile('data/holdings.json', demo.plan.map((/** @type {any} */ p) => ({ ticker: p.ticker, shares: 0 })));
+    github.setFile('data/buys.json', [{ id: 'firstdayspurchase002', date: '2027-02-05', ticker: 'DEMA', shares: 30, price: 95.5, fee: 2, how: 'filled' }]);
+    await openApp(page);
+    await page.getByRole('button', { name: 'See Orders' }).click();   // the line shows only once the month is done
+    await page.getByRole('button', { name: 'All Filled' }).click();
+    await page.getByRole('button', { name: 'Close' }).click();
+    await expect(page.locator('[data-fact="state"]')).toHaveText(/^Done for /);
+    await expect(page.locator('.value-block .t-hero')).not.toHaveClass(/compact/);   // Today drawn again, done
+    await expect(page.locator('.dips-block .dip-card').first()).toBeVisible();
+    await expect(page.locator('.value-block .sparkline')).toHaveCount(0);
+  });
+
   test('the demo, the sample workspace, at the narrowest width', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 });
     await page.goto('./?demo=1');

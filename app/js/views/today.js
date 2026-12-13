@@ -1,7 +1,7 @@
 /**
  * Today: the decision in a few words with the buying window under it. When a buy is due, the orders with
  * their total and one button. Always: the portfolio's value with the day's and the month's move, its mix by family
- * against the targets, and the open dips.
+ * against the targets, and the open dips: on a buying day the mix first, in a done month the dips' cards first.
  *
  * @module app/views/today
  */
@@ -12,7 +12,7 @@ import { decisionHeader } from './header.js';
 import { figure } from './figure.js';
 import { roll } from './roll.js';
 import { arrow } from './icons.js';
-import { sparkline, chartSpan } from './charts.js';
+import { sparkline, chartSpan, VALUE_LINE_DAYS } from './charts.js';
 import { dipCard } from './gauge.js';
 import { fundId } from './pill.js';
 import { familyRows, mixCard } from './families.js';
@@ -98,6 +98,18 @@ export function todayView({ result, asOf, holidays, now, series, moves, pill, on
   roll(hero, usd(summary.total, 0), 'value');   // whole dollars; the sheet behind the figure has the cents
   const last = series.points.slice(-30), mix = summary.total > 0 ? familyRows(result, families) : null;
 
+  // The mix (B, 13 Dec 2026): once something is bought, where the money is against where it is meant to be.
+  const mixBlock = mix && h('section', { class: 'mix-block' },
+    h('div', { class: 'block-head' },
+      h('h3', { text: 'Portfolio mix' }),
+      h('a', { class: 'pill', href: '#portfolio', text: 'See Portfolio' })),
+    mixCard(mix.rows, mix.other));
+  const dipsBlock = result.dips.length > 0 && h('section', { class: 'dips-block' },
+    h('div', { class: 'block-head' },
+      h('h3', { text: `${result.dips.length} ${result.dips.length === 1 ? 'dip' : 'dips'} open` }),
+      h('a', { class: 'pill', href: '#dips', text: 'See Dips' })),
+    !d.buy && h('div', { class: 'dip-cards' }, result.dips.slice(0, 2).map((dip) => dipCard(dip, { href: '#dips', pill: pill(dip.ticker) }))));
+
   return h('section', { 'data-view': 'today' },
     decisionHeader({ date: weekdayDate(action.today_iso), pricesFrom: asOf ? day(asOf) : '', decision: d.decision, detail: d.detail, today: action.today_iso, holidays, month: d.month, session: d.buy ? sessionNote(now, holidays) : null, ink: !d.buy }),
 
@@ -132,19 +144,11 @@ export function todayView({ result, asOf, holidays, now, series, moves, pill, on
           rule: 'totals',
         }), { class: 'hero-button', label: `Portfolio value, ${usd(summary.total, 0)}` })),
       (moves.day || moves.month) && h('p', { class: 'moves' }, moves.day && moveFigure(moves.day, 'today', 'move-day'), moves.month && moveFigure(moves.month, 'this month', 'move-month')),
-      !d.buy && last.length > 1 && sparkline(last.map((p) => p.value), `Portfolio value from ${day(last[0].date)} to ${day(last[last.length - 1].date)}`),
-      !d.buy && last.length > 1 && chartSpan(day(last[0].date), day(last[last.length - 1].date))),
+      // the line waits for a week of prices, as Portfolio's does (B, 12 Dec 2026)
+      !d.buy && last.length >= VALUE_LINE_DAYS && sparkline(last.map((p) => p.value), `Portfolio value from ${day(last[0].date)} to ${day(last[last.length - 1].date)}`),
+      !d.buy && last.length >= VALUE_LINE_DAYS && chartSpan(day(last[0].date), day(last[last.length - 1].date))),
 
-    // The mix (B, 13 Dec 2026): once something is bought, where the money is against where it is meant to be.
-    mix && h('section', { class: 'mix-block' },
-      h('div', { class: 'block-head' },
-        h('h3', { text: 'Portfolio mix' }),
-        h('a', { class: 'pill', href: '#portfolio', text: 'See Portfolio' })),
-      mixCard(mix.rows, mix.other)),
-
-    result.dips.length > 0 && h('section', { class: 'dips-block' },
-      h('div', { class: 'block-head' },
-        h('h3', { text: `${result.dips.length} ${result.dips.length === 1 ? 'dip' : 'dips'} open` }),
-        h('a', { class: 'pill', href: '#dips', text: 'See Dips' })),
-      !d.buy && h('div', { class: 'dip-cards' }, result.dips.slice(0, 2).map((dip) => dipCard(dip, { href: '#dips', pill: pill(dip.ticker) })))));
+    // What can be acted on comes first (B, 13 Dec 2026): on a buying day the dips are one line, under the mix;
+    // in a done month their cards are the day's only action, so they come before it.
+    d.buy ? [mixBlock, dipsBlock] : [dipsBlock, mixBlock]);
 }
