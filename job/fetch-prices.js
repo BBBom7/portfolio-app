@@ -196,6 +196,7 @@ export async function fetchPrices({ plan, holidays, now, primary, cross, prices,
     wholeBars[symbol] = whole.rows;
     changedNow[symbol] = whole.changed;
     if (whole.noHighLow.length) log(`${symbol}: no high or low for ${whole.noHighLow.join(', ')}`);
+    for (const r of whole.revised) log(`${symbol}: ${r.date} revised by the source (${r.fields.join(', ')}); the close is the same to the cent, so it is not under review`);
 
     const merged = mergeSeries(old, days, {
       limit: symbol === 'SPX' ? HOLD_INDEX : HOLD_FUND,

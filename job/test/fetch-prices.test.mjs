@@ -310,6 +310,18 @@ test('a split after an earlier large move: every stored day is halved once, and 
   assert.deepEqual(again.prices.funds.DEMA.slice(0, 5), r.prices.funds.DEMA.slice(0, 5));
 });
 
+test('a revised low and volume with the same close is kept and logged, and puts nothing under review, then or later', async () => {
+  const first = await run({ now: WED, bars: market('2027-03-03') });
+  const revise = (/** @type {string} */ to) => ({ ...market(to), DEMA: market(to).DEMA.map((b) => (b.date === '2027-03-03' ? { ...b, low: /** @type {number} */ (b.low) - 1.3397, volume: 1520 } : b)) });
+  const r = await run({ now: THU, bars: revise('2027-03-04'), last: first });
+  assert.equal(r.bars.DEMA.filter((b) => b[0] === '2027-03-03').length, 2, 'both values stay in the bars file');
+  assert.deepEqual(r.state.review, []);
+  assert.ok(r.log.some((l) => /^DEMA: 2027-03-03 revised by the source \(low, volume\)/.test(l)), r.log.join('\n'));
+  assert.equal(last(r, 'DEMA')?.[0], '2027-03-04');
+  const next = await run({ now: '2027-03-05T21:10:00Z', bars: revise('2027-03-05'), last: r });
+  assert.deepEqual(next.state.review, [], 'a later run reads the bars file and still finds no change');
+});
+
 test('every day whose bar changed in a run is listed for review, however old', async () => {
   const first = await run({ now: WED, bars: market('2027-03-03') });
   const r = await run({ now: THU, bars: { ...market('2027-03-04'), DEMA: splitOn4th(market('2027-03-04').DEMA) }, last: first });

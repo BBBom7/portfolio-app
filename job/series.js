@@ -77,44 +77,65 @@ export function splitFactor(stored, bars) {
   return null;
 }
 
+/** The five values of a bar, in the order a bar row holds them after its date. */
+const FIELDS = ['open', 'high', 'low', 'close', 'volume'];
+
 /**
+ * Two closes are the same when they agree to the cent. A close that comes back with more digits below the cent, as
+ * the index's did on 10 Dec 2026 (7046.57, then 7046.5723), is not a change.
+ * @param {number} a
+ * @param {number} b
+ */
+const sameClose = (a, b) => Math.round(a * 100) === Math.round(b * 100);
+
+/**
+ * Adds fetched bars to a whole-bar file. A day that comes back with another value is kept beside the first. Only a
+ * close that moved counts as a change, and goes under review; a revised open, high, low or volume, or a close
+ * that only gained digits below the cent, is a revision: kept and reported, not reviewed (B, 13 Dec 2026).
+ *
  * @param {BarRow[]} existing
  * @param {DailyBar[]} bars
- * @returns {{ rows: BarRow[], noHighLow: string[], changed: string[] }} changed: days that now hold another value
+ * @returns {{ rows: BarRow[], noHighLow: string[], changed: string[], revised: Array<{ date: string, fields: string[] }> }}
+ *   changed: days whose close now differs; revised: days the source changed otherwise, with the values it changed
  */
 export function appendBars(existing, bars) {
   // The latest value held for each day. Only a value that differs from it is added.
-  const latest = new Map(existing.map((r) => [r[0], JSON.stringify(r.slice(0, 6))]));
+  const latest = new Map(existing.map((r) => [r[0], r]));
   const rows = [...existing];
   /** @type {string[]} */
   const noHighLow = [];
   /** @type {string[]} */
   const changed = [];
+  /** @type {Array<{ date: string, fields: string[] }>} */
+  const revised = [];
   for (const b of bars) {
     /** @type {BarRow} */
     const row = [b.date, b.open, b.high, b.low, b.close, b.volume, sourceOf(b)];
-    const id = JSON.stringify(row.slice(0, 6));
-    if (latest.get(b.date) === id) continue;
-    if (latest.has(b.date)) changed.push(b.date);
-    latest.set(b.date, id);
+    const held = latest.get(b.date);
+    if (held && JSON.stringify(held.slice(0, 6)) === JSON.stringify(row.slice(0, 6))) continue;
+    if (held && !sameClose(held[4], row[4])) changed.push(b.date);
+    else if (held) revised.push({ date: b.date, fields: FIELDS.filter((_, k) => held[k + 1] !== row[k + 1]) });
+    latest.set(b.date, row);
     rows.push(row);
     if (b.high == null || b.low == null) noHighLow.push(b.date);
   }
   // The sort is stable, so values for the same day stay in the order they arrived.
   rows.sort((a, b) => a[0].localeCompare(b[0]));
-  return { rows, noHighLow, changed };
+  return { rows, noHighLow, changed, revised };
 }
 
 /**
  * @param {BarRow[]} rows oldest first
- * @returns {string[]} recent days holding more than one value
+ * @returns {string[]} recent days whose close changed, to the cent, from one value held to the next
  */
 export function changedDates(rows) {
   if (!rows.length) return [];
   const since = addDays(rows[rows.length - 1][0], -CHANGED_DAYS);
   /** @type {Set<string>} */
   const out = new Set();
-  for (let i = 1; i < rows.length; i++) if (rows[i][0] === rows[i - 1][0] && rows[i][0] >= since) out.add(rows[i][0]);
+  for (let i = 1; i < rows.length; i++) {
+    if (rows[i][0] === rows[i - 1][0] && rows[i][0] >= since && !sameClose(rows[i][4], rows[i - 1][4])) out.add(rows[i][0]);
+  }
   return [...out];
 }
 

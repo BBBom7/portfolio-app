@@ -76,6 +76,36 @@ test('bars: days with more than one value are listed, within the last two weeks 
   assert.deepEqual(changedDates(rows), ['2027-03-01']);
 });
 
+// A day the source revised without moving its close (seen 13 Dec 2026, fixed the same day). Made-up figures of the
+// same shape: the low from 95.38 to 94.0403, the volume from 52591 to 79993, the close 95.56 both times.
+/** @type {import('../providers/http.js').DailyBar} */
+const firstSeen = { date: '2027-03-01', open: 95.2, high: 96.1, low: 95.38, close: 95.56, volume: 52591 };
+const lowAndVolume = { ...firstSeen, low: 94.0403, volume: 79993 };
+
+test('bars: a revised low and volume with the same close is kept beside the first and reported, but is not a change', () => {
+  const r = appendBars(appendBars([], [firstSeen]).rows, [lowAndVolume]);
+  assert.deepEqual(r.rows.map((x) => [x[0], x[3], x[4], x[5]]), [['2027-03-01', 95.38, 95.56, 52591], ['2027-03-01', 94.0403, 95.56, 79993]]);
+  assert.deepEqual(r.changed, []);
+  assert.deepEqual(r.revised, [{ date: '2027-03-01', fields: ['low', 'volume'] }]);
+  assert.deepEqual(changedDates(r.rows), []);
+  // a high, or an open, the same: only the close counts
+  const others = appendBars(r.rows, [{ ...lowAndVolume, open: 95.1, high: 96.4 }]);
+  assert.deepEqual([others.changed, others.revised], [[], [{ date: '2027-03-01', fields: ['open', 'high'] }]]);
+  assert.deepEqual(changedDates(others.rows), []);
+});
+
+test('bars: a close that moves is a change, even after a revision that left it; one that only gains digits below a cent is not', () => {
+  const revised = appendBars(appendBars([], [firstSeen]).rows, [lowAndVolume]).rows;
+  const moved = appendBars(revised, [{ ...lowAndVolume, close: 95.61 }]);
+  assert.deepEqual([moved.changed, moved.revised], [['2027-03-01'], []]);
+  assert.deepEqual(changedDates(moved.rows), ['2027-03-01']);
+  // the index on the same day, in made-up figures: a close of 5046.57 came back as 5046.5723
+  const finer = appendBars(appendBars([], [{ ...firstSeen, close: 5046.57 }]).rows, [{ ...firstSeen, close: 5046.5723, volume: 52600 }]);
+  assert.deepEqual([finer.changed, finer.revised], [[], [{ date: '2027-03-01', fields: ['close', 'volume'] }]]);
+  assert.deepEqual(changedDates(finer.rows), []);
+  assert.deepEqual(changedDates(appendBars(finer.rows, [{ ...firstSeen, close: 5046.58 }]).rows), ['2027-03-01'], 'a cent is a change');
+});
+
 test('trimming keeps 400 calendar days up to the latest row', () => {
   const rows = [row('2026-01-31', 1), row('2026-02-01', 2), row('2027-03-08', 3)];
   assert.deepEqual(trimDays(rows).map((r) => r[0]), ['2026-02-01', '2027-03-08']);
