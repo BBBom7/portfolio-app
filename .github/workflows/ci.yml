@@ -26,12 +26,11 @@ jobs:
       - run: npm run e2e
 
   webkit:
-    # The same browser tests in WebKit, the engine behind Safari, as a second opinion. Its test build hangs at
-    # the end of a run and misreports cut-off requests on the development PC, so it gates nothing: no job waits
-    # for it, a failure here does not fail CI, and it is stopped after ten minutes. Read its log for the result.
+    # The same browser tests in WebKit, the engine behind Safari. Its test build hangs at the end of a run on the
+    # development PC, so it is stopped after ten minutes. Since 14 Dec 2026 (B, after it passed on all 7 pushes of
+    # Phase 4) a failure here fails CI. The deploy runs its own Chromium tests and does not wait for it.
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    continue-on-error: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

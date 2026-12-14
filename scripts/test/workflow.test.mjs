@@ -92,8 +92,9 @@ test('every action in both workflows is pinned to a full commit', () => {
 });
 
 // Decided 12 Dec 2026 (V1). Chromium gates CI and the deploy. WebKit's test build hangs and misreports on the
-// development PC, so it runs as a job of its own in CI, with a time limit, and nothing waits for it or fails
-// with it.
+// development PC, so it runs as a job of its own in CI, with a time limit.
+// Decided 14 Dec 2026 (B): WebKit passed on all 7 pushes of Phase 4, so a WebKit failure now fails CI. It still
+// gates nothing else: the deploy runs its own Chromium tests and never waits for it.
 const ci = workflow(read('.github/workflows/ci.yml'));
 const scripts = JSON.parse(read('package.json')).scripts;
 
@@ -108,11 +109,11 @@ test('CI can only read, and Chromium is the browser that gates CI and the deploy
   }
 });
 
-test('WebKit runs beside them in CI: ten minutes at most, and no job waits for it or fails with it', () => {
+test('WebKit gates CI, not the deploy: ten minutes at most, a failure fails CI, and no job waits for it', () => {
   const job = ci.jobs.webkit;
   assert.equal(scripts['e2e:webkit'], 'playwright test --project=webkit');
   assert.match(job, /^ {4}timeout-minutes: 10$/m);
-  assert.match(job, /^ {4}continue-on-error: true$/m);
+  assert.doesNotMatch(job, /continue-on-error/, 'a WebKit failure must fail CI');
   assert.match(job, /run: npx playwright install --with-deps webkit\n/);
   assert.ok(job.includes('run: npm run e2e:webkit\n'));
   for (const text of [...Object.values(ci.jobs), ...Object.values(deploy.jobs)]) assert.doesNotMatch(text, /^ {4}needs:.*webkit/m);
