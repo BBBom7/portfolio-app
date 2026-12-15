@@ -588,7 +588,7 @@ test.describe('the Info screen', () => {
     await setUp(page);
     await tab(page, 'Info').click();
     const view = page.locator('[data-view="info"]');
-    await expect(view.locator('.nav-row')).toHaveText(['AppearanceDark', 'Replace Token', 'Add to Home Screen', 'Rules', 'Glossary']);
+    await expect(view.locator('.nav-row')).toHaveText(['AppearanceDark', 'Replace Token', 'Add to Home Screen', 'Turn On AlertsOff', 'Add Buying Window to Calendar', 'Rules', 'Glossary']);
     for (const row of await view.locator('.nav-row').all()) await expect(row.locator('svg')).toHaveCount(1);
     await expect(view.locator('button:not(.nav-row)')).toHaveText(['Sync Now', 'Lock', 'Open the Demo']);
     await view.getByRole('button', { name: 'Rules' }).click();

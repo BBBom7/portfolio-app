@@ -166,3 +166,42 @@ test('tapping a notification brings the open app forward, or opens it', async ()
   assert.equal(closed, 2);
   assert.deepEqual(w.state.opened, ['./']);
 });
+
+// ---- Phase 5: the job's alerts ----
+
+const ADVICE_LINE = 'General information, not financial advice.';
+/** What the job sends: the declarative form, which iOS before 18.4 hands to this handler instead of showing it. */
+const declarative = (/** @type {object} */ n) => ({ data: { json: () => ({ web_push: 8030, notification: n }), text: () => JSON.stringify({ web_push: 8030, notification: n }) } });
+
+test('a job alert that reaches the handler is shown as it was written: its title, its text, its tag and where a tap goes', async () => {
+  const w = loadWorker(async () => served('', ''));
+  const body = `Good price: DEMA down 13.0% in a month. Extra $250 at $20.00. ${ADVICE_LINE}`;
+  await w.run('push', declarative({ title: 'CapitalOS', body, navigate: 'https://app.test/portfolio-app/', tag: 'dip' }));
+  assert.equal(w.state.shown.length, 1);
+  assert.deepEqual(w.state.shown[0], { title: 'CapitalOS', body, tag: 'dip', data: { navigate: 'https://app.test/portfolio-app/' } });
+});
+
+test('a text that lacks the advice line gets it, and only once', async () => {
+  const w = loadWorker(async () => served('', ''));
+  await w.run('push', declarative({ title: 'CapitalOS', body: 'Buy day.', navigate: 'https://app.test/portfolio-app/' }));
+  assert.equal(w.state.shown[0].body, `Buy day. ${ADVICE_LINE}`);
+  assert.equal(w.state.shown[0].tag, undefined);
+  await w.run('push', { data: { text: () => 'Plain text', json: () => { throw new SyntaxError('not JSON'); } } });
+  assert.equal(w.state.shown[1].body, `Plain text ${ADVICE_LINE}`);
+});
+
+test('where the phone has already made the notification itself, the handler adds none', async () => {
+  const w = loadWorker(async () => served('', ''));
+  await w.run('push', { ...declarative({ title: 'CapitalOS', body: `x ${ADVICE_LINE}`, navigate: 'https://app.test/portfolio-app/' }), notification: { title: 'CapitalOS' } });
+  assert.deepEqual(w.state.shown, []);
+});
+
+test('tapping an alert opens the address it carries, when that address is this app\'s, and the app otherwise', async () => {
+  const w = loadWorker(async () => served('', ''));
+  const tap = async (/** @type {any} */ data) => w.run('notificationclick', { notification: { close: () => {}, data } });
+  await tap({ navigate: 'https://app.test/portfolio-app/#dips' });
+  await tap({ navigate: 'https://elsewhere.example/portfolio-app/' });
+  await tap({ navigate: 'not an address' });
+  await tap(undefined);
+  assert.deepEqual(w.state.opened, ['https://app.test/portfolio-app/#dips', './', './', './']);
+});

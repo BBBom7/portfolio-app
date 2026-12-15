@@ -104,6 +104,9 @@ export function demoFiles(now) {
     buys,
     prefs: { monthly_usd: null },
     sleeves: [{ key: 'Core', label: 'Wide and home' }, { key: 'Growth', label: 'Software' }, { key: 'Theme', label: 'Ideas' }],
+    // alerts are never sent from the demo: the job's state is empty and no phone is subscribed
+    alerts: { month: asOf.slice(0, 7), levels: {}, market: null, engineVersion: RULES_VERSION },
+    push: { subscription: null, savedAt: ranAt },
     // each fund's pill color
     badges: { funds: { DEMA: { color: 'blue' }, DEMB: { color: 'indigo' }, DEMC: { color: 'teal' }, DEMD: { color: 'cyan' }, DEME: { color: 'green' }, DEMF: { color: 'violet' } } },
     prices: { asOf, currency: 'USD', funds, spx: { series: spx, record: 6400 }, crossCheck: {} },

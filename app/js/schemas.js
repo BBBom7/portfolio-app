@@ -4,19 +4,21 @@
  *
  * @module app/schemas
  */
+import alerts from '../../job/schemas/alerts.json' with { type: 'json' };
 import badges from '../../job/schemas/badges.json' with { type: 'json' };
 import buys from '../../job/schemas/buys.json' with { type: 'json' };
 import holdings from '../../job/schemas/holdings.json' with { type: 'json' };
 import plan from '../../job/schemas/plan.json' with { type: 'json' };
 import prefs from '../../job/schemas/prefs.json' with { type: 'json' };
 import prices from '../../job/schemas/prices.json' with { type: 'json' };
+import push from '../../job/schemas/push.json' with { type: 'json' };
 import settings from '../../job/schemas/settings.json' with { type: 'json' };
 import sleeves from '../../job/schemas/sleeves.json' with { type: 'json' };
 import status from '../../job/schemas/status.json' with { type: 'json' };
 import { checkAgainst } from '../../job/schema-core.js';
 
 /** @type {Record<string, unknown>} */
-export const SCHEMAS = { badges, buys, holdings, plan, prefs, prices, settings, sleeves, status };
+export const SCHEMAS = { alerts, badges, buys, holdings, plan, prefs, prices, push, settings, sleeves, status };
 
 /**
  * @template T

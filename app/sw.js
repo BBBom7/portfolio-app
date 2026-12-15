@@ -4,7 +4,7 @@
 //
 // This worker holds the app only. It stores no data file, never touches a request to another site (the GitHub
 // API, logo images), and never sees the owner's data, which the page keeps encrypted.
-const VERSION = 'capitalos-42469ebcddfc';
+const VERSION = 'capitalos-13808afb66c4';
 const PRECACHE = [
   './',
   'index.html',
@@ -12,8 +12,10 @@ const PRECACHE = [
   'app/js/appearance.js',
   'app/js/ask.js',
   'app/js/build.js',
+  'app/js/calendar-file.js',
   'app/js/chart.js',
   'app/js/checks.js',
+  'app/js/config.js',
   'app/js/crypto.js',
   'app/js/demo.js',
   'app/js/dom.js',
@@ -26,6 +28,7 @@ const PRECACHE = [
   'app/js/model.js',
   'app/js/passkey.js',
   'app/js/passphrase.js',
+  'app/js/push.js',
   'app/js/schemas.js',
   'app/js/store.js',
   'app/js/sync.js',
@@ -163,13 +166,38 @@ sw.addEventListener('fetch', (/** @type {any} */ e) => {
   e.respondWith(fromThisVersion(req, isPage ? './' : req));
 });
 
-// Alerts arrive in Phase 5. Until then a push still shows something, as the phone requires, with the advice line.
+// Alerts from the job. From iOS 18.4 the phone shows a declarative alert by itself, and `event.notification` is already
+// made: nothing more is added. Before that, the same payload reaches this handler, which shows it. Every notification
+// carries the advice line, whatever the text.
 sw.addEventListener('push', (/** @type {any} */ e) => {
-  const text = e.data ? e.data.text() : 'Open the app for the latest.';
-  e.waitUntil(sw.registration.showNotification('CapitalOS', { body: `${text} ${ADVICE}` }));
+  if (e.notification) return;
+  /** @type {{ title: string, body: string, tag?: string, navigate?: string }} */
+  let note = { title: 'CapitalOS', body: 'Open the app for the latest.' };
+  if (e.data) {
+    let json = null;
+    try { json = e.data.json(); } catch { /* not JSON: it is plain text */ }
+    if (json && json.web_push === 8030 && json.notification && typeof json.notification.title === 'string') {
+      const n = json.notification;
+      note = { title: n.title, body: String(n.body ?? ''), tag: typeof n.tag === 'string' ? n.tag : undefined, navigate: typeof n.navigate === 'string' ? n.navigate : undefined };
+    } else {
+      note.body = e.data.text();
+    }
+  }
+  const body = note.body.includes(ADVICE) ? note.body : `${note.body} ${ADVICE}`;
+  e.waitUntil(sw.registration.showNotification(note.title, { body, ...(note.tag ? { tag: note.tag } : {}), ...(note.navigate ? { data: { navigate: note.navigate } } : {}) }));
 });
+
+/** The address a tap on an alert opens: the one the alert carries when it is this app's own, else the app. @param {any} data */
+function opens(data) {
+  try {
+    const url = new URL(data && data.navigate, sw.location.href);
+    if (data && data.navigate && url.origin === sw.location.origin) return url.href;
+  } catch { /* not an address */ }
+  return './';
+}
 
 sw.addEventListener('notificationclick', (/** @type {any} */ e) => {
   e.notification.close();
-  e.waitUntil(sw.clients.matchAll({ type: 'window' }).then((/** @type {any[]} */ list) => (list.length ? list[0].focus() : sw.clients.openWindow('./'))));
+  const target = opens(e.notification.data);
+  e.waitUntil(sw.clients.matchAll({ type: 'window' }).then((/** @type {any[]} */ list) => (list.length ? list[0].focus() : sw.clients.openWindow(target))));
 });

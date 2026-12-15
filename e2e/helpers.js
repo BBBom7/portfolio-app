@@ -47,15 +47,15 @@ export const test = base.extend(/** @type {any} */ ({
       await route.fulfill({ status: res.status, body: res.body, headers: { ...res.headers, 'access-control-allow-origin': '*', 'access-control-expose-headers': 'ETag' } });
     });
     await use(fake);
-    // One writer per file: whatever the test did, the phone wrote nothing but its own two files, the purchases
-    // and its settings (data/prefs.json, from Phase 4). The only other write-shaped request is the token check's
+    // One writer per file: whatever the test did, the phone wrote nothing but its own three files, the purchases,
+    // its settings (data/prefs.json, from Phase 4) and its alert subscription (data/push.json, from Phase 5). The only other write-shaped request is the token check's
     // empty one, which GitHub refuses or calls incomplete.
     for (const r of fake.log) {
       if (r.method === 'GET') continue;
       if (r.path.endsWith('/contents/capitalos-write-check')) {
         expect(r.body ?? '{}', 'the write check carried content').toBe('{}');
         expect([0, 403, 404, 422], `the write check to ${r.path} was answered ${r.status}`).toContain(r.status);
-      } else expect([`PUT /repos/${fake.repo}/contents/data/buys.json`, `PUT /repos/${fake.repo}/contents/data/prefs.json`], `${r.method} ${r.path}`).toContain(`${r.method} ${r.path}`);
+      } else expect([`PUT /repos/${fake.repo}/contents/data/buys.json`, `PUT /repos/${fake.repo}/contents/data/prefs.json`, `PUT /repos/${fake.repo}/contents/data/push.json`], `${r.method} ${r.path}`).toContain(`${r.method} ${r.path}`);
     }
     expect(fake.otherWrites, 'something was written outside the data repository').toEqual([]);
   },

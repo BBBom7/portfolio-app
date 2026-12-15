@@ -12,7 +12,10 @@ import { COMMIT } from './build.js';
 import { readMeta, createVault, openVault, wipe, askToPersist } from './vault.js';
 import { memoryStore } from './store.js';
 import { createGitHub, findDataRepo, tokenProblem, GitHubError } from './github.js';
-import { FILES, syncAll, readFiles, readQueue, queueOp, queuePrefs, readPendingPrefs } from './sync.js';
+import { FILES, syncAll, readFiles, readQueue, queueOp, queuePrefs, readPendingPrefs, queuePush } from './sync.js';
+import { PUSH_PUBLIC_KEY } from './config.js';
+import { alertStatus, turnOn, serverKey } from './push.js';
+import { buyingWindowIcs, FILE_NAME } from './calendar-file.js';
 import { applyAppearance, asAppearance, rememberedAppearance, followSystem } from './appearance.js';
 import { applyOps, newId } from './merge.js';
 import { compute, canCompute, HOLIDAYS } from './model.js';
@@ -71,6 +74,7 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
  * @property {{ ticker?: string, how?: string } | null} draft  what the next new purchase starts with
  * @property {'dark' | 'light' | 'auto'} appearance  the chosen appearance: the file's, or a choice still waiting to be sent
  * @property {{ busy: boolean, again: boolean, at: string | null, offline: boolean, error: string | null, problems: string[] }} sync
+ * @property {string | null} alertError  why the last tap on Turn On Alerts did not work
  */
 
 /** @returns {boolean | null} what the address asks for: on, off, or nothing */
@@ -211,8 +215,11 @@ export function createApp(root) {
         status: s.files.status ?? null, rulesVersion: RULES_VERSION, commit: COMMIT, advice: DISCLAIMER,
         standalone: install.standalone, busy: s.sync.busy,
         monthly: s.result?.action[0].monthly_usd ?? null,
-        appearance: s.appearance,
-      }, { sync: () => { void sync(); }, lock, replaceToken, showInstall: install.show, setDemo, setAppearance: (choice) => { void setAppearance(choice); } });
+        appearance: s.appearance, alerts: alertsFor(s),
+      }, {
+        sync: () => { void sync(); }, lock, replaceToken, showInstall: install.show, setDemo, setAppearance: (choice) => { void setAppearance(choice); },
+        turnOnAlerts: () => { void turnOnAlerts(); }, addToCalendar,
+      });
     }
     return todayView({ result: s.result, asOf, holidays: HOLIDAYS, now: now(), series: s.series, moves: moves(s.series), pill: pills, onSeeOrders: (opener) => seeOrders(s, opener), families: s.files.sleeves ?? null });
   }
@@ -257,12 +264,12 @@ export function createApp(root) {
       demo, store, stop, github: saved ? createGitHub({ token: saved.token, signal: stop.signal }) : null,
       token: saved ? { repo: saved.repo, savedAt: saved.savedAt } : null,
       files: await readFiles(store), queue: await readQueue(store), result: null, problem: null,
-      series: { points: [], purchases: [] }, draft: null,
+      series: { points: [], purchases: [] }, draft: null, alertError: null,
       appearance: rememberedAppearance(),
       sync: { busy: false, again: false, at: last?.at ?? null, offline: false, error: null, problems: [] },
     };
     work(s);
-    if (!demo) await settleAppearance(s);
+    if (!demo) { await settleAppearance(s); await readDevice(); }
     return s;
   }
 
@@ -287,6 +294,64 @@ export function createApp(root) {
     if (!s.demo) await queuePrefs(s.store, { appearance: choice });
     draw();
     void sync();
+  }
+
+  // ---------- alerts ----------
+
+  /** What this phone says about notifications now: whether it can, whether it was allowed, and its subscription. */
+  let device = { supported: false, permission: 'default', endpoint: /** @type {string | null} */ (null) };
+
+  async function readDevice() {
+    const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+    let endpoint = null;
+    if (supported) {
+      try { endpoint = (await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription())?.endpoint ?? null; } catch { /* no subscription to read */ }
+    }
+    device = { supported, permission: supported ? Notification.permission : 'default', endpoint };
+  }
+
+  /** @param {Session} s */
+  function alertsFor(s) {
+    if (s.demo) return null;
+    const status = alertStatus({
+      hasKey: Boolean(PUSH_PUBLIC_KEY), supported: device.supported, standalone: install.standalone, ios: install.ios,
+      permission: device.permission, deviceEndpoint: device.endpoint, stored: s.files.push ?? null, gone: s.files.alerts?.push?.gone ?? null,
+    });
+    return { ...status, previews: ['on', 'off', 'expired'].includes(status.state), error: s.alertError };
+  }
+
+  /**
+   * The tap on Turn On Alerts. Permission is asked for first, from this tap; the subscription then waits in the
+   * queue like a purchase does, and is written at the next sync.
+   */
+  async function turnOnAlerts() {
+    const s = session;
+    if (!s || s.demo) return;
+    s.alertError = null;
+    try {
+      const record = await turnOn({
+        requestPermission: () => Notification.requestPermission(),
+        subscribe: async () => (await navigator.serviceWorker.ready).pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: /** @type {BufferSource} */ (serverKey(PUSH_PUBLIC_KEY)) }),
+        tokenExpiresOn: s.token && meta ? tokenStatus({ savedAt: s.token.savedAt, method: meta.method, now: now() }).expiresOn : null,
+        now: now().toISOString(),
+      });
+      await queuePush(s.store, record);
+      s.files.push = record;
+    } catch (e) {
+      s.alertError = e instanceof Error ? e.message : String(e);
+    }
+    await readDevice();
+    if (session === s) { draw(); void sync(); }
+  }
+
+  /** Hands over the calendar file; the phone offers to add it to Calendar. */
+  function addToCalendar() {
+    const url = URL.createObjectURL(new Blob([buyingWindowIcs()], { type: 'text/calendar' }));
+    const link = h('a', { href: url, download: FILE_NAME });
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
   }
 
   async function openDemo() {

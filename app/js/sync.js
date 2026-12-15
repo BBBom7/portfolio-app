@@ -12,6 +12,7 @@ import { checkFile } from './schemas.js';
 /** @import { GitHub } from './github.js' */
 /** @import { Store } from './store.js' */
 /** @import { Op, StoredBuy } from './merge.js' */
+/** @import { StoredPush } from './push.js' */
 
 /** The files the app reads. `name` is also the schema's name. */
 export const FILES = [
@@ -24,11 +25,15 @@ export const FILES = [
   { name: 'prices', path: 'data/prices.json', needed: true },
   { name: 'status', path: 'data/status.json', needed: false },
   { name: 'badges', path: 'data/badges.json', needed: false },
+  { name: 'alerts', path: 'data/alerts.json', needed: false },
+  { name: 'push', path: 'data/push.json', needed: false },
 ];
 
 const BUYS = 'data/buys.json';
 const PREFS = 'data/prefs.json';
 const PENDING_PREFS = 'prefs-pending';
+const PUSH = 'data/push.json';
+const PENDING_PUSH = 'push-pending';
 
 /**
  * A stored file: its content with what is needed to ask for it again and to write it.
@@ -221,6 +226,62 @@ export async function pushPrefs({ github, repo, store }) {
 }
 
 /**
+ * @param {Store} store
+ * @returns {Promise<StoredPush | null>} the alert subscription made on this phone and not yet stored on GitHub
+ */
+export const readPendingPush = async (store) => (await store.get(PENDING_PUSH)) ?? null;
+
+/**
+ * A subscription made on the phone waits here until it is written; a later one replaces an earlier one.
+ * @param {Store} store
+ * @param {StoredPush} record
+ */
+export async function queuePush(store, record) {
+  await store.set(PENDING_PUSH, checkFile('push', record, PUSH));
+}
+
+/**
+ * Writes the waiting subscription to data/push.json, over what the file holds: this phone's subscription is the
+ * one to keep, and the job's removal of an old one is no reason to keep that one. If the file changed on GitHub
+ * meanwhile its sha is read again and the write repeated once. A file that does not exist yet is created.
+ * @param {{ github: GitHub, repo: string, store: Store }} o
+ * @returns {Promise<{ sent: boolean }>}
+ */
+export async function pushPush({ github, repo, store }) {
+  const record = await readPendingPush(store);
+  if (!record) return { sent: false };
+  const text = formatFile(record);
+
+  /** @returns {Promise<string | null>} the sha of the file as GitHub has it now, or null when there is none */
+  const freshSha = async () => {
+    try {
+      const read = await github.readFile(repo, PUSH);
+      if (read.unchanged) throw new GitHubError('failed', `GitHub did not send ${PUSH}.`);
+      return read.sha;
+    } catch (e) {
+      if (e instanceof GitHubError && e.kind === 'missing') return null;
+      throw e;
+    }
+  };
+
+  let sha = /** @type {StoredFile | undefined} */ ((await store.get('file:push')))?.sha || (await freshSha());
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const written = await github.writeFile(repo, PUSH, text, sha, 'app: alerts');
+      await store.set('file:push', { etag: null, sha: written.sha, value: record });
+      // a subscription made while this one was on its way stays waiting
+      const now = await readPendingPush(store);
+      if (now && JSON.stringify(now) === JSON.stringify(record)) await store.delete(PENDING_PUSH);
+      return { sent: true };
+    } catch (e) {
+      if (!(e instanceof GitHubError) || e.kind !== 'conflict') throw e;
+      if (attempt >= 1) throw new GitHubError('conflict', 'The alert subscription changed on GitHub twice while this phone was sending its own. Nothing was overwritten. Turn alerts on again from Info.');
+      sha = await freshSha();
+    }
+  }
+}
+
+/**
  * One whole sync: send the waiting purchases and settings, then fetch what changed. Purchases that cannot be
  * sent do not stop the rest: the prices and the status are still fetched, and the reason is returned. No
  * connection, or a token GitHub does not accept, stops everything at once.
@@ -239,6 +300,12 @@ export async function syncAll(o) {
   }
   try {
     await pushPrefs(o);
+  } catch (e) {
+    if (e instanceof GitHubError && (e.kind === 'offline' || e.kind === 'auth')) throw e;
+    pushError ??= e instanceof Error ? e.message : String(e);
+  }
+  try {
+    await pushPush(o);
   } catch (e) {
     if (e instanceof GitHubError && (e.kind === 'offline' || e.kind === 'auth')) throw e;
     pushError ??= e instanceof Error ? e.message : String(e);

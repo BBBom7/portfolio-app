@@ -26,6 +26,7 @@ import { APPEARANCES } from '../appearance.js';
  * @property {boolean} busy                       a sync is running
  * @property {number | null} monthly              the monthly amount in use
  * @property {'dark' | 'light' | 'auto'} appearance
+ * @property {{ state: string, value: string, note: string | null, canTurnOn: boolean, previews: boolean, error: string | null } | null} alerts  what alerts say, or null in the demo, where none are sent
  */
 
 /**
@@ -36,6 +37,8 @@ import { APPEARANCES } from '../appearance.js';
  * @property {() => void} showInstall
  * @property {(on: boolean) => void} setDemo
  * @property {(choice: 'dark' | 'light' | 'auto') => void} setAppearance
+ * @property {() => void} turnOnAlerts   asks for permission and subscribes; only ever called from a tap
+ * @property {() => void} addToCalendar  hands over the calendar file for the buying window
  */
 
 /** Words the screens use, in plain terms. */
@@ -101,6 +104,14 @@ export function infoView(f, actions) {
     (f.monthly != null || f.token) && h('dl', { class: 'fact-group', 'data-group': 'monthly' },
       f.monthly != null && fact('Monthly amount', usd(f.monthly, 0), 'monthly'),
       f.token && fact('Token age', `${f.token.ageDays} days. Expires about ${day(f.token.expiresOn)}.`, 'token-age')),
+
+    h('h3', { text: 'Alerts' }),
+    h('ul', { class: 'row-group' },
+      f.alerts?.canTurnOn && navRow('Turn On Alerts', () => actions.turnOnAlerts(), { value: f.alerts.value, id: 'alerts-on', dialog: false }),
+      navRow('Add Buying Window to Calendar', () => actions.addToCalendar(), { id: 'calendar', dialog: false })),
+    f.alerts && !f.alerts.canTurnOn && h('dl', { class: 'fact-group', 'data-group': 'alerts' }, fact('Alerts', f.alerts.value, 'alerts')),
+    f.alerts && (f.alerts.error || f.alerts.note) && h('p', { class: 'quiet small', 'data-alerts-note': '', text: f.alerts.error || f.alerts.note }),
+    f.alerts?.previews && h('p', { class: 'quiet small', 'data-previews': '', text: 'Alert texts carry amounts. In iOS Settings, open Notifications, then CapitalOS, and set Show Previews to When Unlocked.' }),
 
     h('h3', { text: 'Help' }),
     h('ul', { class: 'row-group' },

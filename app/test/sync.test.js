@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createGitHub, GitHubError, tokenProblem, findDataRepo } from '../js/github.js';
-import { FILES, pull, push, syncAll, readFiles, readQueue, queueOp } from '../js/sync.js';
+import { FILES, pull, push, syncAll, readFiles, readQueue, queueOp, queuePush, readPendingPush, pushPush } from '../js/sync.js';
 import { memoryStore } from '../js/store.js';
 import { demoFiles } from '../js/demo.js';
 import { createFakeGitHub } from '../../e2e/fake-github.js';
@@ -514,3 +514,76 @@ test('the same holds when the time limit cuts the write off instead of the lock'
   assert.deepEqual(fake.file('data/buys.json').map((/** @type {any} */ b) => b.id), [...demo.buys.map((/** @type {any} */ b) => b.id), 'slowpurchase00000001']);
   assert.deepEqual(await readQueue(store), []);
 }));
+
+// ---- Phase 5: alerts ----
+
+const SUBSCRIPTION = { endpoint: 'https://push.example.test/send/abc', expirationTime: null, keys: { p256dh: 'BPublicMadeUp', auth: 'AuthMadeUp' } };
+const PUSH = { subscription: SUBSCRIPTION, savedAt: '2027-02-10T09:00:00.000Z', tokenExpiresOn: '2027-05-11' };
+
+test('the alert files are read like the others, and the demo holds both', async () => {
+  const { demo, fake, github, repo, store } = setup();
+  assert.ok(FILES.some((f) => f.name === 'alerts' && !f.needed));
+  assert.ok(FILES.some((f) => f.name === 'push' && !f.needed));
+  assert.deepEqual((await pull({ github, repo, store })).problems, []);
+  assert.deepEqual((await readFiles(store)).push, demo.push);
+  fake.remove('data/alerts.json');
+  fake.remove('data/push.json');
+  const again = await pull({ github, repo, store });
+  assert.deepEqual(again.problems, [], 'files the jobs have not written yet are not a problem');
+  assert.equal((await readFiles(store)).push, undefined);
+});
+
+test('a subscription waits on the phone, then is written whole to data/push.json with the file\'s last-known sha', async () => {
+  const { fake, github, repo, store } = setup();
+  await pull({ github, repo, store });
+  assert.deepEqual(await readPendingPush(store), null);
+  assert.deepEqual(await pushPush({ github, repo, store }), { sent: false });
+  const before = fake.log.length;
+  await queuePush(store, PUSH);
+  assert.deepEqual(await readPendingPush(store), PUSH);
+  assert.equal(fake.log.length, before, 'queuing is not sending');
+  assert.deepEqual(await pushPush({ github, repo, store }), { sent: true });
+  assert.deepEqual(fake.file('data/push.json'), PUSH);
+  assert.deepEqual(await readPendingPush(store), null);
+  assert.deepEqual((await readFiles(store)).push, PUSH);
+});
+
+test('a later subscription replaces one still waiting, and a record the schema refuses is never queued', async () => {
+  const { store } = setup();
+  await queuePush(store, PUSH);
+  await queuePush(store, { ...PUSH, savedAt: '2027-02-11T09:00:00.000Z' });
+  assert.equal((await readPendingPush(store))?.savedAt, '2027-02-11T09:00:00.000Z');
+  await assert.rejects(queuePush(store, /** @type {any} */ ({ subscription: { endpoint: 'http://push.example.test/x', keys: SUBSCRIPTION.keys }, savedAt: 'x' })), /does not match its schema/);
+  assert.equal((await readPendingPush(store))?.savedAt, '2027-02-11T09:00:00.000Z');
+});
+
+test('data/push.json is created when it does not exist yet', async () => {
+  const { fake, github, repo, store } = setup();
+  fake.remove('data/push.json');
+  await pull({ github, repo, store });
+  await queuePush(store, PUSH);
+  await pushPush({ github, repo, store });
+  assert.deepEqual(fake.file('data/push.json'), PUSH);
+  assert.equal(fake.log.filter((r) => r.method === 'PUT' && r.path.endsWith('/data/push.json')).at(-1)?.status, 201);
+});
+
+test('when the job changed data/push.json meanwhile, the new subscription is written over it after one more read', async () => {
+  const { fake, github, repo, store } = setup();
+  await pull({ github, repo, store });
+  // the job saw the old subscription end and wrote the file back with none
+  fake.setFile('data/push.json', { subscription: null, savedAt: '2027-02-09T09:00:00.000Z' });
+  await queuePush(store, PUSH);
+  assert.deepEqual(await pushPush({ github, repo, store }), { sent: true });
+  assert.deepEqual(fake.file('data/push.json'), PUSH);
+  assert.deepEqual(fake.log.filter((r) => r.method === 'PUT' && r.path.endsWith('/data/push.json')).map((r) => r.status), [409, 200]);
+});
+
+test('a whole sync sends the waiting subscription and then reads the files, so the phone sees what it wrote', async () => {
+  const { fake, github, repo, store } = setup();
+  await pull({ github, repo, store });
+  await queuePush(store, PUSH);
+  const out = await syncAll({ github, repo, store });
+  assert.equal(out.pushError, null);
+  assert.deepEqual(fake.file('data/push.json'), PUSH);
+  assert.deepEqual((await readFiles(store)).push, PUSH);
+});
