@@ -1,6 +1,6 @@
 /**
  * What the morning run works out after fetching: the engine's dips on the stored prices, and the three
- * readings of each fund's one-month and three-month change. Nothing is sent yet.
+ * readings of each fund's one-month and three-month change. Sending is in `alerts.js`.
  *
  * @module job/morning
  */
@@ -8,7 +8,7 @@ import { run, periodChange } from '../engine/index.js';
 import { alertBlocked } from './fetch-prices.js';
 import { quotesFromPrices, marketFromPrices } from './quotes.js';
 
-/** @import { Inputs } from '../engine/types.js' */
+/** @import { Inputs, Result } from '../engine/types.js' */
 /** @import { Prices, State } from './fetch-prices.js' */
 /** @import { PriceRow } from './series.js' */
 
@@ -23,15 +23,17 @@ const bars = (rows) => rows.map(([date, open, close]) => ({ date, open, close })
  * @param {State} state
  * @param {string[]} holidays
  * @param {Date | string | number} now
- * @returns {{ eligible: Array<{ ticker: string, level: number }>, blocked: string[] }}
+ * @returns {{ eligible: Array<{ ticker: string, level: number }>, blocked: string[], result: Result }}  `result` is the engine run the alerts are built from
  */
 export function morningDips(data, prices, state, holidays, now) {
   const quotes = quotesFromPrices(data.plan, prices, holidays);
-  const { dips } = run({ ...data, quotes, market: marketFromPrices(prices) }, { now });
+  const result = run({ ...data, quotes, market: marketFromPrices(prices) }, { now });
+  const { dips } = result;
   const stopped = alertBlocked(state);
   return {
     eligible: dips.filter((d) => !stopped.has(d.ticker)).map((d) => ({ ticker: d.ticker, level: d.level })),
     blocked: dips.filter((d) => stopped.has(d.ticker)).map((d) => d.ticker),
+    result,
   };
 }
 

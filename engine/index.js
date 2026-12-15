@@ -22,7 +22,10 @@ import { projection, projFacts } from './projection.js';
 
 export { positions, summary, sleeves, temp, action, buyPlan, orderTotal, dips, projection, projFacts };
 export { periodChange, isTradingDay } from './performance.js';
-export { buildAlert, DISCLAIMER } from './alert-text.js';
+export { buildAlert, buildReminder, DISCLAIMER } from './alert-text.js';
+export { valueSeries, moves } from './moves.js';
+export { buildWeekly } from './weekly.js';
+export { TITLE } from './alert-text.js';
 
 /**
  * The date the rules were last decided. Every result carries it, and the scheduled jobs record it with each

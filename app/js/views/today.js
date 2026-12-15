@@ -18,7 +18,7 @@ import { fundId } from './pill.js';
 import { familyRows, mixCard } from './families.js';
 
 /** @import { Result, Action, Order, OrderTotal, SleeveLabel } from '../../../engine/types.js' */
-/** @import { Move, valueSeries } from '../chart.js' */
+/** @import { Move, valueSeries } from '../../../engine/moves.js' */
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -83,7 +83,7 @@ function moveFigure(move, over, id) {
  * @param {string[]} o.holidays   London market holidays
  * @param {Date | string | number} o.now  the moment, for today's buying session
  * @param {ReturnType<typeof valueSeries>} o.series  the portfolio's value day by day
- * @param {{ day: Move | null, month: Move | null }} o.moves
+ * @param {{ day: Move | null, month: Move | null }} o.moves  the engine's moves; the week's is for the weekly summary
  * @param {(ticker: string) => Node | null} o.pill
  * @param {(opener: HTMLElement) => void} o.onSeeOrders
  * @param {SleeveLabel[] | null} [o.families]  the sleeves' keys and labels, in the order the result gives them

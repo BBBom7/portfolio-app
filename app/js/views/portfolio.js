@@ -14,7 +14,7 @@ import { barScale, gapText } from './bars.js';
 import { familyHead, fundCard, familyRows } from './families.js';
 
 /** @import { Result, Position, SleeveLabel } from '../../../engine/types.js' */
-/** @import { valueSeries } from '../chart.js' */
+/** @import { valueSeries } from '../../../engine/moves.js' */
 
 const MINUS = '\u2212';
 

@@ -7,7 +7,7 @@
  * @module app/app
  */
 import { h, fill } from './dom.js';
-import { RULES_VERSION, DISCLAIMER } from '../../engine/index.js';
+import { RULES_VERSION, DISCLAIMER, valueSeries, moves } from '../../engine/index.js';
 import { COMMIT } from './build.js';
 import { readMeta, createVault, openVault, wipe, askToPersist } from './vault.js';
 import { memoryStore } from './store.js';
@@ -21,7 +21,6 @@ import { versionWarnings, tokenStatus, pricesAge } from './checks.js';
 import { watchBackground } from './lock.js';
 import { mountInstall } from './install.js';
 import { day, dayTime } from './format.js';
-import { valueSeries, moves } from './chart.js';
 import { sessionNote } from './window.js';
 import { setupScreen, tokenScreen, unlockScreen } from './views/gate.js';
 import { todayView } from './views/today.js';

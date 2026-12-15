@@ -4,7 +4,7 @@
 //
 // This worker holds the app only. It stores no data file, never touches a request to another site (the GitHub
 // API, logo images), and never sees the owner's data, which the page keeps encrypted.
-const VERSION = 'capitalos-3cf8913d5105';
+const VERSION = 'capitalos-42469ebcddfc';
 const PRECACHE = [
   './',
   'index.html',
@@ -59,6 +59,7 @@ const PRECACHE = [
   'engine/index.js',
   'engine/market.js',
   'engine/month.js',
+  'engine/moves.js',
   'engine/orders.js',
   'engine/performance.js',
   'engine/positions.js',
@@ -66,6 +67,7 @@ const PRECACHE = [
   'engine/sleeves.js',
   'engine/summary.js',
   'engine/types.js',
+  'engine/weekly.js',
   'fonts/Geist-Variable.woff2',
   'fonts/OFL.txt',
   'icons/apple-touch-icon-180.png',
@@ -83,6 +85,8 @@ const PRECACHE = [
   'job/holidays-london.json',
   'job/quotes.js',
   'job/schema-core.js',
+  'job/schemas/alert-log.json',
+  'job/schemas/alerts.json',
   'job/schemas/badges.json',
   'job/schemas/bars.json',
   'job/schemas/buys.json',
@@ -90,6 +94,7 @@ const PRECACHE = [
   'job/schemas/plan.json',
   'job/schemas/prefs.json',
   'job/schemas/prices.json',
+  'job/schemas/push.json',
   'job/schemas/settings.json',
   'job/schemas/sleeves.json',
   'job/schemas/status.json',

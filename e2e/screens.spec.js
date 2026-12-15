@@ -4,7 +4,7 @@ import { test, expect, app, setUp, unlock, setHidden, choosePassphrase, enterTok
 import { demoFiles } from '../app/js/demo.js';
 import { compute } from '../app/js/model.js';
 import { usd, weight, day as dayWords } from '../app/js/format.js';
-import { moves, valueSeries } from '../app/js/chart.js';
+import { moves, valueSeries } from '../engine/index.js';
 
 /** @typedef {import('@playwright/test').Page} Page */
 

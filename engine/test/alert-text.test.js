@@ -206,3 +206,10 @@ test('alert: built from a real engine result on the made-up portfolio', () => {
   assert.deepEqual(a.short, { title: 'CapitalOS', body: 'Very good price: DEMC down 15.5% in a month. Extra $500–$750 at $212.40. Also very good: DEME. General information, not financial advice.' });
   assert.deepEqual(a.state, { month: '2027-03', levels: { DEMC: 2, DEME: 2 }, market: null, engineVersion: '2026-12-11' });
 });
+
+test('alert: the state after sending keeps the day the buy-day reminder last went out', () => {
+  const a = alert([dip('DEMA')], { month: '2027-02', levels: { DEMB: 2 }, market: null, reminded: '2027-03-03' });
+  assert.deepEqual(a.state, { month: '2027-03', levels: { DEMA: 1 }, market: null, engineVersion: '2026-12-11', reminded: '2027-03-03' });
+  // no reminder yet: no such field
+  assert.deepEqual(alert([dip('DEMA')]).state, { month: '2027-03', levels: { DEMA: 1 }, market: null, engineVersion: '2026-12-11' });
+});

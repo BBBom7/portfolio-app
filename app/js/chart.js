@@ -1,7 +1,6 @@
 /**
- * The geometry behind the charts: where a gauge's fill and ticks sit, how a line is scaled into its box, the
- * portfolio's value day by day. It draws nothing and decides nothing: every figure it places comes from the
- * engine's result or the stored prices.
+ * The geometry behind the charts: where a gauge's fill and ticks sit, how a line is scaled into its box. It
+ * draws nothing and decides nothing: every figure it places comes from the engine's result or the stored prices.
  *
  * @module app/chart
  */
@@ -73,64 +72,6 @@ export function linePath(values, { width, height, pad = 2, min, max }) {
 }
 
 /**
- * The portfolio's value on each day there is a price for: the shares held that day times that day's close.
- * It starts on the first day something is owned. A fund with no bar on a day keeps its last close. Purchases
- * are given by the day they sit on, one mark a day. Beside each day's value is what was put in by then: the cost
- * of every purchase so far, fees included, which on the last day is the engine's "invested". A purchase of a fund
- * that is not in the plan is left out, as the engine leaves it out.
- *
- * @param {object} o
- * @param {Array<{ ticker: string }>} o.plan
- * @param {{ funds: Record<string, Array<[string, number, number, ...unknown[]]>> }} o.prices
- * @param {Array<{ ticker: string, shares?: number, [more: string]: unknown }>} o.holdings  shares held before any recorded purchase
- * @param {Array<{ ticker: string, [more: string]: unknown }>} o.buys   each with a date, shares, a price and a fee
- * @returns {{ points: Array<{ date: string, value: number, putIn: number }>, purchases: Array<{ date: string, index: number, usd: number }> }}
- */
-export function valueSeries({ plan, prices, holdings, buys }) {
-  const tickers = plan.map((p) => p.ticker);
-  /** @type {Record<string, Map<string, number>>} */
-  const close = {};
-  const dates = new Set();
-  for (const t of tickers) {
-    close[t] = new Map();
-    for (const [date, , c] of prices.funds[t] ?? []) { close[t].set(date, c); dates.add(date); }   // a repeated date: the later row
-  }
-  const days = [...dates].sort();
-  const dated = buys.filter((b) => /^\d{4}-\d{2}-\d{2}$/.test(String(b.date ?? '')) && Number(b.shares) > 0 && tickers.includes(b.ticker))
-    .map((b) => ({ ticker: b.ticker, date: String(b.date), shares: Number(b.shares), usd: Number(b.shares) * (Number(b.price) || 0) + (Number(b.fee) || 0) }))
-    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
-
-  /** @type {Record<string, number>} */
-  const shares = {};
-  /** @type {Record<string, number>} */
-  const last = {};
-  for (const held of holdings) shares[held.ticker] = (shares[held.ticker] || 0) + (Number(held.shares) || 0);
-  /** @type {Array<{ date: string, value: number, putIn: number }>} */
-  const points = [];
-  let putIn = 0;
-  /** @type {Array<{ date: string, index: number, usd: number }>} */
-  const purchases = [];
-  let next = 0, owned = Object.values(shares).some((n) => n > 0);
-  for (const day of days) {
-    /** @type {Array<{ date: string, usd: number }>} */
-    const landed = [];
-    for (; next < dated.length && dated[next].date <= day; next++) {
-      const b = dated[next];
-      shares[b.ticker] = (shares[b.ticker] || 0) + b.shares;
-      putIn += b.usd;
-      owned = true;
-      const same = landed.find((l) => l.date === b.date);
-      if (same) same.usd += b.usd; else landed.push({ date: b.date, usd: b.usd });
-    }
-    for (const t of tickers) { const c = close[t].get(day); if (c !== undefined) last[t] = c; }
-    if (!owned) continue;
-    points.push({ date: day, value: tickers.reduce((sum, t) => sum + (shares[t] || 0) * (last[t] || 0), 0), putIn });
-    for (const l of landed) purchases.push({ date: l.date, index: points.length - 1, usd: l.usd });
-  }
-  return { points, purchases };
-}
-
-/**
  * The projection as a band: the low and high outcomes as one closed shape, with the middle outcome and the
  * money put in as lines, all on one scale from zero to the highest outcome.
  *
@@ -145,28 +86,4 @@ export function bandPaths(rows, { width, height, pad = 2 }) {
   const high = linePath(rows.map((r) => r.high), box), low = linePath(rows.map((r) => r.low), box);
   const back = [...low.points].reverse().map((p) => `L${p.x} ${p.y}`).join('');
   return { max, band: `${high.line}${back}Z`, mid: linePath(rows.map((r) => r.mid), box).line, putIn: linePath(rows.map((r) => r.put_in), box).line };
-}
-
-/**
- * How much the portfolio's value moved over the last day, and over the month so far, apart from money paid
- * in: the change in value less the cost of the purchases made in that time. The day is the last day with a
- * price against the one before it. The month is the last day against the last day of the month before.
- *
- * @param {ReturnType<typeof valueSeries>} series
- * @returns {{ day: Move | null, month: Move | null }}
- *
- * @typedef {{ usd: number, from: string, to: string, paidIn: number, fromValue: number, toValue: number }} Move
- */
-export function moves({ points, purchases }) {
-  const last = points.length - 1;
-  /** @param {number} from the index of the day compared against */
-  const since = (from) => {
-    const paidIn = purchases.filter((p) => p.index > from).reduce((sum, p) => sum + p.usd, 0);
-    return { usd: points[last].value - points[from].value - paidIn, from: points[from].date, to: points[last].date, paidIn, fromValue: points[from].value, toValue: points[last].value };
-  };
-  if (last < 1) return { day: null, month: null };
-  const thisMonth = points[last].date.slice(0, 7);
-  let before = -1;
-  for (let i = last; i >= 0; i--) if (points[i].date.slice(0, 7) < thisMonth) { before = i; break; }
-  return { day: since(last - 1), month: before >= 0 ? since(before) : null };
 }

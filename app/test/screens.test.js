@@ -8,6 +8,7 @@ import { RULES, ruleAnchor, rulesUrl } from '../js/views/figure.js';
 import { byMonth, purchaseLines } from '../js/views/activity.js';
 import { dayShort } from '../js/format.js';
 import { heldBack } from '../js/views/dips.js';
+import { alertBlocked } from '../../job/fetch-prices.js';
 import { GLOSSARY } from '../js/views/info.js';
 
 const action = (/** @type {object} */ o) => /** @type {any} */ ({ state: 'due', ym: '2027-02', today_iso: '2027-02-02', amount_usd: 1000, ...o });
@@ -63,13 +64,32 @@ test('purchases by month: the latest month first, each with what it cost, fees i
 });
 
 test('a dip says why no alert is sent for its fund, when the jobs hold one back', () => {
-  const status = { stale: ['AAA'], held: [{ symbol: 'BBB' }], review: [{ symbol: 'CCC' }] };
+  const status = { stale: ['AAA'], held: [{ symbol: 'BBB' }], review: [{ symbol: 'CCC', reason: 'cross-check' }, { symbol: 'EEE', reason: 'bar-changed' }] };
   assert.match(String(heldBack('AAA', status)), /its price is stale\.$/);
   assert.match(String(heldBack('BBB', status)), /waits for a second reading\.$/);
-  assert.match(String(heldBack('CCC', status)), /under review\.$/);
+  assert.match(String(heldBack('CCC', status)), /its two price sources differ\.$/);
   assert.equal(heldBack('DDD', status), null);
   assert.equal(heldBack('AAA', null), null);
   assert.equal(heldBack('AAA', {}), null);
+});
+
+// B's question O4 (Phase 4), settled in Phase 5: only the cross-check blocks an alert. A revised bar names a past day
+// whose close the source changed, and it stays listed for two weeks of newer days; it does not touch today's figures.
+test('only a cross-check review stops an alert: a revised past bar says nothing, and the screen agrees with the job', () => {
+  const status = { stale: [], held: [], review: [{ symbol: 'CCC', date: '2027-02-09', reason: 'cross-check' }, { symbol: 'EEE', date: '2027-02-02', reason: 'bar-changed' }] };
+  assert.equal(heldBack('EEE', status), null);
+  assert.ok(heldBack('CCC', status));
+  const blocked = alertBlocked(/** @type {any} */ ({ ...status, review: status.review }));
+  for (const ticker of ['CCC', 'EEE', 'AAA']) assert.equal(heldBack(ticker, status) !== null, blocked.has(ticker), ticker);
+  // a fund with both kinds of review is still held back by the cross-check
+  assert.ok(heldBack('CCC', { review: [{ symbol: 'CCC', reason: 'bar-changed' }, { symbol: 'CCC', reason: 'cross-check' }] }));
+});
+
+test('the rule sheet says what the job does: the cross-check stops an alert, a revised bar does not', () => {
+  assert.match(RULES.prices.text, /marked by the cross-check sends no alert/);
+  assert.doesNotMatch(RULES.prices.text, /under review/);
+  const rules = readFileSync(new URL('../../RULES.md', import.meta.url), 'utf8');
+  assert.match(rules, /No alert\*\* from a fund that is stale, held, or marked by the cross-check\./);
 });
 
 test('the glossary says each word once, in a sentence', () => {

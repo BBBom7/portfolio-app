@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "required": ["subscription", "savedAt"],
+  "additionalProperties": false,
+  "properties": {
+    "subscription": {
+      "type": ["object", "null"],
+      "required": ["endpoint", "keys"],
+      "additionalProperties": false,
+      "properties": {
+        "endpoint": { "type": "string", "pattern": "^https://" },
+        "expirationTime": { "type": ["number", "null"] },
+        "keys": {
+          "type": "object", "required": ["p256dh", "auth"], "additionalProperties": false,
+          "properties": { "p256dh": { "type": "string", "pattern": "\\S" }, "auth": { "type": "string", "pattern": "\\S" } }
+        }
+      }
+    },
+    "savedAt": { "type": "string" },
+    "tokenExpiresOn": { "type": ["string", "null"], "pattern": "^\\d{4}-\\d{2}-\\d{2}$" }
+  }
+}

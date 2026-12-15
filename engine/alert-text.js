@@ -5,6 +5,7 @@
  * @module engine/alert-text
  * @import { Result, Dip } from './types.js'
  */
+import { isTradingDay } from './performance.js';
 
 /** Carried by every alert, in the full and the short text. */
 export const DISCLAIMER = 'General information, not financial advice.';
@@ -30,6 +31,7 @@ const MARKET_RANK = /** @type {Record<string, number>} */ ({ dip: 1, deep: 2 });
  * @property {Record<string, number>} [levels]   each fund's highest alerted level this month
  * @property {'dip' | 'deep' | null} [market]    the deepest market level alerted this month
  * @property {string} [engineVersion]            the rules version that wrote it
+ * @property {string} [reminded]                 the last day the buy-day reminder went out, YYYY-MM-DD in Muscat
  */
 
 /**
@@ -118,6 +120,39 @@ export function buildAlert(result, options) {
   for (const r of funds) levels[r.ticker] = r.level;
   return {
     send: true, full, short: { title: TITLE, body }, funds, market,
-    state: { month, levels, market: market || seenMarket, engineVersion: result.rules_version },
+    state: { month, levels, market: market || seenMarket, engineVersion: result.rules_version, ...(state?.reminded ? { reminded: state.reminded } : {}) },
   };
+}
+
+/** When the buying window opens and closes, in London time (decided in Phase 0 with the old tracker). */
+const WINDOW = 'the buying window opens at 14:30 London time';
+
+/** @param {number} n */
+const orderCount = (n) => (n === 1 ? '1 order' : `${n} orders`);
+
+/**
+ * The buy-day reminder: one short notification on a day London trades, while the month's buy is still to do (the
+ * first purchase, a month that is due, or one part done) and none went out today. It names the planned total and
+ * no fund, price or limit: the order tickets are in the app.
+ *
+ * @param {Result} result  one engine run
+ * @param {{ state?: AlertState | null, appUrl: string, holidays: string[] }} options  the stored alert state, the app's address and London's market holidays
+ * @returns {{ send: boolean, full: string | null, short: { title: string, body: string } | null, state: AlertState | null }}
+ *   `state` is the stored state with today's date added; null when nothing is sent
+ */
+export function buildReminder(result, options) {
+  const { state, appUrl, holidays } = options;
+  const a = result.action[0];
+  const none = { send: false, full: null, short: null, state: null };
+  if (!['first', 'due', 'partial'].includes(a.state) || !(a.amount_usd > 0)) return none;
+  if (!isTradingDay(a.today_iso, holidays) || state?.reminded === a.today_iso) return none;
+
+  const total = usd(Math.round(a.amount_usd));
+  const orders = result.buy_plan.length;
+  const part = a.state === 'partial';
+  const plan = part ? `${total} still to place of this month's plan.` : `Planned for this month: ${total}${orders ? ` in ${orderCount(orders)}` : ''}.`;
+  const full = [`Buy day: ${WINDOW} and closes at 16:15.`, `${plan} Open CapitalOS for the order tickets.`, '', appUrl, DISCLAIMER].join('\n');
+  const lead = part ? `Buy day: ${total} still to place this month. The buying window opens at 14:30 London time.`
+    : `Buy day: ${WINDOW}. Planned ${total}${orders ? ` in ${orderCount(orders)}` : ''}.`;
+  return { send: true, full, short: { title: TITLE, body: `${lead} ${DISCLAIMER}` }, state: { ...state, reminded: a.today_iso } };
 }

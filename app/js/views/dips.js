@@ -21,16 +21,17 @@ const pct = (n) => `${Number(n.toFixed(1))}%`;
 const range = (a, b, f) => (a === b ? f(a) : `${f(a)} to ${f(b)}`);
 
 /**
- * Why the jobs send no alert for a fund, when they hold one back.
+ * Why the jobs send no alert for a fund, when they hold one back. Only the cross-check stops an alert (decided in
+ * Phase 5, rule 11): a revised bar names a past day, so it says nothing here, as in the jobs' `alertBlocked`.
  * @param {string} ticker
- * @param {{ stale?: string[], held?: Array<{ symbol: string }>, review?: Array<{ symbol: string }> } | null | undefined} status  data/status.json
+ * @param {{ stale?: string[], held?: Array<{ symbol: string }>, review?: Array<{ symbol: string, reason?: string }> } | null | undefined} status  data/status.json
  * @returns {string | null}
  */
 export function heldBack(ticker, status) {
   if (!status) return null;
   if ((status.stale ?? []).includes(ticker)) return 'No alert is sent for this fund: its price is stale.';
   if ((status.held ?? []).some((x) => x.symbol === ticker)) return 'No alert is sent for this fund: a large move in its price waits for a second reading.';
-  if ((status.review ?? []).some((x) => x.symbol === ticker)) return 'No alert is sent for this fund: its price is under review.';
+  if ((status.review ?? []).some((x) => x.symbol === ticker && x.reason === 'cross-check')) return 'No alert is sent for this fund: its two price sources differ.';
   return null;
 }
 

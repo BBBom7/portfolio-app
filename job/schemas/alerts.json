@@ -1,0 +1,19 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "month": { "type": "string", "pattern": "^\\d{4}-\\d{2}$" },
+    "levels": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[A-Z0-9]{1,10}$" },
+      "additionalProperties": { "type": "integer", "minimum": 1 }
+    },
+    "market": { "enum": ["dip", "deep", null] },
+    "engineVersion": { "type": "string" },
+    "reminded": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+    "push": {
+      "type": "object", "required": ["gone"], "additionalProperties": false,
+      "properties": { "gone": { "type": "string" }, "code": { "type": "integer" } }
+    }
+  }
+}
