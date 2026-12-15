@@ -8,7 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { runJob } from '../run.mjs';
 import { checkData } from '../check-data.mjs';
-import { lateMornings } from '../run-starts.js';
+import { lateMornings, slotDone } from '../run-starts.js';
 import { formatJson } from '../files.js';
 import { createMockProvider } from '../providers/mock.js';
 import { problems } from '../schema.js';
@@ -55,13 +55,33 @@ function withDip(/** @type {string} */ to) {
 async function go(root, job, now, { bars = market(now.slice(0, 10)), cross = bars, trigger = 'schedule', fail = undefined } = {}) {
   /** @type {string[]} */
   const log = [];
+  const primary = createMockProvider({ bars, fail }), second = createMockProvider({ bars: cross });
   const result = await runJob({
     job, root, now, log: (line) => log.push(line),
     env: { GITHUB_EVENT_NAME: trigger, APP_COMMIT: 'abc123' },
-    primary: createMockProvider({ bars, fail }), cross: createMockProvider({ bars: cross }),
+    primary, cross: second,
   });
-  return { ...result, log };
+  return { ...result, log, calls: [...primary.calls, ...second.calls] };
 }
+
+/**
+ * Every file under a folder, by its path, with its content.
+ * @param {string} root
+ * @returns {Record<string, string>}
+ */
+function files(root) {
+  /** @type {Record<string, string>} */
+  const out = {};
+  for (const entry of readdirSync(root, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile()) continue;
+    const path = join(entry.parentPath, entry.name);
+    out[path.slice(root.length + 1).replaceAll('\\', '/')] = readFileSync(path, 'utf8');
+  }
+  return out;
+}
+
+/** @param {string} root */
+const startsLog = (root) => readFileSync(join(root, 'evidence/phase-2/run-starts.csv'), 'utf8');
 
 test('night run: writes prices, whole bars, status and the run start, all valid', async (t) => {
   const root = dataRepo(t);
@@ -73,17 +93,91 @@ test('night run: writes prices, whole bars, status and the run start, all valid'
   assert.deepEqual([status.plannedStart, status.actualStart, status.lastRun], ['2027-03-03T21:10:00.000Z', '2027-03-03T21:15:00.000Z', '2027-03-03T21:15:00.000Z']);
   assert.deepEqual([status.engineVersion, status.appCommit], [RULES_VERSION, 'abc123']);
   assert.deepEqual(readdirSync(join(root, 'data/bars')).sort(), ['DEMA.json', 'DEMB.json', 'DEMC.json', 'SPX.json']);
-  assert.equal(readFileSync(join(root, 'evidence/phase-2/run-starts.csv'), 'utf8'),
-    'job,trigger,planned_start,actual_start,delay_minutes\nnight,schedule,2027-03-03T21:10:00.000Z,2027-03-03T21:15:00.000Z,5\n');
+  assert.equal(startsLog(root),
+    'job,trigger,planned_start,actual_start,delay_minutes,result\nnight,schedule,2027-03-03T21:10:00.000Z,2027-03-03T21:15:00.000Z,5,done\n');
   assert.equal(existsSync(join(root, 'evidence/phase-2/performance-readings')), false);
   assert.deepEqual(checkData(root).problems, []);
 });
 
-test('a run started by hand has no planned start', async (t) => {
+test('run slots: a dispatched run belongs to its slot from the slot\'s first second, and records its delay', async (t) => {
+  /** @type {Array<[string, string, string]>} started, slot, delay in minutes */
+  const cases = [
+    ['2027-03-03T21:10:00Z', '2027-03-03T21:10:00.000Z', '0'],
+    ['2027-03-03T21:10:59Z', '2027-03-03T21:10:00.000Z', '1'],
+    ['2027-03-03T21:11:30Z', '2027-03-03T21:10:00.000Z', '2'],
+    // One second early is the slot before. The outside starter fires a minute after each slot for this reason.
+    ['2027-03-03T21:09:59Z', '2027-03-02T21:10:00.000Z', '1440'],
+  ];
+  for (const [started, slot, delay] of cases) {
+    const root = dataRepo(t);
+    await go(root, 'night', started, { trigger: 'workflow_dispatch' });
+    assert.equal(json(root, 'data/status.json').plannedStart, slot, started);
+    assert.equal(startsLog(root).split('\n').at(-2), `night,workflow_dispatch,${slot},${new Date(started).toISOString()},${delay},done`);
+  }
+});
+
+test('run slots: a late run whose slot is already done asks for nothing and changes no file', async (t) => {
   const root = dataRepo(t);
-  await go(root, 'night', '2027-03-03T18:00:00Z', { trigger: 'workflow_dispatch' });
+  // The outside starter's run, a minute after the slot. The close of 4 March is not expected yet.
+  const first = await go(root, 'morning', '2027-03-04T02:41:00Z', { trigger: 'workflow_dispatch', bars: market('2027-03-04') });
+  assert.equal(first.exitCode, 0);
+  assert.ok(first.calls.length > 0);
+  const before = files(root);
+  // GitHub's own run for the same slot, 15 hours late. By now the source has a new close it would ask for.
+  const late = await go(root, 'morning', '2027-03-04T17:40:00Z', { bars: market('2027-03-04') });
+  assert.deepEqual(late.calls, []);
+  assert.deepEqual(files(root), before);
+  assert.equal(late.exitCode, 0);
+  assert.equal(late.dips, null);
+  assert.deepEqual(late.log, ['morning: the run due 2027-03-04T02:40:00.000Z was done by workflow_dispatch at 2027-03-04T02:41:00.000Z; nothing asked, nothing written']);
+  // The next slot runs as usual, and a done slot of the other job doesn't count.
+  await go(root, 'night', '2027-03-04T21:11:00Z', { trigger: 'workflow_dispatch', bars: market('2027-03-04') });
+  const next = await go(root, 'morning', '2027-03-05T02:41:00Z', { trigger: 'workflow_dispatch', bars: market('2027-03-05') });
+  assert.ok(!next.log.some((l) => /nothing asked/.test(l)));
+  assert.equal(startsLog(root).split('\n').at(-2), 'morning,workflow_dispatch,2027-03-05T02:40:00.000Z,2027-03-05T02:41:00.000Z,1,done');
+});
+
+test('run slots: a run that failed in every request leaves its slot open for the late run', async (t) => {
+  const root = dataRepo(t);
+  const failed = await go(root, 'morning', '2027-03-04T02:41:00Z', { trigger: 'workflow_dispatch', fail: ['SPX', 'DEMA', 'DEMB', 'DEMC'] });
+  assert.equal(failed.exitCode, 1);
+  assert.equal(startsLog(root).split('\n').at(-2), 'morning,workflow_dispatch,2027-03-04T02:40:00.000Z,2027-03-04T02:41:00.000Z,1,failed');
+  const late = await go(root, 'morning', '2027-03-04T17:40:00Z');
+  assert.equal(late.exitCode, 0);
+  assert.ok(late.calls.length > 0);
+  assert.equal(startsLog(root).split('\n').at(-2), 'morning,schedule,2027-03-04T02:40:00.000Z,2027-03-04T17:40:00.000Z,900,done');
+});
+
+test('run slots: a local run has no slot, so it always runs and has no planned start', async (t) => {
+  const root = dataRepo(t);
+  await go(root, 'night', '2027-03-03T21:15:00Z', { trigger: '' });
+  await go(root, 'night', '2027-03-03T21:20:00Z', { trigger: '' });
   assert.equal(json(root, 'data/status.json').plannedStart, null);
-  assert.match(readFileSync(join(root, 'evidence/phase-2/run-starts.csv'), 'utf8'), /\nnight,workflow_dispatch,,2027-03-03T18:00:00.000Z,\n$/);
+  assert.match(startsLog(root), /\nnight,manual,,2027-03-03T21:15:00.000Z,,done\nnight,manual,,2027-03-03T21:20:00.000Z,,done\n$/);
+});
+
+test('run slots: the log\'s old header gains the result column, and older rows stay as they were', async (t) => {
+  const root = dataRepo(t);
+  const old = 'job,trigger,planned_start,actual_start,delay_minutes\nmorning,schedule,2027-03-03T02:40:00.000Z,2027-03-03T08:00:00.000Z,320\n';
+  mkdirSync(join(root, 'evidence/phase-2'), { recursive: true });
+  writeFileSync(join(root, 'evidence/phase-2/run-starts.csv'), old);
+  await go(root, 'night', '2027-03-03T21:15:00Z');
+  assert.equal(startsLog(root), 'job,trigger,planned_start,actual_start,delay_minutes,result\n'
+    + 'morning,schedule,2027-03-03T02:40:00.000Z,2027-03-03T08:00:00.000Z,320\n'
+    + 'night,schedule,2027-03-03T21:10:00.000Z,2027-03-03T21:15:00.000Z,5,done\n');
+});
+
+test('run slots: only a run of the same job, for the same slot, that finished counts as done', () => {
+  const csv = ['job,trigger,planned_start,actual_start,delay_minutes,result',
+    'morning,schedule,2027-03-01T02:40:00.000Z,2027-03-01T17:00:00.000Z,860,done',
+    'morning,workflow_dispatch,2027-03-02T02:40:00.000Z,2027-03-02T02:41:00.000Z,1,failed',
+    'night,workflow_dispatch,2027-03-02T02:40:00.000Z,2027-03-02T02:41:00.000Z,1,done',
+    'morning,schedule,2027-03-03T02:40:00.000Z,2027-03-03T08:00:00.000Z,320',
+  ].join('\n');
+  assert.deepEqual(slotDone(csv, 'morning', '2027-03-01T02:40:00.000Z'), { trigger: 'schedule', actual: '2027-03-01T17:00:00.000Z' });
+  assert.equal(slotDone(csv, 'morning', '2027-03-02T02:40:00.000Z'), null);
+  assert.equal(slotDone(csv, 'morning', '2027-03-03T02:40:00.000Z'), null);
+  assert.equal(slotDone('', 'morning', '2027-03-01T02:40:00.000Z'), null);
 });
 
 test('morning run: logs all three readings of both changes for the latest close', async (t) => {

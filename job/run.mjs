@@ -5,8 +5,10 @@
 //   <data folder> holds data/ (plan, settings, holdings, buys, prefs, prices, status, bars) and receives
 //   evidence/phase-2/ (run starts; the morning run also writes performance readings).
 // Environment: EODHD_API_KEY (needed), ALPHAVANTAGE_API_KEY (without it there is no cross-check),
-//   APP_COMMIT (recorded in status.json), GITHUB_EVENT_NAME (only "schedule" has a planned start).
-// Exit code: 0 done; 1 every request to the first source failed, or an error; 2 wrong use or no key.
+//   APP_COMMIT (recorded in status.json), GITHUB_EVENT_NAME ("schedule" and "workflow_dispatch" runs belong to
+//   their slot and skip it when a run already did it; without it the run is local, has no slot and always runs).
+// Exit code: 0 done, or the slot was already done; 1 every request to the first source failed, or an error;
+//   2 wrong use or no key.
 //
 // Neither job sends anything. Keys are never printed.
 
@@ -19,7 +21,7 @@ import { check } from './schema.js';
 import { readData, mustRead, writeText, formatJson } from './files.js';
 import { fetchPrices } from './fetch-prices.js';
 import { morningDips, performanceReadings } from './morning.js';
-import { appendRunStart, lateMornings } from './run-starts.js';
+import { appendRunStart, lateMornings, slotDone } from './run-starts.js';
 import { createEodhd } from './providers/eodhd.js';
 import { createAlphaVantage } from './providers/alphavantage.js';
 import { scrub } from './probe-tickers.mjs';
@@ -28,6 +30,8 @@ import { scrub } from './probe-tickers.mjs';
 
 const STARTS = 'evidence/phase-2/run-starts.csv';
 const READINGS = 'evidence/phase-2/performance-readings';
+/** Runs started by GitHub, by its schedule or by the outside starter (B, December 12, 2026), serve a slot. */
+const SLOTTED = new Set(['schedule', 'workflow_dispatch']);
 
 /**
  * @param {object} options
@@ -45,8 +49,17 @@ export async function runJob({ job, root, now, env, primary, cross, log }) {
   const holidays = /** @type {string[]} */ (calendar.holidays);
   const actual = new Date(now).toISOString();
   const trigger = env.GITHUB_EVENT_NAME || 'manual';
-  const planned = trigger === 'schedule' ? plannedStart(job, now) : null;
+  const planned = SLOTTED.has(trigger) ? plannedStart(job, now) : null;
   if (actual.slice(0, 10) > calendar.covers.to) log(`::warning::The London holiday list ends ${calendar.covers.to}. Add the next years.`);
+
+  // A late run whose slot another run already did asks for nothing and writes nothing.
+  const startsFile = join(root, STARTS);
+  const startsBefore = existsSync(startsFile) ? readFileSync(startsFile, 'utf8') : '';
+  const done = planned ? slotDone(startsBefore, job, planned) : null;
+  if (done) {
+    log(`${job}: the run due ${planned} was done by ${done.trigger} at ${done.actual}; nothing asked, nothing written`);
+    return { exitCode: 0, dips: null };
+  }
 
   // Everything is read and checked before the first request.
   const data = {
@@ -79,8 +92,7 @@ export async function runJob({ job, root, now, env, primary, cross, log }) {
   for (const [symbol, rows] of barFiles) writeText(root, `data/bars/${symbol}.json`, formatJson(rows));
   writeText(root, 'data/status.json', formatJson(newStatus));
 
-  const startsFile = join(root, STARTS);
-  const starts = appendRunStart(existsSync(startsFile) ? readFileSync(startsFile, 'utf8') : '', { job, trigger, planned, actual });
+  const starts = appendRunStart(startsBefore, { job, trigger, planned, actual, result: result.failedAll ? 'failed' : 'done' });
   writeText(root, STARTS, starts);
 
   /** @type {{ eligible: string[], blocked: string[] } | null} */

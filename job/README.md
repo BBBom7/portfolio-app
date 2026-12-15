@@ -15,7 +15,7 @@ Rules:
 | `run.mjs <night\|morning> <data folder>` | The price job: fetches the missing closes, validates, writes `data/prices.json`, `data/bars/`, `data/status.json` and the run-start log. `morning` also runs the engine on the new prices and logs the three performance readings. Sends nothing. |
 | `check-data.mjs <data folder>` | Checks every data file against its schema and the bar files against the stored closes. Reads only. |
 
-Environment for `run.mjs`: `EODHD_API_KEY` (needed), `ALPHAVANTAGE_API_KEY` (without it there is no cross-check), `APP_COMMIT` and `GITHUB_EVENT_NAME` (recorded). Exit code 1 means every request to the first source failed, or an error; the files written before that are still good to commit.
+Environment for `run.mjs`: `EODHD_API_KEY` (needed), `ALPHAVANTAGE_API_KEY` (without it there is no cross-check), `APP_COMMIT` and `GITHUB_EVENT_NAME` (recorded). A `schedule` or `workflow_dispatch` run serves a slot and stops at once, asking for nothing and writing nothing, when a run of the same job already finished that slot (`RULES.md`, "Run slots"); without `GITHUB_EVENT_NAME` the run is local and always runs. Exit code 1 means every request to the first source failed, or an error; the files written before that are still good to commit.
 
 What the second source's free daily history lacks: any currency field, split-adjusted prices (a paid endpoint), the S&P 500, and more than the last 100 days.
 

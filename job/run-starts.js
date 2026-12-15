@@ -1,22 +1,43 @@
 /**
- * The run-start log: when each run was meant to start and when it did. A run started by hand has no planned
- * time. Scheduled morning runs that start after 12:00 in Muscat are counted over the first ten trading days.
+ * The run-start log: when each run was meant to start, when it did, and whether it finished. A scheduled or
+ * dispatched run belongs to its slot, the scheduled time it serves; a run started on a computer has none. The log
+ * is also how a late run learns that its slot is already done. Scheduled morning runs that start after 12:00 in
+ * Muscat are counted over the first ten trading days.
  *
  * @module job/run-starts
  */
 import { isTradingDay } from '../engine/index.js';
 import { localParts } from './calendar.js';
 
-export const HEADER = 'job,trigger,planned_start,actual_start,delay_minutes';
+export const HEADER = 'job,trigger,planned_start,actual_start,delay_minutes,result';
+/** The header before the result column was added (December 15, 2026). Its rows stay as they are. */
+const OLD_HEADER = 'job,trigger,planned_start,actual_start,delay_minutes';
 
 /**
  * @param {string} csv the log so far, or an empty string
- * @param {{ job: string, trigger: string, planned: string | null, actual: string }} run
+ * @param {{ job: string, trigger: string, planned: string | null, actual: string, result: 'done' | 'failed' }} run
  * @returns {string}
  */
-export function appendRunStart(csv, { job, trigger, planned, actual }) {
+export function appendRunStart(csv, { job, trigger, planned, actual, result }) {
   const delay = planned ? String(Math.round((Date.parse(actual) - Date.parse(planned)) / 60000)) : '';
-  return (csv || HEADER + '\n') + [job, trigger.replace(/[^a-z_]/gi, ''), planned ?? '', actual, delay].join(',') + '\n';
+  const log = csv.startsWith(OLD_HEADER + '\n') ? HEADER + csv.slice(OLD_HEADER.length) : csv || HEADER + '\n';
+  return log + [job, trigger.replace(/[^a-z_]/gi, ''), planned ?? '', actual, delay, result].join(',') + '\n';
+}
+
+/**
+ * The run that already did this job's work for a slot, if one finished. A run that failed in every request
+ * leaves its slot open.
+ * @param {string} csv
+ * @param {string} job
+ * @param {string} slot UTC, ISO 8601, as `plannedStart` gives it
+ * @returns {{ trigger: string, actual: string } | null}
+ */
+export function slotDone(csv, job, slot) {
+  for (const line of csv.split('\n')) {
+    const [j, trigger, planned, actual, , result] = line.split(',');
+    if (j === job && planned === slot && result === 'done') return { trigger, actual };
+  }
+  return null;
 }
 
 /**
