@@ -2,7 +2,7 @@
 // push do not exist in a test browser, so a stand-in answers for them; no push service is ever asked. The test
 // server gives the app a made-up alerts key, because the real one is the owner's to add.
 import { readFileSync } from 'node:fs';
-import { test, expect, setUp, demo, enterToken, makeToken } from './helpers.js';
+import { test, expect, setUp, demo, enterToken, makeToken, hasWorker } from './helpers.js';
 import { buyingWindowIcs, FILE_NAME } from '../app/js/calendar-file.js';
 
 /** @typedef {import('@playwright/test').Page} Page */
@@ -36,10 +36,14 @@ async function standIn(page, answer = 'granted') {
   }, { answer, endpoint: ENDPOINT, keys: KEYS });
 }
 
+/** Subscribing goes through the service worker, which the WebKit project runs without (see playwright.config.js). */
+const NEEDS_WORKER = 'the alerts go through the service worker, which WebKit runs without';
+
 const asked = (/** @type {Page} */ page) => page.evaluate(() => /** @type {any} */ (window).__asked);
 
 test.describe('alerts on the phone', () => {
   test('nothing is asked until Turn On Alerts is tapped; the tap asks for permission first, then subscribes and stores the subscription', async ({ page, github }) => {
+    test.skip(!hasWorker(), NEEDS_WORKER);
     await standIn(page);
     await setUp(page);
     await tab(page, 'Info').click();
@@ -74,6 +78,7 @@ test.describe('alerts on the phone', () => {
   });
 
   test('a subscription the job saw end shows as expired, and tapping turns alerts on again with a newer record', async ({ page, github }) => {
+    test.skip(!hasWorker(), NEEDS_WORKER);
     await standIn(page);
     github.setFile('data/alerts.json', { month: '2027-02', levels: {}, market: null, push: { gone: '2027-02-09T02:41:00.000Z', code: 410 } });
     github.setFile('data/push.json', { subscription: null, savedAt: '2027-02-01T08:00:00.000Z', tokenExpiresOn: '2027-05-01' });
@@ -88,6 +93,7 @@ test.describe('alerts on the phone', () => {
   });
 
   test('a phone that already holds a subscription the file knows says On without a tap', async ({ page, github }) => {
+    test.skip(!hasWorker(), NEEDS_WORKER);
     await standIn(page);
     github.setFile('data/push.json', { subscription: { endpoint: ENDPOINT, expirationTime: null, keys: KEYS }, savedAt: '2027-02-01T08:00:00.000Z', tokenExpiresOn: null });
     await page.addInitScript((endpoint) => {
