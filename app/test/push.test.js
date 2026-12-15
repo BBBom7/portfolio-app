@@ -84,3 +84,30 @@ test('a subscription the phone gives without its keys is refused with a plain se
     tokenExpiresOn: null, now: '2027-03-01T08:00:00.000Z',
   }), /could not subscribe/i);
 });
+
+test('the permission request is made at once, in the tap itself, with nothing awaited before it', async () => {
+  let asked = false;
+  const turning = turnOn({
+    requestPermission: async () => { asked = true; return 'denied'; },
+    subscribe: async () => ({ toJSON: () => SUB }), tokenExpiresOn: null, now: '2027-03-01T08:00:00.000Z',
+  });
+  assert.equal(asked, true, 'turnOn waited before it asked: iOS only shows the prompt for a request made inside the tap');
+  await assert.rejects(turning, /not allowed/);
+});
+
+test('a subscription the push service has said is gone is dropped before the phone subscribes again, so the same dead one is not stored as new', async () => {
+  /** @type {string[]} */
+  const order = [];
+  const record = await turnOn({
+    requestPermission: async () => { order.push('permission'); return 'granted'; },
+    dropOld: async () => { order.push('drop'); },
+    subscribe: async () => { order.push('subscribe'); return { toJSON: () => SUB }; },
+    tokenExpiresOn: null, now: '2027-03-01T08:00:00.000Z',
+  });
+  assert.deepEqual(order, ['permission', 'drop', 'subscribe']);
+  assert.equal(record.subscription?.endpoint, SUB.endpoint);
+  // nothing to drop, nothing asked
+  order.length = 0;
+  await turnOn({ requestPermission: async () => { order.push('permission'); return 'granted'; }, subscribe: async () => { order.push('subscribe'); return { toJSON: () => SUB }; }, tokenExpiresOn: null, now: '2027-03-01T08:00:00.000Z' });
+  assert.deepEqual(order, ['permission', 'subscribe']);
+});

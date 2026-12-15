@@ -69,13 +69,15 @@ export function pushRecord(json, { tokenExpiresOn, now }) {
  * The tap. Permission is asked for first; the phone is subscribed only when it is given.
  * @param {object} o
  * @param {() => Promise<string>} o.requestPermission
+ * @param {() => Promise<unknown>} [o.dropOld]  drops the subscription this phone still holds when the push service has said it is gone, so a new one is made and not the dead one again
  * @param {() => Promise<{ toJSON: () => any }>} o.subscribe
  * @param {string | null} o.tokenExpiresOn
  * @param {string} o.now
  * @returns {Promise<StoredPush>}
  */
-export async function turnOn({ requestPermission, subscribe, tokenExpiresOn, now }) {
+export async function turnOn({ requestPermission, dropOld, subscribe, tokenExpiresOn, now }) {
   if ((await requestPermission()) !== 'granted') throw new Error('Notifications were not allowed.');
+  try { await dropOld?.(); } catch { /* an old subscription that cannot be dropped is replaced by the next one */ }
   /** @type {{ toJSON: () => any }} */
   let subscription;
   try { subscription = await subscribe(); } catch { throw new Error('The phone could not subscribe to alerts. Try again from the Home Screen app.'); }

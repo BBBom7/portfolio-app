@@ -57,7 +57,7 @@ export function buyingWindowIcs() {
     'UID:buying-window-opens@capitalos',
     'DTSTAMP:20261215T000000Z',
     'SUMMARY:CapitalOS: buying window opens',
-    'DESCRIPTION:The buying window opens at 14:30 London time. Open CapitalOS for the order tickets.',
+    'DESCRIPTION:The buying window opens at 14:30 London time. There is no window on a London market holiday. Open CapitalOS for the order tickets.',
     // the first day is a Friday the 1st: a day the rule below picks itself
     'DTSTART;TZID=Europe/London:20270101T142500',
     'DTEND;TZID=Europe/London:20270101T161500',

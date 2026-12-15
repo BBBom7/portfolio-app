@@ -209,3 +209,33 @@ test('the night fetch sends nothing, whatever the setting', async (t) => {
   assert.deepEqual(push.urls, []);
   assert.equal(existsSync(join(root, 'data/alert-log.json')), false);
 });
+
+// ---- found by the review of the whole change: a bad alert file must stop the run before anything is written ----
+
+test('a malformed alert file stops the morning run before any request or file, so the slot stays open', async (t) => {
+  for (const [file, content] of /** @type {Array<[string, unknown]>} */ ([
+    ['data/push.json', { subscription: { endpoint: 'http://push.example.test/x', keys: { p256dh: 'a', auth: 'b' } }, savedAt: 'x' }],
+    ['data/alerts.json', { month: 'March', levels: {} }],
+    ['data/alert-log.json', [{ date: 'not a date' }]],
+  ])) {
+    const root = dataRepo(t, { push: phone() });
+    writeFileSync(join(root, file), JSON.stringify(content));
+    const primary = createMockProvider({ bars: withDip('2027-03-04') });
+    /** @type {string[]} */
+    const log = [];
+    await assert.rejects(runJob({
+      job: 'morning', root, now: NOW, log: (l) => log.push(l), env: { GITHUB_EVENT_NAME: 'workflow_dispatch', ...ON },
+      primary, cross: null, fetch: service(201).fetch,
+    }), /does not match its schema/, file);
+    assert.deepEqual(primary.calls, [], `${file}: a request went out before the file was checked`);
+    assert.equal(existsSync(join(root, 'evidence/phase-2/run-starts.csv')), false, `${file}: the slot was marked done`);
+    assert.equal(existsSync(join(root, 'data/status.json')), false, `${file}: prices were written`);
+  }
+});
+
+test('with alerts off, an alert file the run would not touch is not read, so a bad one cannot stop the price run', async (t) => {
+  const root = dataRepo(t);
+  writeFileSync(join(root, 'data/alert-log.json'), JSON.stringify([{ date: 'not a date' }]));
+  const r = await morning(root, NOW, { env: {} });
+  assert.equal(r.exitCode, 0);
+});

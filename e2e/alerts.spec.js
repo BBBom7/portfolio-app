@@ -17,23 +17,24 @@ const KEYS = { p256dh: 'BPublicKeyMadeUpForTheTest', auth: 'AuthSecretMadeUp' };
  * gives. Everything asked is kept in `window.__asked`, so a test can say what the app did and in which order.
  * @param {Page} page
  * @param {'granted' | 'denied'} [answer]
+ * @param {string | null} [held]  the address of a subscription the phone already holds
  */
-async function standIn(page, answer = 'granted') {
-  await page.addInitScript(({ answer, endpoint, keys }) => {
+async function standIn(page, answer = 'granted', held = null) {
+  await page.addInitScript(({ answer, endpoint, keys, held }) => {
     /** @type {string[]} */
     const asked = [];
     /** @type {any} */ (window).__asked = asked;
     /** @type {any} */
-    let subscription = null;
+    let subscription = held ? { endpoint: held, unsubscribe: async () => { asked.push('unsubscribe'); subscription = null; return true; } } : null;
     const fake = { permission: 'default', requestPermission: async () => { asked.push('permission'); fake.permission = answer; return answer; } };
     Object.defineProperty(window, 'Notification', { value: fake, configurable: true });
     PushManager.prototype.subscribe = async function subscribe(/** @type {any} */ options) {
       asked.push(`subscribe:${options?.userVisibleOnly}:${options?.applicationServerKey?.byteLength}`);
-      subscription = { endpoint, expirationTime: null, toJSON: () => ({ endpoint, expirationTime: null, keys }) };
+      subscription = { endpoint, expirationTime: null, unsubscribe: async () => true, toJSON: () => ({ endpoint, expirationTime: null, keys }) };
       return subscription;
     };
     PushManager.prototype.getSubscription = async () => subscription;
-  }, { answer, endpoint: ENDPOINT, keys: KEYS });
+  }, { answer, endpoint: ENDPOINT, keys: KEYS, held });
 }
 
 /** Subscribing goes through the service worker, which the WebKit project runs without (see playwright.config.js). */
@@ -77,9 +78,9 @@ test.describe('alerts on the phone', () => {
     expect(github.log.filter((r) => r.method === 'PUT')).toEqual([]);
   });
 
-  test('a subscription the job saw end shows as expired, and tapping turns alerts on again with a newer record', async ({ page, github }) => {
+  test('a subscription the job saw end shows as expired, and tapping drops the dead one and turns alerts on again with a newer record', async ({ page, github }) => {
     test.skip(!hasWorker(), NEEDS_WORKER);
-    await standIn(page);
+    await standIn(page, 'granted', 'https://push.example.test/send/dead');
     github.setFile('data/alerts.json', { month: '2027-02', levels: {}, market: null, push: { gone: '2027-02-09T02:41:00.000Z', code: 410 } });
     github.setFile('data/push.json', { subscription: null, savedAt: '2027-02-01T08:00:00.000Z', tokenExpiresOn: '2027-05-01' });
     await setUp(page);
@@ -89,6 +90,9 @@ test.describe('alerts on the phone', () => {
     await page.getByRole('button', { name: /^Turn On Alerts/ }).click();
     await expect(fact(page, 'alerts')).toHaveText('On');
     await expect(page.locator('[data-alerts-note]')).toHaveCount(0);
+    // the dead subscription went before the new one was made, so the new one is not the dead one again
+    expect(await asked(page)).toEqual(['permission', 'unsubscribe', 'subscribe:true:65']);
+    await expect.poll(() => github.file('data/push.json')?.subscription?.endpoint).toBe(ENDPOINT);
     await expect.poll(() => github.file('data/push.json')?.savedAt ?? '').toMatch(/^2027-02-10T09:00:/);
   });
 

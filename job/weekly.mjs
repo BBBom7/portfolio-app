@@ -6,8 +6,7 @@
 //   <data folder> holds data/ (plan, settings, holdings, buys, prefs, prices, status, sleeves, push, alerts) and
 //   evidence/phase-2/run-starts.csv, which the health line reads.
 // Environment: ALERTS (off, log or send; off sends and writes nothing), APP_URL (the app's https address),
-//   VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT (the sender's keys and a mailto: address),
-//   GITHUB_EVENT_NAME (only recorded).
+//   VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT (the sender's keys and a mailto: address).
 // Exit code: 0 done, or nothing to do; 1 an error; 2 wrong use.
 //
 // It fetches no price and sends at most one message a week: a second run in the same week, by the schedule or the
@@ -22,7 +21,7 @@ import { localParts } from './calendar.js';
 import { readData, mustRead } from './files.js';
 import { weekHealth, tokenDaysLeft } from './run-starts.js';
 import { deliver, alertMode } from './alerts.js';
-import { readAlertFiles, writeAlertFiles, reportOutcomes, vapidFrom } from './alerts-files.js';
+import { readAlertFiles, writeAlertFiles, reportOutcomes, vapidFrom, secretsFrom } from './alerts-files.js';
 import { sendPush } from './webpush.js';
 import { scrub } from './probe-tickers.mjs';
 
@@ -104,7 +103,7 @@ if (isMain) {
     console.error('usage: node job/weekly.mjs <data folder>');
     process.exitCode = 2;
   } else {
-    const secrets = [env.VAPID_PRIVATE_KEY, env.VAPID_PUBLIC_KEY];
+    const secrets = secretsFrom(env, root);
     try {
       await runWeekly({ root, now: new Date(), env, log: (line) => console.log(scrub(line, secrets)) });
     } catch (e) {

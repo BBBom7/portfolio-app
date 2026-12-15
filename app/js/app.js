@@ -329,8 +329,11 @@ export function createApp(root) {
     if (!s || s.demo) return;
     s.alertError = null;
     try {
+      const expired = alertsFor(s)?.state === 'expired';
       const record = await turnOn({
         requestPermission: () => Notification.requestPermission(),
+        // after the job saw the subscription end, the phone may still hold it: it is dropped so that a new one is made
+        dropOld: expired ? async () => (await (await navigator.serviceWorker.ready).pushManager.getSubscription())?.unsubscribe() : undefined,
         subscribe: async () => (await navigator.serviceWorker.ready).pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: /** @type {BufferSource} */ (serverKey(PUSH_PUBLIC_KEY)) }),
         tokenExpiresOn: s.token && meta ? tokenStatus({ savedAt: s.token.savedAt, method: meta.method, now: now() }).expiresOn : null,
         now: now().toISOString(),

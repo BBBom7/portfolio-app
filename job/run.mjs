@@ -25,7 +25,7 @@ import { readData, mustRead, writeText, formatJson } from './files.js';
 import { fetchPrices, alertBlocked } from './fetch-prices.js';
 import { morningDips, performanceReadings } from './morning.js';
 import { planMorning, deliver, alertMode } from './alerts.js';
-import { readAlertFiles, writeAlertFiles, reportOutcomes, vapidFrom } from './alerts-files.js';
+import { readAlertFiles, writeAlertFiles, reportOutcomes, vapidFrom, secretsFrom } from './alerts-files.js';
 import { sendPush } from './webpush.js';
 import { appendRunStart, lateMornings, slotDone } from './run-starts.js';
 import { createEodhd } from './providers/eodhd.js';
@@ -77,6 +77,8 @@ export async function runJob({ job, root, now, env, primary, cross, log, fetch: 
     buys: mustRead(root, 'data/buys.json', 'buys'),
     prefs: readData(root, 'data/prefs.json', 'prefs'),
   };
+  // The alert files too: a bad one stops the run here, before a request or a file, so the slot stays open.
+  const alertFiles = mode === 'off' ? null : readAlertFiles(root);
   const tickers = /** @type {string[]} */ (data.plan.map((/** @type {{ ticker: string }} */ p) => p.ticker));
   const prices = mustRead(root, 'data/prices.json', 'prices');
   const status = readData(root, 'data/status.json', 'status');
@@ -114,7 +116,7 @@ export async function runJob({ job, root, now, env, primary, cross, log, fetch: 
     dips = { eligible: found.eligible.map((d) => d.ticker), blocked: found.blocked };
     log(`dips: ${found.eligible.map((d) => `${d.ticker} level ${d.level}`).join(', ') || 'none'}; `
       + `held back: ${found.blocked.join(', ') || 'none'}${mode === 'off' ? '; nothing is sent' : ''}`);
-    if (mode !== 'off') alerts = await sendMorning({ root, found, state: result.state, mode, env, actual, now, holidays, log, send });
+    if (alertFiles && mode !== 'off') alerts = await sendMorning({ root, files: alertFiles, found, state: result.state, mode, env, actual, now, holidays, log, send });
     const { days, late } = lateMornings(starts, holidays);
     if (late > 2) log(`::warning::${late} of the first ${days} trading-day morning runs started after 12:00 Muscat time. Add an outside timer.`);
   }
@@ -131,6 +133,7 @@ export async function runJob({ job, root, now, env, primary, cross, log, fetch: 
  *
  * @param {object} o
  * @param {string} o.root
+ * @param {ReturnType<typeof readAlertFiles>} o.files  the alert files, read and checked before the first request
  * @param {ReturnType<typeof morningDips>} o.found
  * @param {import('./fetch-prices.js').State} o.state
  * @param {'log' | 'send'} o.mode
@@ -142,8 +145,7 @@ export async function runJob({ job, root, now, env, primary, cross, log, fetch: 
  * @param {typeof fetch} o.send
  * @returns {Promise<Array<{ kind: string, status: string }>>}
  */
-async function sendMorning({ root, found, state, mode, env, actual, now, holidays, log, send }) {
-  const files = readAlertFiles(root);
+async function sendMorning({ root, files, found, state, mode, env, actual, now, holidays, log, send }) {
   const messages = planMorning({ result: found.result, blocked: alertBlocked(state), alerts: files.alerts, appUrl: String(env.APP_URL), holidays });
   const vapid = vapidFrom(env);
   const subscription = files.pushFile?.subscription ?? null;
@@ -168,7 +170,7 @@ if (isMain) {
     console.error('EODHD_API_KEY is not set');
     process.exitCode = 2;
   } else {
-    const secrets = [eodKey, avKey, encodeURIComponent(eodKey), avKey && encodeURIComponent(avKey)];
+    const secrets = [eodKey, avKey, encodeURIComponent(eodKey), avKey && encodeURIComponent(avKey), ...secretsFrom(env, root)];
     const log = (/** @type {string} */ line) => console.log(scrub(line, secrets));
     if (!avKey) log('::warning::ALPHAVANTAGE_API_KEY is not set: no cross-check this run');
     try {

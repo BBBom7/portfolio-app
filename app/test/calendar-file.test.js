@@ -52,3 +52,8 @@ test('it carries no amount, no fund and nothing personal, and every line fits th
   assert.equal(buyingWindowIcs(), text);
   assert.match(text, /UID:[a-z0-9-]+@capitalos\r\n/);
 });
+
+test('a calendar cannot skip London\'s market holidays, so the event says there is no window on one', () => {
+  const unfolded = text.replace(/\r\n /g, '');
+  assert.match(unfolded, /\r\nDESCRIPTION:The buying window opens at 14:30 London time\. There is no window on a London market holiday\./);
+});

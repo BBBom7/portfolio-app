@@ -7,37 +7,40 @@
  * @import { Result } from '../engine/types.js'
  * @import { AlertsFile, Outcome } from './alerts.js'
  */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { readData, writeText, formatJson } from './files.js';
 import { check } from './schema.js';
 import { reconcile, nextAlerts, nextPush, logEntries } from './alerts.js';
 
 /**
  * @param {string} root
- * @returns {{ stored: AlertsFile | null, alerts: AlertsFile | null, pushFile: any }}
- *   `alerts` is the stored state with the ended-subscription flag cleared when the owner has subscribed again
+ * @returns {{ stored: AlertsFile | null, alerts: AlertsFile | null, pushFile: any, log: any[] }}
+ *   `alerts` is the stored state with the ended-subscription flag cleared when the owner has subscribed again. All three
+ *   files are read and checked here, so a bad one stops a job before it asks for a price or sends anything.
  */
 export function readAlertFiles(root) {
   const stored = readData(root, 'data/alerts.json', 'alerts');
   const pushFile = readData(root, 'data/push.json', 'push');
-  return { stored, alerts: reconcile(stored, pushFile), pushFile };
+  const log = readData(root, 'data/alert-log.json', 'alert-log') ?? [];
+  return { stored, alerts: reconcile(stored, pushFile), pushFile, log };
 }
 
 /**
  * Writes what a delivery changed: the alert state, the push file when its subscription ended, and the log.
  * @param {string} root
- * @param {{ stored: AlertsFile | null, alerts: AlertsFile | null, pushFile: any }} before
+ * @param {ReturnType<typeof readAlertFiles>} before
  * @param {Outcome[]} outcomes
  * @param {{ result: Result, now: string }} o  `now` is the run's start, ISO
  */
-export function writeAlertFiles(root, { stored, alerts, pushFile }, outcomes, { result, now }) {
+export function writeAlertFiles(root, { stored, alerts, pushFile, log }, outcomes, { result, now }) {
   const state = nextAlerts(alerts, outcomes, now) ?? (alerts !== stored ? alerts : null);
   if (state) writeText(root, 'data/alerts.json', formatJson(check('alerts', state, 'new data/alerts.json')));
   const sub = nextPush(pushFile, outcomes, now);
   if (sub) writeText(root, 'data/push.json', formatJson(check('push', sub, 'new data/push.json')));
   const entries = logEntries(outcomes, { result, now });
   if (entries.length) {
-    const earlier = readData(root, 'data/alert-log.json', 'alert-log') ?? [];
-    writeText(root, 'data/alert-log.json', formatJson(check('alert-log', [...earlier, ...entries], 'new data/alert-log.json')));
+    writeText(root, 'data/alert-log.json', formatJson(check('alert-log', [...log, ...entries], 'new data/alert-log.json')));
   }
 }
 
@@ -65,3 +68,20 @@ export function reportOutcomes(mode, outcomes, { subscribed, keyed }, log) {
  */
 export const vapidFrom = (env) => (env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY && env.VAPID_SUBJECT
   ? { publicKey: env.VAPID_PUBLIC_KEY, privateKey: env.VAPID_PRIVATE_KEY, subject: env.VAPID_SUBJECT } : null);
+
+/**
+ * Everything a job that sends must never print: the sender's keys and the phone's push address. Every entry point
+ * scrubs its output with this list, so a fault inside the sender can never put one on a log.
+ * @param {Record<string, string | undefined>} env
+ * @param {string} root
+ * @returns {string[]}
+ */
+export function secretsFrom(env, root) {
+  /** @type {string[]} */
+  const secrets = [env.VAPID_PRIVATE_KEY, env.VAPID_PUBLIC_KEY].filter((s) => Boolean(s)).map(String);
+  try {
+    const endpoint = JSON.parse(readFileSync(join(root, 'data/push.json'), 'utf8'))?.subscription?.endpoint;
+    if (typeof endpoint === 'string' && endpoint) secrets.push(endpoint);
+  } catch { /* no push file, or one that is not readable: nothing more to hide */ }
+  return secrets;
+}

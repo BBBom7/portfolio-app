@@ -14,7 +14,7 @@ import { quotesFromPrices, marketFromPrices } from './quotes.js';
 import { readData, mustRead } from './files.js';
 import { alertBlocked } from './fetch-prices.js';
 import { deliver } from './alerts.js';
-import { reportOutcomes, vapidFrom } from './alerts-files.js';
+import { reportOutcomes, vapidFrom, secretsFrom } from './alerts-files.js';
 import { weeklyText } from './weekly.mjs';
 import { sendPush } from './webpush.js';
 import { scrub } from './probe-tickers.mjs';
@@ -81,7 +81,7 @@ if (isMain) {
     console.error('usage: node job/send-test.mjs <dip|reminder|weekly> <data folder>');
     process.exitCode = 2;
   } else {
-    const secrets = [env.VAPID_PRIVATE_KEY, env.VAPID_PUBLIC_KEY];
+    const secrets = secretsFrom(env, root);
     try {
       const { status } = await runTest({ kind: /** @type {'dip' | 'reminder' | 'weekly'} */ (kind), root, now: new Date(), env, log: (line) => console.log(scrub(line, secrets)) });
       process.exitCode = status === 'sent' ? 0 : 1;

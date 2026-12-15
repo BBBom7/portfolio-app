@@ -343,7 +343,7 @@ The portfolio's value on each day there is a price is the shares held that day t
 | This week | the last close before that Monday (a week is Monday to Sunday) |
 | This month | the last close before the 1st of the month |
 
-A span with no earlier close to compare against has no move. A purchase made on the first day of a span is already in its opening value, so it is not counted as money paid in.
+A span with no earlier close to compare against has no move. A purchase made on the day a span is measured from (the last close before it began) is already in that day's value, so it is not counted as money paid in; a purchase on any later day of the span is.
 
 Example, with made-up closes: the value is $1,120 on Friday the 5th and $1,690 on Wednesday the 10th, and $500 was paid in on the Tuesday. The week's move is 1,690 − 1,120 − 500 = +$70.
 
