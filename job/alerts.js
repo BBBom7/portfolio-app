@@ -17,12 +17,12 @@ import { declarativePayload, sendPush } from './webpush.js';
 /**
  * The stored alert state, as `data/alerts.json` holds it: the engine's fields, and the job's own flag for a
  * subscription that ended.
- * @typedef {AlertState & { push?: { gone: string, code?: number } }} AlertsFile
+ * @typedef {AlertState & { weekly?: string, push?: { gone: string, code?: number } }} AlertsFile
  */
 
 /**
  * @typedef {object} Message
- * @property {'dip' | 'reminder'} kind
+ * @property {'dip' | 'reminder' | 'weekly'} kind
  * @property {string} title
  * @property {string} body        the notification text
  * @property {string} full        the full text, for the log and the app
@@ -31,6 +31,14 @@ import { declarativePayload, sendPush } from './webpush.js';
  * @property {Dip[]} funds        the funds named
  * @property {'dip' | 'deep' | null} market
  * @property {number | null} planned  the planned total of a reminder
+ * @property {HeldBack[]} [heldBack]  funds in a dip that the alert did not name, with the reason (dip alerts only)
+ */
+
+/**
+ * @typedef {object} HeldBack
+ * @property {string} ticker
+ * @property {number} level
+ * @property {'price stopped' | 'no extra' | 'already alerted' | 'two-fund limit'} why
  */
 
 /**
@@ -41,6 +49,18 @@ import { declarativePayload, sendPush } from './webpush.js';
  * @property {number} [gone]      the status (404 or 410) that said the subscription has ended
  * @property {number} [http]      the status of a refused message, 0 when the service did not answer
  */
+
+/**
+ * What a job does about alerts, checked before the first request so a wrong setting costs nothing.
+ * @param {Record<string, string | undefined>} env
+ * @returns {'off' | 'log' | 'send'}
+ */
+export function alertMode(env) {
+  const mode = env.ALERTS || 'off';
+  if (mode !== 'off' && mode !== 'log' && mode !== 'send') throw new Error('ALERTS must be off, log or send');
+  if (mode !== 'off' && !String(env.APP_URL).startsWith('https://')) throw new Error("APP_URL must be the app's https address when ALERTS is on, so a tap on a notification opens the app");
+  return mode;
+}
 
 /**
  * @param {object} o
@@ -57,9 +77,16 @@ export function planMorning({ result, blocked, alerts, appUrl, holidays }) {
   const dips = buildAlert({ ...result, dips: result.dips.filter((d) => !blocked.has(d.ticker)) }, { state: alerts, appUrl });
   if (dips.send && dips.short && dips.full && dips.state) {
     const { month, levels, market, engineVersion } = dips.state;
+    const named = new Set(dips.funds.map((f) => f.ticker));
+    const seen = alerts && alerts.month === result.action[0].ym ? alerts.levels ?? {} : {};
+    /** @type {HeldBack[]} */
+    const heldBack = result.dips.filter((d) => !named.has(d.ticker)).map((d) => ({
+      ticker: d.ticker, level: d.level,
+      why: blocked.has(d.ticker) ? 'price stopped' : d.no_extra ? 'no extra' : d.level <= (Number(seen[d.ticker]) || 0) ? 'already alerted' : 'two-fund limit',
+    }));
     messages.push({
       kind: 'dip', title: dips.short.title, body: dips.short.body, full: dips.full, tag: 'dip',
-      patch: { month, levels, market, engineVersion }, funds: dips.funds, market: dips.market, planned: null,
+      patch: { month, levels, market, engineVersion }, funds: dips.funds, market: dips.market, planned: null, heldBack,
     });
   }
   const reminder = buildReminder(result, { state: alerts, appUrl, holidays });
@@ -155,6 +182,6 @@ export function logEntries(outcomes, { result, now }) {
       ticker: f.ticker, level: f.level, setBy: f.set_by, drop: Number(f.set_drop.toFixed(1)), low: f.range_low, high: f.range_high,
       sharesLow: f.shares_low, shares: f.shares, limit: f.limit,
     })),
-    market: m.market, ...(m.planned != null ? { planned: m.planned } : {}), text: m.body,
+    market: m.market, ...(m.planned != null ? { planned: m.planned } : {}), ...(m.heldBack?.length ? { heldBack: m.heldBack } : {}), text: m.body,
   }));
 }

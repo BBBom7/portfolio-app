@@ -175,3 +175,35 @@ test('the log: one entry for each message, with the date, the funds, their level
   const failed = await deliver(messages, { mode: 'send', subscription: SUB, vapid: VAPID, appUrl: URL, now: 0, send: sender(503, 201).send });
   assert.deepEqual(logEntries(failed, { result: r, now: NOW }).map((e) => e.mode), ['failed', 'sent']);
 });
+
+// ---- funds that qualified but were not named: the boundary cases the parallel run traces differences to ----
+
+test('plan: every fund that qualified and was not named says why, in the order the engine lists them', () => {
+  const dips = [dip('DEMA', { level: 3 }), dip('DEMB', { level: 2 }), dip('DEMC', { level: 2 }), dip('DEMD', { no_extra: true }), dip('DEME'), dip('DEMF')];
+  const alerts = { month: '2027-03', levels: { DEME: 1 }, market: null, engineVersion: '2026-12-11' };
+  const [message] = plan(result(dips, { state: 'done' }), { blocked: new Set(['DEMA']), alerts });
+  assert.deepEqual(message.funds.map((f) => f.ticker), ['DEMB', 'DEMC']);
+  assert.deepEqual(message.heldBack, [
+    { ticker: 'DEMA', level: 3, why: 'price stopped' },
+    { ticker: 'DEMD', level: 1, why: 'no extra' },
+    { ticker: 'DEME', level: 1, why: 'already alerted' },
+    { ticker: 'DEMF', level: 1, why: 'two-fund limit' },
+  ]);
+});
+
+test('plan: a month with nothing held back says so with an empty list, and a reminder carries none', () => {
+  const [dipMessage, reminder] = plan(result([dip('DEMA')]));
+  assert.deepEqual(dipMessage.heldBack, []);
+  assert.equal(reminder.heldBack, undefined);
+});
+
+test('the log carries the held-back funds of a dip alert, and only when there are some', async () => {
+  const r = result([dip('DEMA', { level: 2 }), dip('DEMB'), dip('DEMC'), dip('DEMD')], { state: 'done' });
+  const out = await deliver(plan(r), { mode: 'log', subscription: null, vapid: null, appUrl: URL, now: 0 });
+  const [entry] = logEntries(out, { result: r, now: NOW });
+  assert.deepEqual(entry.heldBack, [{ ticker: 'DEMC', level: 1, why: 'two-fund limit' }, { ticker: 'DEMD', level: 1, why: 'two-fund limit' }]);
+  assert.deepEqual(problems('alert-log', [entry]), []);
+  const clean = result([dip('DEMA')], { state: 'done' });
+  const [none] = logEntries(await deliver(plan(clean), { mode: 'log', subscription: null, vapid: null, appUrl: URL, now: 0 }), { result: clean, now: NOW });
+  assert.equal('heldBack' in none, false);
+});

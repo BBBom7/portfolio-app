@@ -1,0 +1,67 @@
+/**
+ * The three alert files, read and written the same way by every job that sends: `data/alerts.json` (what was alerted
+ * and the flag for an ended subscription), `data/push.json` (the phone's subscription) and `data/alert-log.json` (every
+ * alert sent or that would be sent). Each file is checked against its schema before it is written.
+ *
+ * @module job/alerts-files
+ * @import { Result } from '../engine/types.js'
+ * @import { AlertsFile, Outcome } from './alerts.js'
+ */
+import { readData, writeText, formatJson } from './files.js';
+import { check } from './schema.js';
+import { reconcile, nextAlerts, nextPush, logEntries } from './alerts.js';
+
+/**
+ * @param {string} root
+ * @returns {{ stored: AlertsFile | null, alerts: AlertsFile | null, pushFile: any }}
+ *   `alerts` is the stored state with the ended-subscription flag cleared when the owner has subscribed again
+ */
+export function readAlertFiles(root) {
+  const stored = readData(root, 'data/alerts.json', 'alerts');
+  const pushFile = readData(root, 'data/push.json', 'push');
+  return { stored, alerts: reconcile(stored, pushFile), pushFile };
+}
+
+/**
+ * Writes what a delivery changed: the alert state, the push file when its subscription ended, and the log.
+ * @param {string} root
+ * @param {{ stored: AlertsFile | null, alerts: AlertsFile | null, pushFile: any }} before
+ * @param {Outcome[]} outcomes
+ * @param {{ result: Result, now: string }} o  `now` is the run's start, ISO
+ */
+export function writeAlertFiles(root, { stored, alerts, pushFile }, outcomes, { result, now }) {
+  const state = nextAlerts(alerts, outcomes, now) ?? (alerts !== stored ? alerts : null);
+  if (state) writeText(root, 'data/alerts.json', formatJson(check('alerts', state, 'new data/alerts.json')));
+  const sub = nextPush(pushFile, outcomes, now);
+  if (sub) writeText(root, 'data/push.json', formatJson(check('push', sub, 'new data/push.json')));
+  const entries = logEntries(outcomes, { result, now });
+  if (entries.length) {
+    const earlier = readData(root, 'data/alert-log.json', 'alert-log') ?? [];
+    writeText(root, 'data/alert-log.json', formatJson(check('alert-log', [...earlier, ...entries], 'new data/alert-log.json')));
+  }
+}
+
+/**
+ * What a job says about a delivery, without an address, a key or a text.
+ * @param {'log' | 'send'} mode
+ * @param {Outcome[]} outcomes
+ * @param {{ subscribed: boolean, keyed: boolean }} has
+ * @param {(line: string) => void} log
+ */
+export function reportOutcomes(mode, outcomes, { subscribed, keyed }, log) {
+  log(`alerts (${mode}): ${outcomes.map((o) => `${o.message.kind} ${o.status}`).join(', ') || 'nothing new'}`);
+  if (mode === 'send' && outcomes.length && !subscribed) log("alerts: no push subscription yet; turn alerts on in the app's Info");
+  if (mode === 'send' && outcomes.length && !keyed) log('::warning::VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT are not all set: nothing was sent');
+  const ended = outcomes.find((o) => o.gone !== undefined);
+  if (ended) log(`::warning::The phone's push subscription has ended (HTTP ${ended.gone}). Turn alerts on again in the app's Info.`);
+  for (const o of outcomes) {
+    if (o.status === 'failed' && o.gone === undefined) log(`::warning::The ${o.message.kind} alert was not delivered (HTTP ${o.http || 'no answer'}) and will be tried again at the next run.`);
+  }
+}
+
+/**
+ * The sender's keys from the environment, or null when any is missing.
+ * @param {Record<string, string | undefined>} env
+ */
+export const vapidFrom = (env) => (env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY && env.VAPID_SUBJECT
+  ? { publicKey: env.VAPID_PUBLIC_KEY, privateKey: env.VAPID_PRIVATE_KEY, subject: env.VAPID_SUBJECT } : null);

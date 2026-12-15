@@ -4,7 +4,8 @@
 import { test, expect } from './helpers.js';
 import { demoFiles } from '../app/js/demo.js';
 import { compute } from '../app/js/model.js';
-import { gauge, valueSeries } from '../app/js/chart.js';
+import { gauge } from '../app/js/chart.js';
+import { valueSeries } from '../engine/moves.js';
 import { usd } from '../app/js/format.js';
 import { stepsLine } from '../app/js/views/gauge.js';
 import { newOrderLine, footerLine } from '../app/js/views/tickets.js';

@@ -72,7 +72,7 @@ function moveFigure(move, over, id) {
       ['Move', `${up ? '+' : MINUS}${usd(Math.abs(move.usd))}`],
     ],
     note: 'The change in value between the two closes, less what was paid in for purchases since the first of them.',
-    rule: 'totals',
+    rule: 'moves',
   }), { id, class: up ? 'move gain' : 'move loss' });
 }
 

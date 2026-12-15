@@ -255,7 +255,28 @@ One engine result gives both texts of a dip alert: the full text shown in the ap
 
 **Short text** (the notification): title `CapitalOS`; body `{Level}: DEMA down {drop}. Extra {money} at {limit}.`, then ` Also {good, very good or exceptional}: DEMB.` for a second fund, then ` General information, not financial advice.`
 
-**State stored after sending:** the month, every fund alerted this month at its highest level, the deepest market level alerted, and the rules version.
+**State stored after sending:** the month, every fund alerted this month at its highest level, the deepest market level alerted, and the rules version. It also keeps the day the buy-day reminder last went out.
+
+**Buy-day reminder** (decided December 15, 2026, with the dip alerts). One short notification on a day London trades, while this month's buy is still to do. It goes in the morning run, after the dip alert, and carries the planned total and no fund, price or limit.
+
+- **When:** the month is first, due or part done (rule 5), the day in Muscat is a London trading day (rule 11), and none went out today. Not when the month is done or late, not on a weekend or a London holiday, and not when nothing is left to buy.
+- **Text:** `Buy day: the buying window opens at 14:30 London time. Planned $800 in 3 orders.` When part done: `Buy day: $240 still to place this month. The buying window opens at 14:30 London time.` One order reads "1 order"; with no order to place the total stands alone. The full text adds that the window closes at 16:15, the app's address and the advice line.
+- **Remembered:** the day it went out, so the same morning never sends twice.
+
+**Weekly summary** (decided December 15, 2026). One notification on Saturday morning from the same engine result: the value, the week's move (rule 12), the mix against its targets by sleeve, and a health line. Example:
+
+```
+Weekly summary: value $12,346, this week +$70.
+Mix against target: Core 61.2% of 60%, Growth 22% of 25%, Theme 16.8% of 15%.
+Health: morning runs on time 5 of 6. Stale funds 0. Token expires in 61 days.
+General information, not financial advice.
+```
+
+- **Morning runs on time** counts the Monday-to-Saturday slots of the week so far (six by Saturday) for which a run that finished started before 12:00 Muscat time on its own day. A run started by GitHub's schedule and one started by the outside starter count alike; of two runs for one slot, one on time is enough. A log from before December 15 has no result column and counts as finished.
+- **Stale funds** are the funds the last price run could not refresh. **Token** is the days until the phone's GitHub token ends, from the end date the phone stores beside its alert subscription; a token that has ended reads "Token expired 3 days ago." Parts the data cannot give (no week to compare, no token date, no morning run due) are left out.
+- **Once a week:** the day it went out is kept, so a second run in the same Monday-to-Sunday week, by the schedule or the outside starter, sends nothing.
+
+Tests for the reminder and the weekly text: "reminder" in [reminder.test.js](engine/test/reminder.test.js) and "weekly" in [weekly.test.js](engine/test/weekly.test.js); for the job: "health" and "weekly" in [weekly.test.mjs](job/test/weekly.test.mjs).
 
 Example, from the golden case "later month, buy due, three dips":
 
@@ -300,13 +321,51 @@ Code: [job/](job/). Tests: [job/test/](job/test/). Decided December 11, 2026. Th
 
 **Review.** When the two sources' latest closes are more than 0.5% apart, the fund is marked for review. A missing second close is logged and is not an error. Example: 100.00 against 100.60 is marked; 100.00 against 100.40 is not.
 
-**No alert** from a fund that is stale, held, or marked by the cross-check.
+**No alert** from a fund that is stale, held, or marked by the cross-check. Only the cross-check stops an alert (decided December 15, 2026, Phase 4 question O4): a revised bar names a past day whose close the source changed, and it stays listed for two weeks of newer days, but today's figures use the latest close, which the cross-check already compares with the second source. The Dips screen and the rule sheet say the same. Tests: "only a cross-check review stops an alert" and "the rule sheet says what the job does" in [screens.test.js](app/test/screens.test.js).
 
 **S&P 500 record.** The record high is stored once, from a starting value kept with the data, and raised whenever a stored close exceeds it. It is never lowered, and a held close doesn't raise it. Example: a record of 5,500 stays through closes of 5,000 and becomes 5,600 after a close of 5,600.
 
 **Which reading of rule 9 the jobs use:** nearest, the trading day nearest the date. Decided December 12, 2026.
 
 Tests: "run slots" (six tests); "the close of a trading day is expected from 17:00 London time"; "month end"; "holidays: over Christmas the last close stays the expected one"; "a repeat run costs nothing and changes nothing"; "call budget" (four tests); "bars: a repeat adds nothing; a different value for a stored day is kept beside the first"; "bars: a missing high or low is stored as null and reported"; "bars: a revised low and volume with the same close is kept beside the first and reported, but is not a change"; "bars: a close that moves is a change, even after a revision that left it; one that only gains digits below a cent is not"; "a revised low and volume with the same close is kept and logged, and puts nothing under review, then or later"; "split adjustment" (three tests); "a split: stored days are re-adjusted"; "a split after an earlier large move"; "every day whose bar changed in a run is listed for review"; "a failed fund keeps its last value and is stale"; "a fund that is not in USD is not fetched"; "currencies are checked again after a week"; "held" (five tests); "S&P 500 plausibility"; "cross-check" (three tests); "the S&P 500 record is raised by a higher close and never lowered".
+
+## 12. Value moves
+
+Module: [moves.js](engine/moves.js). Tests: [moves.test.js](engine/test/moves.test.js). Decided December 12, 2026; moved from the app into the engine on December 15, 2026, so the phone and the weekly summary agree.
+
+The portfolio's value on each day there is a price is the shares held that day times that day's close, from the first day something is owned; a fund with no bar on a day keeps its last close. A purchase counts at its cost, fees included, from its date.
+
+**A move** is the change in value between two stored closes, less what was paid in for purchases made after the first of them. It is worked out over three spans, each against the last close before it began:
+
+| Span | Compared with |
+| --- | --- |
+| Today | the close before the last one |
+| This week | the last close before that Monday (a week is Monday to Sunday) |
+| This month | the last close before the 1st of the month |
+
+A span with no earlier close to compare against has no move. A purchase made on the first day of a span is already in its opening value, so it is not counted as money paid in.
+
+Example, with made-up closes: the value is $1,120 on Friday the 5th and $1,690 on Wednesday the 10th, and $500 was paid in on the Tuesday. The week's move is 1,690 − 1,120 − 500 = +$70.
+
+Tests: "the day's move and the month's move are what the value changed by, less what was paid in"; "a purchase on the last day is not counted as a gain"; "the week's move" (three tests); "the week crosses a month end"; "the value line".
+
+## 13. Alert delivery
+
+Code: [job/alerts.js](job/alerts.js), [job/webpush.js](job/webpush.js), [job/weekly.mjs](job/weekly.mjs). Tests: [job/test/](job/test/). Decided December 12 to 15, 2026. These rules belong to the jobs, not the engine.
+
+**Switch.** The jobs send only when `ALERTS` is set. `off` (the default) sends and writes nothing. `log` works the alerts out and logs each as one that would be sent, counting it as used, and sends nothing. `send` sends them. The app's address (`APP_URL`) must be set, so a tap on a notification opens the app.
+
+**What goes out.** The morning run builds the dip alert and then the buy-day reminder (rule 10) from the same engine result as the Dips screen, after taking out every fund the price job stopped (rule 11). It sends them to the one subscription in `data/push.json`, which the phone writes. The weekly summary has its own workflow and the same sender. Each notification is one message in the declarative Web Push format: the title, the short text, the tag and the app's address. iOS 18.4 and later show it by themselves; earlier versions hand it to the app's service worker, which shows it. The text carries the advice line either way. Messages are encrypted and signed on Node's own crypto (RFC 8291 and RFC 8292), checked against the RFC's worked example.
+
+**Used up only when delivered.** In `send` mode a message the push service refuses (any answer but success) is not used up: the alert state keeps its old levels and the next run tries it again. In `log` mode every message counts as used. With no subscription, or no keys, a message is logged as one that would be sent and is not used up.
+
+**An ended subscription.** An answer of 404 or 410 means the phone's subscription has ended. The job stops sending, sets the subscription in `data/push.json` to none, and flags `data/alerts.json` with the day and the answer, so the app shows "Expired" under Alerts. When the owner turns alerts on again, the phone stores a newer subscription and the flag no longer counts; the next run clears it.
+
+**The log.** Each message, sent or not, adds one entry to `data/alert-log.json` with its date, kind, what became of it (sent, would-send or failed), the rules version, and for a dip alert each fund's level, the drop that set it, the amounts, the shares and the limit. The log holds no push address and no key.
+
+**A late run.** A late scheduled run whose slot another run already finished stops before anything is sent (rule 11), so no alert goes out twice.
+
+Tests: "plan", "deliver", "next state" and "the log" in [alerts.test.mjs](job/test/alerts.test.mjs); the runs in [run-alerts.test.mjs](job/test/run-alerts.test.mjs); the encryption and signature tests in [webpush.test.mjs](job/test/webpush.test.mjs); "golden" in [golden-alert.test.mjs](job/test/golden-alert.test.mjs).
 
 ## Change log
 
@@ -327,3 +386,8 @@ Rule changes since the carry-over, each with the date it was decided.
 | December 11, 2026 | 10. Alert text | **Share wording.** One share is "1 share", and equal share counts show once, as "(2 shares)". Before: "(1 shares)" and "(2–2 shares)". Test: "one share is singular, and equal share counts show once". |
 | December 12, 2026 | 11. Prices and validation | **Run slots.** A run started by GitHub serves a slot, and a late run whose slot is already done asks for nothing and writes nothing. A dispatched run now records its slot and delay. The run log gains a result column. Built December 15, 2026, for the outside starter. Before: only a scheduled run had a planned start, and every run fetched what was missing. |
 | December 13, 2026 | 11. Prices and validation | **Revised bars.** A day the source gives again with another value goes under review only when its close moved by a cent or more. A revised open, high, low or volume is kept in the bars file and logged. Before: any revised value put the day under review for two weeks. The cent, rather than any change to the close, confirmed by B on December 14, 2026. |
+| December 15, 2026 | 10. Alert text | **Buy-day reminder.** One short notification on a London trading day while the month's buy is first, due or part done, with the planned total and no fund. Before: none. |
+| December 15, 2026 | 10. Alert text | **Weekly summary.** Value, the week's move, the mix against targets and a health line, once a week. Before: the Claude weekly report. |
+| December 15, 2026 | 11. Prices and validation | **Only the cross-check stops an alert.** A revised bar no longer says a fund's alert is held back, on the Dips screen or the rule sheet. The job already worked this way. Before: the app said any review stopped it. |
+| December 15, 2026 | 12. Value moves | **New rule.** The day's, the month's and now the week's move, moved from the app into the engine. The calculation is unchanged. |
+| December 15, 2026 | 13. Alert delivery | **New rule.** How the jobs send, what counts as used, and what an ended subscription does. |

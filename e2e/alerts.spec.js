@@ -2,7 +2,7 @@
 // push do not exist in a test browser, so a stand-in answers for them; no push service is ever asked. The test
 // server gives the app a made-up alerts key, because the real one is the owner's to add.
 import { readFileSync } from 'node:fs';
-import { test, expect, setUp, demo } from './helpers.js';
+import { test, expect, setUp, demo, enterToken, makeToken } from './helpers.js';
 import { buyingWindowIcs, FILE_NAME } from '../app/js/calendar-file.js';
 
 /** @typedef {import('@playwright/test').Page} Page */
@@ -134,5 +134,34 @@ test.describe('what the stored files hold', () => {
   test('the demo carries the alert files, so the made-up app never reads another set', () => {
     expect(demo.push).toEqual({ subscription: null, savedAt: expect.any(String) });
     expect(demo.alerts.levels).toEqual({});
+  });
+});
+
+test.describe('the token\'s end, kept for the weekly summary', () => {
+  test('a new token refreshes the end date stored beside the subscription, and leaves the subscription as it was', async ({ page, github }) => {
+    await standIn(page);
+    const subscription = { endpoint: ENDPOINT, expirationTime: null, keys: KEYS };
+    github.setFile('data/push.json', { subscription, savedAt: '2027-01-01T08:00:00.000Z', tokenExpiresOn: '2027-04-01' });
+    await setUp(page);
+    const next = makeToken('renewed');
+    github.allow(next);
+    await tab(page, 'Info').click();
+    await page.getByRole('button', { name: 'Replace Token' }).click();
+    await enterToken(page, next);
+    await expect(fact(page, 'token-age')).toHaveText('0 days. Expires about 11 May 2027.');
+    await expect.poll(() => github.file('data/push.json').tokenExpiresOn).toBe('2027-05-11');
+    expect(github.file('data/push.json')).toEqual({ subscription, savedAt: '2027-01-01T08:00:00.000Z', tokenExpiresOn: '2027-05-11' });
+  });
+
+  test('with no subscription there is nothing to refresh, so nothing is written', async ({ page, github }) => {
+    await standIn(page);
+    await setUp(page);
+    const next = makeToken('renewed');
+    github.allow(next);
+    await tab(page, 'Info').click();
+    await page.getByRole('button', { name: 'Replace Token' }).click();
+    await enterToken(page, next);
+    await expect(fact(page, 'token-age')).toHaveText('0 days. Expires about 11 May 2027.');
+    expect(github.log.filter((r) => r.method === 'PUT')).toEqual([]);
   });
 });

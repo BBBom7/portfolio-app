@@ -11,6 +11,7 @@
     "market": { "enum": ["dip", "deep", null] },
     "engineVersion": { "type": "string" },
     "reminded": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+    "weekly": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
     "push": {
       "type": "object", "required": ["gone"], "additionalProperties": false,
       "properties": { "gone": { "type": "string" }, "code": { "type": "integer" } }

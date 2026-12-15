@@ -69,7 +69,7 @@ export function valueSeries({ plan, prices, holdings, buys }) {
  * @param {string} date YYYY-MM-DD
  * @returns {string}
  */
-function mondayOf(date) {
+export function mondayOf(date) {
   const at = new Date(date + 'T00:00:00Z');
   const back = (at.getUTCDay() + 6) % 7;
   return new Date(at.getTime() - back * 86400000).toISOString().slice(0, 10);

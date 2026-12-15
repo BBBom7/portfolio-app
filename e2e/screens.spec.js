@@ -111,6 +111,7 @@ test.describe('the moves on Today', () => {
         await expect(sheet).toHaveAccessibleName(title);
         await expect(sheet.locator('dt')).toHaveText([`Value on ${dayWords(mv.to)}`, `Value on ${dayWords(mv.from)}`, 'Paid in since then', 'Move']);
         await expect(sheet.locator('dd')).toHaveText([usd(mv.toValue), usd(mv.fromValue), usd(mv.paidIn), `${mv.usd >= 0 ? '+' : MINUS}${usd(Math.abs(mv.usd))}`]);
+        await expect(sheet.locator('a.rule-link')).toHaveText('Rule 12: Value moves');   // the rule the weekly summary shares (Phase 5)
         await sheet.getByRole('button', { name: 'Close' }).click();
         await expect(sheet).toHaveCount(0);
       }
@@ -585,6 +586,8 @@ test.describe('appearance', () => {
 
 test.describe('the Info screen', () => {
   test('rows with a chevron open Rules, Glossary and the Home Screen steps; the only buttons are Sync Now, Lock and the demo', async ({ page }) => {
+    // a test browser answers "blocked" to notifications by default; this phone has not been asked yet
+    await page.addInitScript(() => Object.defineProperty(window, 'Notification', { value: { permission: 'default', requestPermission: async () => 'default' }, configurable: true }));
     await setUp(page);
     await tab(page, 'Info').click();
     const view = page.locator('[data-view="info"]');
@@ -592,7 +595,7 @@ test.describe('the Info screen', () => {
     for (const row of await view.locator('.nav-row').all()) await expect(row.locator('svg')).toHaveCount(1);
     await expect(view.locator('button:not(.nav-row)')).toHaveText(['Sync Now', 'Lock', 'Open the Demo']);
     await view.getByRole('button', { name: 'Rules' }).click();
-    await expect(page.getByRole('dialog', { name: 'Rules' }).locator('a.rule-link')).toHaveCount(10);
+    await expect(page.getByRole('dialog', { name: 'Rules' }).locator('a.rule-link')).toHaveCount(11);
     await page.keyboard.press('Escape');
     await view.getByRole('button', { name: 'Glossary' }).click();
     await expect(page.getByRole('dialog', { name: 'Glossary' }).locator('dt').first()).toHaveText('Buying window');

@@ -24,7 +24,8 @@ import { check } from './schema.js';
 import { readData, mustRead, writeText, formatJson } from './files.js';
 import { fetchPrices, alertBlocked } from './fetch-prices.js';
 import { morningDips, performanceReadings } from './morning.js';
-import { planMorning, deliver, nextAlerts, nextPush, logEntries, reconcile } from './alerts.js';
+import { planMorning, deliver, alertMode } from './alerts.js';
+import { readAlertFiles, writeAlertFiles, reportOutcomes, vapidFrom } from './alerts-files.js';
 import { sendPush } from './webpush.js';
 import { appendRunStart, lateMornings, slotDone } from './run-starts.js';
 import { createEodhd } from './providers/eodhd.js';
@@ -37,18 +38,6 @@ const STARTS = 'evidence/phase-2/run-starts.csv';
 const READINGS = 'evidence/phase-2/performance-readings';
 /** Runs started by GitHub, by its schedule or by the outside starter (B, December 12, 2026), serve a slot. */
 const SLOTTED = new Set(['schedule', 'workflow_dispatch']);
-
-/**
- * What the morning run does about alerts, checked before the first request so a wrong setting costs nothing.
- * @param {Record<string, string | undefined>} env
- * @returns {'off' | 'log' | 'send'}
- */
-function alertMode(env) {
-  const mode = env.ALERTS || 'off';
-  if (mode !== 'off' && mode !== 'log' && mode !== 'send') throw new Error('ALERTS must be off, log or send');
-  if (mode !== 'off' && !String(env.APP_URL).startsWith('https://')) throw new Error('APP_URL must be the app\'s https address when ALERTS is on, so a tap on a notification opens the app');
-  return mode;
-}
 
 /**
  * @param {object} options
@@ -154,36 +143,16 @@ export async function runJob({ job, root, now, env, primary, cross, log, fetch: 
  * @returns {Promise<Array<{ kind: string, status: string }>>}
  */
 async function sendMorning({ root, found, state, mode, env, actual, now, holidays, log, send }) {
-  const stored = readData(root, 'data/alerts.json', 'alerts');
-  const pushFile = readData(root, 'data/push.json', 'push');
-  const alerts = reconcile(stored, pushFile);
-  const messages = planMorning({ result: found.result, blocked: alertBlocked(state), alerts, appUrl: String(env.APP_URL), holidays });
-  const vapid = env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY && env.VAPID_SUBJECT
-    ? { publicKey: env.VAPID_PUBLIC_KEY, privateKey: env.VAPID_PRIVATE_KEY, subject: env.VAPID_SUBJECT } : null;
-  const subscription = pushFile?.subscription ?? null;
+  const files = readAlertFiles(root);
+  const messages = planMorning({ result: found.result, blocked: alertBlocked(state), alerts: files.alerts, appUrl: String(env.APP_URL), holidays });
+  const vapid = vapidFrom(env);
+  const subscription = files.pushFile?.subscription ?? null;
   const outcomes = await deliver(messages, {
     mode, subscription, vapid, appUrl: String(env.APP_URL), now: new Date(now).getTime(),
     send: (sub, text, o) => sendPush(sub, text, { ...o, fetch: send }),
   });
-
-  const nextState = nextAlerts(alerts, outcomes, actual) ?? (alerts !== stored ? alerts : null);
-  if (nextState) writeText(root, 'data/alerts.json', formatJson(check('alerts', nextState, 'new data/alerts.json')));
-  const nextSub = nextPush(pushFile, outcomes, actual);
-  if (nextSub) writeText(root, 'data/push.json', formatJson(check('push', nextSub, 'new data/push.json')));
-  const entries = logEntries(outcomes, { result: found.result, now: actual });
-  if (entries.length) {
-    const log0 = readData(root, 'data/alert-log.json', 'alert-log') ?? [];
-    writeText(root, 'data/alert-log.json', formatJson(check('alert-log', [...log0, ...entries], 'new data/alert-log.json')));
-  }
-
-  log(`alerts (${mode}): ${outcomes.map((o) => `${o.message.kind} ${o.status}`).join(', ') || 'nothing new'}`);
-  if (mode === 'send' && messages.length && !subscription) log('alerts: no push subscription yet; turn alerts on in the app\'s Info');
-  if (mode === 'send' && messages.length && !vapid) log('::warning::VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT are not all set: nothing was sent');
-  const ended = outcomes.find((o) => o.gone !== undefined);
-  if (ended) log(`::warning::The phone's push subscription has ended (HTTP ${ended.gone}). Turn alerts on again in the app's Info.`);
-  for (const o of outcomes) {
-    if (o.status === 'failed' && o.gone === undefined) log(`::warning::The ${o.message.kind} alert was not delivered (HTTP ${o.http || 'no answer'}) and will be tried again at the next run.`);
-  }
+  writeAlertFiles(root, files, outcomes, { result: found.result, now: actual });
+  reportOutcomes(mode, outcomes, { subscribed: Boolean(subscription), keyed: Boolean(vapid) }, log);
   return outcomes.map((o) => ({ kind: o.message.kind, status: o.status }));
 }
 

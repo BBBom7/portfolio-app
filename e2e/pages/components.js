@@ -3,7 +3,7 @@
 import { h } from '/portfolio-app/app/js/dom.js';
 import { demoFiles } from '/portfolio-app/app/js/demo.js';
 import { compute, HOLIDAYS } from '/portfolio-app/app/js/model.js';
-import { valueSeries } from '/portfolio-app/app/js/chart.js';
+import { valueSeries } from '/portfolio-app/engine/moves.js';
 import { usd, day } from '/portfolio-app/app/js/format.js';
 import { decisionHeader } from '/portfolio-app/app/js/views/header.js';
 import { dipCard, dipSteps, stepsLine } from '/portfolio-app/app/js/views/gauge.js';

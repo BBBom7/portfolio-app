@@ -31,6 +31,17 @@
         }
       },
       "market": { "enum": ["dip", "deep", null] },
+      "heldBack": {
+        "type": "array",
+        "items": {
+          "type": "object", "required": ["ticker", "level", "why"], "additionalProperties": false,
+          "properties": {
+            "ticker": { "type": "string", "pattern": "^[A-Z0-9]{1,10}$" },
+            "level": { "type": "integer", "minimum": 1 },
+            "why": { "enum": ["price stopped", "no extra", "already alerted", "two-fund limit"] }
+          }
+        }
+      },
       "planned": { "type": "number", "minimum": 0 },
       "text": { "type": "string" }
     }

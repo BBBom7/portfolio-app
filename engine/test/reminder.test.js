@@ -86,3 +86,10 @@ test('reminder: carries no fund name and no price, only the planned total', () =
   const r = remind();
   assert.doesNotMatch(String(r.full) + String(r.short?.body), /DEM\d|limit|\$\d+\.\d\d/);
 });
+
+test('reminder: a test send can force the text on any day, whatever the month\'s state, and marks nothing as sent', () => {
+  const forced = buildReminder(result({ state: 'done', today: '2027-03-06', amount: 800 }), { appUrl: URL, holidays: HOLIDAYS, state: { reminded: '2027-03-06' }, force: true });
+  assert.equal(forced.send, true);
+  assert.match(String(forced.short?.body), /^Buy day: the buying window opens at 14:30 London time\. Planned \$800 in 3 orders\./);
+  assert.equal(forced.state, null, 'a forced text must not use up the day');
+});

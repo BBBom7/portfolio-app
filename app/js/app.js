@@ -430,6 +430,12 @@ export function createApp(root) {
         await s.store.set('token', { token, repo, savedAt });
         s.github = github;
         s.token = { repo, savedAt };
+        // The weekly summary reports when the token ends, from the file the phone keeps beside its subscription.
+        if (s.files.push?.subscription && meta) {
+          const record = { ...s.files.push, tokenExpiresOn: tokenStatus({ savedAt, method: meta.method, now: now() }).expiresOn };
+          await queuePush(s.store, record);
+          s.files.push = record;
+        }
         draw();
         void sync();
       },

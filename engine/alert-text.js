@@ -136,16 +136,16 @@ const orderCount = (n) => (n === 1 ? '1 order' : `${n} orders`);
  * no fund, price or limit: the order tickets are in the app.
  *
  * @param {Result} result  one engine run
- * @param {{ state?: AlertState | null, appUrl: string, holidays: string[] }} options  the stored alert state, the app's address and London's market holidays
+ * @param {{ state?: AlertState | null, appUrl: string, holidays: string[], force?: boolean }} options  the stored alert state, the app's address and London's market holidays; `force` builds the text whatever the day and the month's state, for a test send, and uses nothing up
  * @returns {{ send: boolean, full: string | null, short: { title: string, body: string } | null, state: AlertState | null }}
- *   `state` is the stored state with today's date added; null when nothing is sent
+ *   `state` is the stored state with today's date added; null when nothing is sent, and when the text was forced
  */
 export function buildReminder(result, options) {
-  const { state, appUrl, holidays } = options;
+  const { state, appUrl, holidays, force } = options;
   const a = result.action[0];
   const none = { send: false, full: null, short: null, state: null };
-  if (!['first', 'due', 'partial'].includes(a.state) || !(a.amount_usd > 0)) return none;
-  if (!isTradingDay(a.today_iso, holidays) || state?.reminded === a.today_iso) return none;
+  if (!force && (!['first', 'due', 'partial'].includes(a.state) || !(a.amount_usd > 0))) return none;
+  if (!force && (!isTradingDay(a.today_iso, holidays) || state?.reminded === a.today_iso)) return none;
 
   const total = usd(Math.round(a.amount_usd));
   const orders = result.buy_plan.length;
@@ -154,5 +154,5 @@ export function buildReminder(result, options) {
   const full = [`Buy day: ${WINDOW} and closes at 16:15.`, `${plan} Open CapitalOS for the order tickets.`, '', appUrl, DISCLAIMER].join('\n');
   const lead = part ? `Buy day: ${total} still to place this month. The buying window opens at 14:30 London time.`
     : `Buy day: ${WINDOW}. Planned ${total}${orders ? ` in ${orderCount(orders)}` : ''}.`;
-  return { send: true, full, short: { title: TITLE, body: `${lead} ${DISCLAIMER}` }, state: { ...state, reminded: a.today_iso } };
+  return { send: true, full, short: { title: TITLE, body: `${lead} ${DISCLAIMER}` }, state: force ? null : { ...state, reminded: a.today_iso } };
 }

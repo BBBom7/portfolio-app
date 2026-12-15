@@ -456,7 +456,7 @@ test.describe('what leaves the phone, and what stays readable on it', () => {
     const boxes = dump.databases.find((/** @type {any} */ d) => d.db === 'capitalos' && d.store === 'boxes');
     const meta = dump.databases.find((/** @type {any} */ d) => d.db === 'capitalos' && d.store === 'meta');
     expect(dump.databases).toHaveLength(2);
-    expect(boxes.entries.map((/** @type {any} */ e) => e[0]).sort()).toEqual(['check', 'file:badges', 'file:buys', 'file:holdings', 'file:plan', 'file:prefs', 'file:prices', 'file:settings', 'file:sleeves', 'file:status', 'queue', 'sync', 'token'].sort());
+    expect(boxes.entries.map((/** @type {any} */ e) => e[0]).sort()).toEqual(['check', 'file:alerts', 'file:badges', 'file:buys', 'file:holdings', 'file:plan', 'file:prefs', 'file:prices', 'file:push', 'file:settings', 'file:sleeves', 'file:status', 'queue', 'sync', 'token'].sort());
     for (const [, value] of boxes.entries) expect(Object.keys(JSON.parse(value)).sort()).toEqual(['data', 'iv']);
     expect(meta.entries.map((/** @type {any} */ e) => e[0])).toEqual(['unlock']);
     expect(Object.keys(JSON.parse(meta.entries[0][1])).sort()).toEqual(['createdAt', 'iterations', 'method', 'salt']);
