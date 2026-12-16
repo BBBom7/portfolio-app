@@ -63,6 +63,47 @@ export const CHART_CONFIG = Object.freeze({
   Theme: Object.freeze({ ...BASE }),
 });
 
+/**
+ * The rare-discount grades' numbers: how rare a fall is in a fund's own history and in the market's. Fixed before
+ * any real bar was read, from plain rarity: 90, 95 and 99 percent of days; 1.5, 2.0 and 2.5 normal moves; 10% and
+ * 20% under the market's record (a correction and a bear market) and 30%, the next step of the same size.
+ * Research only: nothing here is read by `run()`.
+ *
+ * @typedef {object} DiscountConfig
+ * @property {number} yearBars           the fall is read from the highest close of this many bars
+ * @property {number} minReadings        a fall is ranked only against at least this many earlier readings
+ * @property {readonly number[]} rarityCuts  the rank, in percent, that earns grade 1, 2, 3
+ * @property {number} turnBars           a turn is a close above the highest close of this many bars before it
+ * @property {number} turnHoldBars       the turn grade takes the best rarity grade of this many days
+ * @property {readonly number[]} marketCuts  the market's fall from its record, in percent, for grade 1, 2, 3
+ * @property {number} marketGate         the market grade's floor for the combined grade, in percent
+ * @property {number} volBars            daily changes in the normal volatility
+ * @property {number} volGapBars         the normal volatility ends this many bars before the last bar
+ * @property {number} monthBars          trading days in a month, to scale the normal volatility
+ * @property {number} quarterBars        trading days in three months
+ * @property {readonly number[]} volCuts     drops of this many normal moves earn grade 1, 2, 3
+ * @property {number} todayMinBars       today's grade is read from a series with at least this many bars
+ * @property {number} todayLookbackBars  today's grade reads at most this many of the latest bars
+ */
+
+/** @type {Readonly<DiscountConfig>} */
+export const DISCOUNT = Object.freeze({
+  yearBars: 252,
+  minReadings: 756,
+  rarityCuts: Object.freeze([90, 95, 99]),
+  turnBars: 10,
+  turnHoldBars: 20,
+  marketCuts: Object.freeze([10, 20, 30]),
+  marketGate: 10,
+  volBars: 252,
+  volGapBars: 63,
+  monthBars: 21,
+  quarterBars: 63,
+  volCuts: Object.freeze([1.5, 2, 2.5]),
+  todayMinBars: 60,
+  todayLookbackBars: 130,
+});
+
 /** Grade names for opportunities, by grade. */
 export const GRADE_NAMES = ['', 'Good', 'Very good', 'Exceptional'];
 
