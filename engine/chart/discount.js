@@ -256,7 +256,7 @@ export function discountDays({ fund, standIn, market, sleeve, holidays = {} }) {
       : s >= need ? { bars: standIn, closes: sc, n: s, hol: holidays.standIn || [] } : null);
 
     const t = source(C.todayMinBars);
-    const d = t ? drops(t.bars.slice(0, t.n), t.hol) : null;
+    const d = t ? drops(t.bars.slice(Math.max(0, t.n - C.todayLookbackBars), t.n), t.hol) : null;
     const today = d ? todayFromDrops(d, sleeve) : null;
 
     const y = source(C.yearBars);
