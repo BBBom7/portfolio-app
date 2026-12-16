@@ -480,3 +480,12 @@ button.card-action { border-color: var(--card-action); border-radius: var(--r-bu
 @media (prefers-reduced-motion: reduce) {
   .mix[data-grow] .mix-bar, .mix[data-grow] .mix-bar[data-mix="target"] { animation: none; }
 }
+
+/* Live prices (16 Dec 2026): one row a fund, the price, its change from the last close, and when it traded. */
+.live-rows { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.live-row { display: grid; grid-template-columns: 1fr auto auto auto; gap: var(--space-3); align-items: center; }
+.live-price { font-weight: 600; }
+.live-change { font-size: 13px; }
+.live-change.gain { color: var(--gain); }
+.live-change.loss { color: var(--loss); }
+.ticket-live { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); font-size: 14px; }

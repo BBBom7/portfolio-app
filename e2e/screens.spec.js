@@ -388,7 +388,7 @@ test.describe('no picture of a fund comes from another site', () => {
     // The policy is Phase 3's again: a picture is this site's own or nothing. The browser refuses the picture
     // before any request is made, so the request check of every test still sees no other host.
     const policy = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content');
-    expect(policy).toBe("default-src 'self'; connect-src 'self' https://api.github.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'");
+    expect(policy).toBe("default-src 'self'; connect-src 'self' https://api.github.com https://docs.google.com https://*.googleusercontent.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'");
     // A browser may count the refused picture as a request that failed. It is named here so that count is read
     // below, not waved through: it must never get an answer.
     seen.expected.push('pictures.example');

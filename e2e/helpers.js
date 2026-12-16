@@ -69,7 +69,9 @@ export const test = base.extend(/** @type {any} */ ({
     await use(seen);
     expect(pageProblems(seen.problems, { browserName }), 'page errors or blocked content').toEqual([]);
     // A test that stands in for another host names it in seen.expected; none does today, and no other host is ever asked.
-    for (const host of seen.hosts) expect(['api.github.com', SITE_HOST, ...seen.expected], `a request went to ${host}`).toContain(host);
+    // Google's sheet addresses (live prices, 16 Dec 2026) are answered by a stand-in in the tests that set a sheet.
+    const google = (/** @type {string} */ host) => host === 'docs.google.com' || host.endsWith('.googleusercontent.com');
+    for (const host of seen.hosts) expect(['api.github.com', SITE_HOST, ...seen.expected], `a request went to ${host}`).toContain(google(host) ? SITE_HOST : host);
     // The host's name is not proof: the stand-in and the real GitHub share it. Every answer received from
     // api.github.com must be one the stand-in gave, in every browser.
     expect(notFromStandIn(seen.answers, github.log), 'answers from api.github.com that the stand-in did not give: a request left the test').toEqual([]);

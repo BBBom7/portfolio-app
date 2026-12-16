@@ -16,6 +16,9 @@ import { FILES, syncAll, readFiles, readQueue, queueOp, queuePrefs, readPendingP
 import { PUSH_PUBLIC_KEY } from './config.js';
 import { alertStatus, turnOn, serverKey } from './push.js';
 import { buyingWindowIcs, FILE_NAME } from './calendar-file.js';
+import { fetchLive } from './live.js';
+import { liveBlock } from './views/live.js';
+import { localParts } from '../../job/calendar.js';
 import { applyAppearance, asAppearance, rememberedAppearance, followSystem } from './appearance.js';
 import { applyOps, newId } from './merge.js';
 import { compute, canCompute, HOLIDAYS } from './model.js';
@@ -39,6 +42,7 @@ import { icon } from './views/icons.js';
 import { openSheet, closeSheets, sheets } from './views/sheet.js';
 
 /** @import { Store } from './store.js' */
+/** @import { LivePrice } from './live.js' */
 /** @import { UnlockMeta } from './vault.js' */
 /** @import { GitHub } from './github.js' */
 /** @import { Op, StoredBuy } from './merge.js' */
@@ -75,6 +79,7 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
  * @property {'dark' | 'light' | 'auto'} appearance  the chosen appearance: the file's, or a choice still waiting to be sent
  * @property {{ busy: boolean, again: boolean, at: string | null, offline: boolean, error: string | null, problems: string[] }} sync
  * @property {string | null} alertError  why the last tap on Turn On Alerts did not work
+ * @property {{ prices: Record<string, LivePrice>, error: string | null, at: number, busy: boolean }} live  the owner's live prices, when a sheet is set
  */
 
 /** @returns {boolean | null} what the address asks for: on, off, or nothing */
@@ -176,6 +181,7 @@ export function createApp(root) {
         close: (ticker) => s.files.prices?.funds?.[ticker]?.at(-1)?.[2] ?? null,
         filled: mine().map((b) => /** @type {Order} */ ({ ticker: b.ticker, label: labels[b.ticker], shares: Number(b.shares), price: Number(b.price), limit: Number(b.price), cost: Number(b.shares) * Number(b.price) })),
         pill: pillOf(s),
+        live: (ticker) => s.live.prices[ticker] ?? null, today: londonToday(),
         onFilled: (order) => change({ type: 'put', buy: { id: newId(), date: action.today_iso, ticker: order.ticker, shares: order.shares, price: order.limit, fee: action.fee_usd, how: 'filled' } }, true),
         onUnfilled: async (ticker) => { const b = mine().find((x) => x.ticker === ticker); if (b?.id) await change({ type: 'delete', id: b.id }, true); },
         // Leaving for the purchase closes the sheet: a change of screen always does.
@@ -221,7 +227,9 @@ export function createApp(root) {
         turnOnAlerts: () => { void turnOnAlerts(); }, addToCalendar,
       });
     }
-    return todayView({ result: s.result, asOf, holidays: HOLIDAYS, now: now(), series: s.series, moves: moves(s.series), pill: pills, onSeeOrders: (opener) => seeOrders(s, opener), families: s.files.sleeves ?? null });
+    const lastClose = (/** @type {string} */ ticker) => s.files.prices?.funds?.[ticker]?.at(-1)?.[2] ?? null;
+    const live = liveUrl(s) ? liveBlock({ plan: s.files.plan ?? [], prices: s.live.prices, error: s.live.at ? s.live.error : null, close: lastClose, today: londonToday(), pill: pills }) : null;
+    return todayView({ result: s.result, asOf, holidays: HOLIDAYS, now: now(), series: s.series, moves: moves(s.series), pill: pills, onSeeOrders: (opener) => seeOrders(s, opener), families: s.files.sleeves ?? null, live });
   }
 
   /** Draws the open app. A form in use is left alone unless `all` is set. @param {boolean} [all] */
@@ -242,6 +250,7 @@ export function createApp(root) {
     const dips = s.result?.dips.length ?? 0, current = at.startsWith('purchase/') ? 'activity' : at;
     fill(nav, tabLinks(TABS.map((t) => (t.id === 'dips' && dips > 0 ? { ...t, dot: true, dotLabel: `${dips} ${dips === 1 ? 'dip' : 'dips'} open` } : t)), current));
     if (all || !main.querySelector('form')) fill(main, view(s));
+    void refreshLive(s);
     // Today says when the buying session opens and closes: the screen is drawn again when that changes.
     clearTimeout(sessionTick);
     const changes = sessionNote(now(), HOLIDAYS)?.changesAt;
@@ -264,7 +273,7 @@ export function createApp(root) {
       demo, store, stop, github: saved ? createGitHub({ token: saved.token, signal: stop.signal }) : null,
       token: saved ? { repo: saved.repo, savedAt: saved.savedAt } : null,
       files: await readFiles(store), queue: await readQueue(store), result: null, problem: null,
-      series: { points: [], purchases: [] }, draft: null, alertError: null,
+      series: { points: [], purchases: [] }, draft: null, alertError: null, live: { prices: {}, error: null, at: 0, busy: false },
       appearance: rememberedAppearance(),
       sync: { busy: false, again: false, at: last?.at ?? null, offline: false, error: null, problems: [] },
     };
@@ -295,6 +304,33 @@ export function createApp(root) {
     draw();
     void sync();
   }
+
+  // ---------- live prices (B, 16 Dec 2026) ----------
+
+  /** The sheet's address, from prefs.json; none in the demo. @param {Session} s */
+  const liveUrl = (s) => (s.demo ? null : s.files.prefs?.livePricesUrl ?? null);
+  /** Today in London, for the live prices' times. */
+  const londonToday = () => localParts(now(), 'Europe/London').date;
+
+  /**
+   * Reads the sheet again when the last reading is more than two minutes old: Google refreshes it about every five.
+   * @param {Session} s
+   */
+  async function refreshLive(s) {
+    const url = liveUrl(s);
+    if (!url || s.live.busy || now().getTime() - s.live.at < 120000) return;
+    s.live.busy = true;
+    try {
+      const { prices } = await fetchLive(url, { signal: s.stop.signal });
+      s.live = { ...s.live, prices, error: Object.keys(prices).length ? null : 'Live prices could not be read just now.' };
+    } catch {
+      s.live = { ...s.live, prices: {}, error: 'Live prices could not be read just now.' };
+    }
+    s.live.at = now().getTime();
+    s.live.busy = false;
+    if (session === s && !gate) draw(false);
+  }
+  setInterval(() => { if (session && !gate && document.visibilityState === 'visible') void refreshLive(session); }, 60000);
 
   // ---------- alerts ----------
 

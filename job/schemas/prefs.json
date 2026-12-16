@@ -2,6 +2,7 @@
   "type": "object",
   "properties": {
     "monthly_usd": { "type": ["number", "string", "null"] },
-    "appearance": { "enum": ["dark", "light", "auto"] }
+    "appearance": { "enum": ["dark", "light", "auto"] },
+    "livePricesUrl": { "type": "string", "pattern": "^https://docs\\.google\\.com/spreadsheets/d/e/[A-Za-z0-9_-]+/pub\\?" }
   }
 }

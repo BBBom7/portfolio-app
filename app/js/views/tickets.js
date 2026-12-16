@@ -10,6 +10,8 @@ import { icon } from './icons.js';
 import { usd, shares, day } from '../format.js';
 import { parseAsk, askCheck } from '../ask.js';
 import { fundId } from './pill.js';
+import { liveTime } from '../live.js';
+/** @import { LivePrice } from '../live.js' */
 
 /** @import { Order, OrderTotal } from '../../../engine/types.js' */
 
@@ -79,6 +81,8 @@ export function footerLine(total, filled) {
  * @property {(ticker: string) => void | Promise<void>} onUnfilled  takes that purchase back
  * @property {(ticker: string) => void} [onEdit]  opens that purchase, for a fill at another price
  * @property {(ticker: string) => Node | null} [pill]
+ * @property {(ticker: string) => LivePrice | null} [live]  the fund's live price from the owner's sheet, if any
+ * @property {string} [today]  YYYY-MM-DD in London, for the live price's time
  */
 
 /**
@@ -146,12 +150,24 @@ export function ordersView(o) {
     const undo = /** @type {HTMLButtonElement} */ (h('button', { type: 'button', class: 'link', 'data-undo': '', 'aria-label': `Undo: ${name}`, text: 'Undo', onclick: async () => { await unfill(); sized(); mark.focus(); } }));
     const edit = o.onEdit ? h('button', { type: 'button', class: 'link', 'data-edit': '', 'aria-label': `Edit: ${name}`, text: 'Edit', onclick: () => o.onEdit?.(t) }) : null;
     const doneText = h('span', { 'data-done': '' });
+    // The fund's live price (B, 16 Dec 2026): shown, and put in as IBKR's price only by a tap.
+    const liveText = h('span', { 'data-live-price': '' });
+    const useLive = h('button', { type: 'button', class: 'link', 'aria-label': `Use live price for ${t}`, text: 'Use live price', onclick: () => {
+      const q = o.live?.(t);
+      if (!q) return;
+      moved = true;
+      input.value = plain(q.price);
+      typed();
+      show(order);
+    } });
+    const liveLine = h('p', { class: 'ticket-live', hidden: true }, liveText, useLive);
 
     const body = h('div', { class: 'ticket-body' },
       h('p', { class: 'ticket-lead', text: 'In IBKR, place a limit order to buy:' }),
       h('div', { class: 'ticket-fields' }, Object.values(fields).map((f) => f.el)),
       // The ticker, the exchange and the currency are for checking: read, not copied.
       h('p', { class: 'ticket-where', 'data-where': '', text: `${t} · ${EXCHANGE} · ${CURRENCY}` }),
+      liveLine,
       panel,
       h('div', { class: 'ticket-foot' }, movedLink, mark));
     const done = h('p', { class: 'ticket-done', hidden: true }, h('span', { class: 'done-check' }, icon('check', 14)), doneText, h('span', { class: 'done-links' }, edit, undo));
@@ -228,6 +244,9 @@ export function ordersView(o) {
       done.hidden = !isFilled;
       doneText.textContent = isFilled ? `Filled: ${count(order.shares)} at ${plain(order.limit)}` : '';
       panel.hidden = !moved;
+      const q = isFilled ? null : o.live?.(t) ?? null;
+      liveLine.hidden = !q;
+      liveText.textContent = q ? `Live price ${usd(q.price)} at ${liveTime(q.time, o.today ?? '')}` : '';
       movedLink.textContent = moved ? 'Use the planned price' : 'Price moved?';
       mark.disabled = order.shares === 0;
       if (inUse && order.shares === 0 && check.hidden && !note.textContent) note.textContent = 'Nothing to buy at this price.';
