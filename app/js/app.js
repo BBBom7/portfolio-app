@@ -193,7 +193,10 @@ export function createApp(root) {
   /** @param {Session} s */
   function view(s) {
     const at = route(), asOf = s.files.prices?.asOf ?? null, pills = pillOf(s);
-    if (at === 'portfolio') return portfolioView({ result: s.result, asOf, series: s.series, pill: pills, families: s.files.sleeves ?? null });
+    if (at === 'portfolio') {
+      const prices = s.files.prices ? { funds: s.files.prices.funds ?? {}, spx: s.files.prices.spx ?? null, live: s.live.prices, buys: buysOf(s), today: londonToday() } : null;
+      return portfolioView({ result: s.result, asOf, series: s.series, pill: pills, families: s.files.sleeves ?? null, prices });
+    }
     if (at === 'dips') {
       return dipsView({ result: s.result, asOf, status: s.files.status ?? null, pill: pills, onBought: (ticker) => { s.draft = { ticker, how: 'bonus' }; location.hash = '#purchase/new'; } });
     }

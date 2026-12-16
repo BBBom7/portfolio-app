@@ -52,6 +52,7 @@ export const ruleLink = (rule) => h('a', { class: 'rule-link', href: rulesUrl(ru
  * @property {string} rule            a name from RULES
  * @property {string} [note]          one more sentence, when the figure needs it
  * @property {Node | null} [more]     anything else to show: a list of records, an action
+ * @property {Node | null} [lead]     what opens the sheet, above the facts: a fund's price chart
  */
 
 /**
@@ -63,6 +64,7 @@ export function explain(b, opener = null) {
   return openSheet({
     title: b.title, opener, id: 'figure',
     content: h('div', { class: 'behind' },
+      b.lead ?? null,
       h('dl', { class: 'facts' }, b.inputs.map((row) => row && h('div', { class: 'fact' }, h('dt', { text: row[0] }), h('dd', { text: row[1] })))),
       b.note && h('p', { class: 'behind-note', text: b.note }),
       b.more ?? null,

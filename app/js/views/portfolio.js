@@ -12,9 +12,27 @@ import { arrow } from './icons.js';
 import { valueLine, projectionBand, chartSpan, VALUE_LINE_DAYS } from './charts.js';
 import { barScale, gapText } from './bars.js';
 import { familyHead, fundCard, familyRows } from './families.js';
+import { priceNow, priceText, rangeRows, rangeStats } from '../prices.js';
+import { priceLead } from './pricechart.js';
+import { liveTime } from '../live.js';
 
 /** @import { Result, Position, SleeveLabel } from '../../../engine/types.js' */
 /** @import { valueSeries } from '../../../engine/moves.js' */
+/** @import { LivePrice } from '../live.js' */
+/** @import { PriceRow, PriceNow } from '../prices.js' */
+
+/**
+ * What the price lines and charts read (B, 16 Dec 2026).
+ * @typedef {object} PriceData
+ * @property {Record<string, PriceRow[]>} funds      the stored closes by ticker
+ * @property {{ series: PriceRow[], record: number } | null} spx
+ * @property {Record<string, LivePrice>} live        the owner's live prices, by ticker; SPX for the index
+ * @property {Array<{ ticker: string, date?: unknown, price?: unknown }>} buys
+ * @property {string} today                          YYYY-MM-DD in London
+ */
+
+/** When a price is from, in words. @param {PriceNow} now @param {string} today */
+const whenText = (now, today) => (now.source === 'live' ? `Live, ${liveTime(String(now.time), today)}, delayed up to 20 minutes` : `Close on ${day(now.date)}`);
 
 const MINUS = '\u2212';
 
@@ -24,20 +42,26 @@ const signed = (n) => (n == null ? usd(n) : `${n >= 0 ? '+' : MINUS}${usd(Math.a
 const gainText = (gain, pct) => (pct == null ? signed(gain) : `${signed(gain)} (${percent(pct)})`);
 
 /**
- * Everything about one fund.
+ * Everything about one fund: its price chart first (B, 16 Dec 2026), then its figures.
  * @param {Position} p
  * @param {string | null} asOf
+ * @param {PriceData | null} prices
  */
-const fundBehind = (p, asOf) => ({
+const fundBehind = (p, asOf, prices) => {
+  const rows = prices?.funds[p.ticker] ?? [], now = priceNow({ rows, live: prices?.live[p.ticker] }), year = rangeStats(rangeRows(rows, 366));
+  return {
   title: p.label ? `${p.ticker} ${p.label}` : p.ticker,
+  lead: prices && rows.length ? priceLead({ name: p.ticker, rows, now, when: now ? whenText(now, prices.today) : '', buys: prices.buys, ticker: p.ticker, average: p.shares > 0 ? p.avg_price : null }) : null,
   inputs: /** @type {Array<[string, string] | false>} */ ([
+    year != null && ['1-year high', usd(year.high)], year != null && ['1-year low', usd(year.low)],
     ['Shares', shares(p.shares)], [`Price on ${day(asOf)}`, usd(p.price, 4)], ['Value', usd(p.value)],
     ['Invested', usd(p.invested)], p.shares > 0 && ['Average cost', usd(p.avg_price, 4)], p.shares > 0 && ['Gain', gainText(p.gain, p.gain_pct)],
     ['Weight', weight(p.weight)], ['Target', weight(p.target)], ['Gap', gapText(p.gap_usd)],
     p.month != null && ['One-month change', percent(p.month)], p.quarter != null && ['Three-month change', percent(p.quarter)], ['Status', p.status],
   ]),
   rule: 'funds',
-});
+  };
+};
 
 /**
  * @param {object} o
@@ -46,9 +70,10 @@ const fundBehind = (p, asOf) => ({
  * @param {ReturnType<typeof valueSeries>} o.series
  * @param {(ticker: string) => Node | null} o.pill
  * @param {SleeveLabel[] | null} [o.families]  the sleeves' keys and labels, in the order the result gives them
+ * @param {PriceData | null} [o.prices]  for the price lines, the charts and the S&P 500 card
  * @returns {HTMLElement}
  */
-export function portfolioView({ result, asOf, series, pill, families }) {
+export function portfolioView({ result, asOf, series, pill, families, prices = null }) {
   if (!result) return h('section', { 'data-view': 'portfolio' }, h('h2', { class: 'screen-title', text: 'Portfolio' }), h('p', { text: 'The data has not been loaded on this phone yet.' }));
   const summary = result.summary[0], facts = result.proj_facts[0], up = summary.gain >= 0;
   const hero = h('span', { class: 't-hero' });
@@ -57,7 +82,21 @@ export function portfolioView({ result, asOf, series, pill, families }) {
   const first = series.points[0], lastPoint = series.points[series.points.length - 1];
   const { rows } = familyRows(result, families);
   /** @param {Position} p @param {string} [alone] the family's name, when this is its one fund */
-  const card = (p, alone) => fundCard({ p, pill: pill(p.ticker), scale, behind: () => fundBehind(p, asOf), alone });
+  const card = (p, alone) => fundCard({
+    p, pill: pill(p.ticker), scale, behind: () => fundBehind(p, asOf, prices), alone,
+    price: prices ? priceText(priceNow({ rows: prices.funds[p.ticker] ?? [], live: prices.live[p.ticker] }), prices.today) : undefined,
+  });
+  const spxRows = prices?.spx?.series ?? [], spxNow = prices ? priceNow({ rows: spxRows, live: prices.live.SPX }) : null;
+  const record = prices?.spx?.record ?? null, below = spxNow && record ? (spxNow.price / record - 1) * 100 : null;
+  const spxCard = prices && spxNow && h('section', { class: 'card market-card', 'data-market': 'spx', 'aria-label': 'S&P 500' },
+    figure([h('span', { class: 'market-name', text: 'S&P 500' }), h('strong', { class: 'market-price', text: usd(spxNow.price) }),
+      h('span', { class: 'quiet small', text: [spxNow.change != null && `${percent(spxNow.change)} ${spxNow.source === 'live' ? 'today' : 'on the day'}`, below != null && below < 0 && `${Math.abs(below).toFixed(1)}% below its record`].filter(Boolean).join(' · ') })],
+    () => ({
+      title: 'S&P 500',
+      lead: priceLead({ name: 'S&P 500', rows: spxRows, now: spxNow, when: whenText(spxNow, prices.today) }),
+      inputs: [[spxNow.source === 'live' ? 'Live price' : `Close on ${day(spxNow.date)}`, usd(spxNow.price)], record != null && ['Record', usd(record)], below != null && ['Against its record', percent(below)]],
+      rule: 'mood',
+    }), { class: 'market-button', label: `S&P 500, ${usd(spxNow.price)}` }));
   // The families (B, 13 Dec 2026): each sleeve a band in its own color, with its funds under it; a fund whose sleeve
   // is none of the three comes after them.
   const grouped = new Set(rows.map((r) => r.key)), loose = result.positions.filter((p) => !grouped.has(p.sleeve));
@@ -95,6 +134,8 @@ export function portfolioView({ result, asOf, series, pill, families }) {
       h('p', { class: 'quiet small', text: `A mark for each purchase. The dashed line is the ${usd(lastPoint.putIn, 0)} put in.` }))),
 
     lists,
+
+    spxCard,
 
     result.projection.length > 1 && facts && h('section', { class: 'card chart-block' },
       h('h3', { text: `${facts.years}-year projection` }),

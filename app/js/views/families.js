@@ -167,9 +167,10 @@ export function familyHead(r, scale) {
  * @param {number} o.scale
  * @param {() => Behind} o.behind
  * @param {string} [o.alone]  the family's name, when this is its one fund
+ * @param {string} [o.price]  the fund's price now and its change, in words (B, 16 Dec 2026)
  * @returns {HTMLElement}
  */
-export function fundCard({ p, pill, scale, behind, alone }) {
+export function fundCard({ p, pill, scale, behind, alone, price }) {
   const gap = gapText(p.gap_usd), owned = p.shares > 0, up = (p.gain ?? 0) >= 0, whole = alone === undefined;
   const label = p.label && (whole || p.label.trim().toLowerCase() !== alone.trim().toLowerCase()) ? p.label : null;
   return h('li', { class: 'fund-card', 'data-row': p.ticker, 'data-holding': p.ticker, 'data-family': familyName(p.sleeve), 'data-owned': owned ? '' : null, 'data-alone': whole ? null : '', vars: familyVars(p.sleeve) },
@@ -178,7 +179,8 @@ export function fundCard({ p, pill, scale, behind, alone }) {
         h('span', { class: 'fund-id' }, pill,
           h('span', { class: 'fund-names' },
             label ? h('span', { class: 'fund-label', text: label }) : null,
-            owned && h('span', { class: 'fund-shares', 'data-extra': '', text: `${shares(p.shares)} ${p.shares === 1 ? 'share' : 'shares'}` }))),
+            owned && h('span', { class: 'fund-shares', 'data-extra': '', text: `${shares(p.shares)} ${p.shares === 1 ? 'share' : 'shares'}` }),
+            price && h('span', { class: 'fund-price', 'data-price': '', text: price }))),
         h('span', { class: 'fund-money' },
           owned ? h('strong', { 'data-value': '', text: usd(p.value) }) : h('span', { class: 'quiet', 'data-extra': '', text: 'Not bought yet' }),
           owned && p.gain != null && h('span', { class: up ? 'move gain' : 'move loss', 'data-gain': '' }, arrow(up ? 'up' : 'down'), gainText(p.gain, p.gain_pct)))),
