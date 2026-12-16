@@ -720,10 +720,11 @@ test.describe('the light color scheme', () => {
     const move = value.locator('[data-fact="gain"]');
     expect((await style(move)).color).toBe(/gain/.test(String(await move.getAttribute('class'))) ? 'rgb(52, 211, 153)' : 'rgb(248, 113, 113)');
     expect(await value.locator('.chart-line').first().evaluate((el) => getComputedStyle(el).stroke)).toBe('rgb(201, 206, 216)');
-    // one ink object: the projection is a white card on the darker page
+    // one ink object: the S&P 500 card (16 Dec 2026) and the projection are white cards on the darker page
     const cards = page.locator('[data-view="portfolio"] > section.card');
-    expect(await cards.count()).toBe(2);
-    expect((await style(cards.nth(1))).background).toBe('rgb(255, 255, 255)');
+    expect(await cards.count()).toBe(3);
+    await expect(cards.nth(1)).toHaveAttribute('data-market', 'spx');
+    for (const i of [1, 2]) expect((await style(cards.nth(i))).background).toBe('rgb(255, 255, 255)');
     expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(237, 239, 243)');
     // a fund's bar is its family's color, with the target an ink line across it
     const row = page.locator('[data-view="portfolio"] [data-holding][data-family="core"]').first();
