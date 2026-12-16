@@ -6,7 +6,7 @@
  *
  * @module job/fetch-prices
  */
-import { addDays, expectedCloseDate, previousTradingDay } from './calendar.js';
+import { addDays, expectedCloseDate, localParts, previousTradingDay } from './calendar.js';
 import { mergeSeries, splitFactor, appendBars, changedDates, trimDays } from './series.js';
 import { ProviderError } from './providers/http.js';
 
@@ -31,6 +31,20 @@ const OVERLAP_DAYS = 10;       // read again, to see changed values and splits
  * @property {{ series: PriceRow[], record: number }} spx
  * @property {Record<string, Array<[string, number]>>} crossCheck
  */
+
+/** From this New York time the S&P 500's day is over. Its market closes at 16:00. */
+export const INDEX_CLOSE_READY = '16:00';
+
+/**
+ * The last day of the S&P 500 a run at this moment may store: New York's date from its close, else the day before.
+ * The source gives the index's day while New York still trades, and that unfinished bar must not be stored.
+ * @param {Date | string | number} now
+ * @returns {string}
+ */
+export function lastIndexDay(now) {
+  const { date, time } = localParts(now, 'America/New_York');
+  return time >= INDEX_CLOSE_READY ? date : addDays(date, -1);
+}
 
 /** @typedef {{ symbol: string, date: string, close: number, previousClose: number }} Held */
 /** @typedef {{ symbol: string, date: string, reason: 'cross-check' | 'bar-changed', close?: number, closeB?: number }} Review */
@@ -173,14 +187,17 @@ export async function fetchPrices({ plan, holidays, now, primary, cross, prices,
     const backfill = !stored(symbol).length;
     const yearAgo = addDays(expected, -HISTORY_DAYS);
     const from = backfill ? yearAgo : addDays(lastDate(symbol), -OVERLAP_DAYS);
-    let days = await ask(symbol, () => primary.fetchDaily(symbol, from, expected));
+    const indexDay = lastIndexDay(now);
+    const to = symbol === 'SPX' && indexDay < expected ? indexDay : expected;
+    if (to !== expected) log(`${symbol}: ${expected} is not over in New York yet, so the index is asked up to ${to}`);
+    let days = await ask(symbol, () => primary.fetchDaily(symbol, from, to));
     if (days == null) continue;
     let old = stored(symbol);
     let trusted = '';
     const factor = splitFactor(old, days);
     if (factor != null) {
       log(`${symbol}: split seen, reading the whole year again`);
-      days = await ask(symbol, () => primary.fetchDaily(symbol, yearAgo, expected));
+      days = await ask(symbol, () => primary.fetchDaily(symbol, yearAgo, to));
       if (days == null) continue;
       const first = days[0]?.date ?? '';
       // The stored days were judged when they arrived. Re-reading them adjusted is not a new move.

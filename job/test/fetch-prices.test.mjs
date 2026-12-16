@@ -1,7 +1,7 @@
 // The fetch run end to end on the mock provider and made-up funds.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fetchPrices, alertBlocked } from '../fetch-prices.js';
+import { fetchPrices, alertBlocked, lastIndexDay } from '../fetch-prices.js';
 import { problems } from '../schema.js';
 import { run, market, withClose, PLAN, series } from './helpers.mjs';
 
@@ -178,6 +178,36 @@ test('the S&P 500 record is raised by a higher close and never lowered', async (
   assert.equal(low.prices.spx.record, 5500, 'the stored record stands while closes are below it');
   const high = await run({ now: WED, bars: { ...market('2027-03-03'), SPX: series('2026-01-02', '2027-03-03', 5600) } });
   assert.equal(high.prices.spx.record, high.prices.spx.series.at(-1)?.[2]);
+});
+
+test('the S&P 500 day waits for the New York close: a late run stores the funds\' day, not the index\'s unfinished one', async () => {
+  const first = await run({ now: WED, bars: market('2027-03-03') });
+  // Thursday at 17:57 London is 12:57 in New York. The source already gives the index's day, unfinished, above the
+  // stored record of 5500.
+  const trading = { ...market('2027-03-04'), SPX: withClose(market('2027-03-04').SPX, '2027-03-04', 5510) };
+  const early = await run({ now: '2027-03-04T17:57:00Z', bars: trading, last: first });
+  assert.equal(last(early, 'DEMA')?.[0], '2027-03-04');
+  assert.equal(early.prices.spx.series.at(-1)?.[0], '2027-03-03');
+  assert.equal(early.bars.SPX.at(-1)?.[0], '2027-03-03');
+  assert.equal(early.prices.spx.record, 5500, 'an unfinished close does not raise the record');
+  assert.ok(early.log.includes('SPX: 2027-03-04 is not over in New York yet, so the index is asked up to 2027-03-03'));
+  assert.deepEqual([early.state.stale, early.state.review], [[], []]);
+  // At 16:00 New York the finished day is stored once, and nothing goes under review.
+  const done = await run({ now: '2027-03-04T21:00:00Z', bars: market('2027-03-04'), last: early });
+  assert.equal(done.prices.spx.series.at(-1)?.[0], '2027-03-04');
+  assert.equal(done.bars.SPX.filter((b) => b[0] === '2027-03-04').length, 1);
+  assert.deepEqual(done.state.review, []);
+  assert.equal(done.prices.spx.record, 5500);
+});
+
+test('the S&P 500 day counts from 16:00 New York, in winter, in summer and in the weeks the two clocks differ', () => {
+  for (const [now, day] of [
+    ['2027-03-04T20:59:59Z', '2027-03-03'], ['2027-03-04T21:00:00Z', '2027-03-04'], ['2027-03-04T21:00:59Z', '2027-03-04'],
+    ['2027-03-04T21:10:00Z', '2027-03-04'],                                            // the night run, ten minutes after
+    ['2027-03-16T19:59:30Z', '2027-03-15'], ['2027-03-16T20:00:30Z', '2027-03-16'],    // New York on summer time, London not
+    ['2027-06-09T19:59:59Z', '2027-06-08'], ['2027-06-09T20:00:00Z', '2027-06-09'],
+    ['2027-03-05T02:40:00Z', '2027-03-04'],                                            // the morning run: New York's evening
+  ]) assert.equal(lastIndexDay(now), day, now);
 });
 
 test('cross-check: closes more than 0.5% apart mark the fund for review; 0.5% does not', async () => {
