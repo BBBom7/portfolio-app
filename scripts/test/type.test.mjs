@@ -130,7 +130,7 @@ test('every weight is one of the plan\'s three, but for the ticker in a pill', (
 // Sentence case for headings and labels, as on the design canvas; Title Case only on buttons and tabs (decided
 // 12 Dec 2026). "Add to Home Screen" is the iPhone's own name for its command and keeps its capitals.
 test('headings, fact labels and sheet titles are in sentence case', () => {
-  const OWN_NAMES = /\b(?:CapitalOS|GitHub|TradingView|Home Screen|IBKR|Face ID|Muscat|London|iPhone|Apple Passwords|S&P|RULES\.md|January|February|March|April|May|June|July|August|September|October|November|December)\b/g;
+  const OWN_NAMES = /\b(?:CapitalOS|GitHub|Home Screen|IBKR|Face ID|Muscat|London|iPhone|Apple Passwords|S&P|RULES\.md|January|February|March|April|May|June|July|August|September|October|November|December)\b/g;
   const views = ['app.js', 'main.js', 'install.js', ...readdirSync(join(REPO, 'app/js/views')).map((f) => `views/${f}`)];
   let found = 0;
   for (const file of views) {

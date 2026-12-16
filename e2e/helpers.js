@@ -46,8 +46,6 @@ export const test = base.extend(/** @type {any} */ ({
       if (res === 'stall') return; // a connection that hangs: the request is never answered
       await route.fulfill({ status: res.status, body: res.body, headers: { ...res.headers, 'access-control-allow-origin': '*', 'access-control-expose-headers': 'ETag' } });
     });
-    // TradingView's live price panel (16 Dec 2026): a stand-in page answers for its address, so no test reaches it.
-    await context.route('https://www.tradingview-widget.com/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>stand-in</title>' }));
     await use(fake);
     // One writer per file: whatever the test did, the phone wrote nothing but its own three files, the purchases,
     // its settings (data/prefs.json, from Phase 4) and its alert subscription (data/push.json, from Phase 5). The only other write-shaped request is the token check's
@@ -71,8 +69,7 @@ export const test = base.extend(/** @type {any} */ ({
     await use(seen);
     expect(pageProblems(seen.problems, { browserName }), 'page errors or blocked content').toEqual([]);
     // A test that stands in for another host names it in seen.expected; none does today, and no other host is ever asked.
-    // TradingView's panel address is answered by a stand-in (see the github fixture), so it is allowed here.
-    for (const host of seen.hosts) expect(['api.github.com', SITE_HOST, 'www.tradingview-widget.com', ...seen.expected], `a request went to ${host}`).toContain(host);
+    for (const host of seen.hosts) expect(['api.github.com', SITE_HOST, ...seen.expected], `a request went to ${host}`).toContain(host);
     // The host's name is not proof: the stand-in and the real GitHub share it. Every answer received from
     // api.github.com must be one the stand-in gave, in every browser.
     expect(notFromStandIn(seen.answers, github.log), 'answers from api.github.com that the stand-in did not give: a request left the test').toEqual([]);

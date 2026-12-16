@@ -480,7 +480,3 @@ button.card-action { border-color: var(--card-action); border-radius: var(--r-bu
 @media (prefers-reduced-motion: reduce) {
   .mix[data-grow] .mix-bar, .mix[data-grow] .mix-bar[data-mix="target"] { animation: none; }
 }
-
-/* Live prices (16 Dec 2026): TradingView's quotes panel in a frame, sized to its rows. */
-.live-panel { margin-top: var(--space-5); }
-.live-panel iframe { display: block; width: 100%; height: var(--live-height, 320px); border: 0; border-radius: var(--r-card); background: transparent; }

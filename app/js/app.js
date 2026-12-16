@@ -34,7 +34,6 @@ import { activityView, purchaseForm } from './views/activity.js';
 import { infoView } from './views/info.js';
 import { ordersView } from './views/tickets.js';
 import { pill } from './views/pill.js';
-import { livePanel } from './views/live.js';
 import { tabLinks } from './views/tabbar.js';
 import { icon } from './views/icons.js';
 import { openSheet, closeSheets, sheets } from './views/sheet.js';
@@ -110,9 +109,6 @@ export function createApp(root) {
   const route = () => { const at = location.hash.replace(/^#/, '') || 'today'; return MOVED[at] ?? at; };
   sheets.host = root;   // a sheet lives inside the app's root, so it is covered and cleared with everything else
 
-  /** The colors in use now, for TradingView's panel. @returns {'dark' | 'light'} */
-  const scheme = () => (document.documentElement.dataset.scheme === 'light' ? 'light' : 'dark');
-
   /** @param {Session} s */
   const buysOf = (s) => applyOps(/** @type {StoredBuy[]} */ (s.files.buys ?? []), s.queue);
 
@@ -180,7 +176,6 @@ export function createApp(root) {
         close: (ticker) => s.files.prices?.funds?.[ticker]?.at(-1)?.[2] ?? null,
         filled: mine().map((b) => /** @type {Order} */ ({ ticker: b.ticker, label: labels[b.ticker], shares: Number(b.shares), price: Number(b.price), limit: Number(b.price), cost: Number(b.shares) * Number(b.price) })),
         pill: pillOf(s),
-        live: s.demo ? null : livePanel({ tickers: compute(s.files, buysOf(s), now()).result.buy_plan.map((x) => x.ticker), scheme: scheme(), index: false, id: 'orders' }),
         onFilled: (order) => change({ type: 'put', buy: { id: newId(), date: action.today_iso, ticker: order.ticker, shares: order.shares, price: order.limit, fee: action.fee_usd, how: 'filled' } }, true),
         onUnfilled: async (ticker) => { const b = mine().find((x) => x.ticker === ticker); if (b?.id) await change({ type: 'delete', id: b.id }, true); },
         // Leaving for the purchase closes the sheet: a change of screen always does.
@@ -226,8 +221,7 @@ export function createApp(root) {
         turnOnAlerts: () => { void turnOnAlerts(); }, addToCalendar,
       });
     }
-    const live = s.demo ? null : livePanel({ tickers: (s.files.plan ?? []).map((/** @type {{ ticker: string }} */ p) => p.ticker), scheme: scheme(), index: true, id: 'today' });
-    return todayView({ result: s.result, asOf, holidays: HOLIDAYS, now: now(), series: s.series, moves: moves(s.series), pill: pills, onSeeOrders: (opener) => seeOrders(s, opener), families: s.files.sleeves ?? null, live });
+    return todayView({ result: s.result, asOf, holidays: HOLIDAYS, now: now(), series: s.series, moves: moves(s.series), pill: pills, onSeeOrders: (opener) => seeOrders(s, opener), families: s.files.sleeves ?? null });
   }
 
   /** Draws the open app. A form in use is left alone unless `all` is set. @param {boolean} [all] */
