@@ -353,6 +353,8 @@ Example, with made-up closes: the value is $1,120 on Friday the 5th and $1,690 o
 
 Tests: "the day's move and the month's move are what the value changed by, less what was paid in"; "a purchase on the last day is not counted as a gain"; "the week's move" (three tests); "the week crosses a month end"; "the value line".
 
+**What Today calls them** (decided December 16, 2026). Both moves end on the latest stored close, so the day's move says "today" only when that close is dated today in Muscat, and names the close otherwise: "on 15 Dec". The month's move says "this month" only when the close is in today's month, and names the close's month otherwise: "in December". The sheet behind each figure is titled with the same words. Example, with made-up figures: on Saturday, January 2, with December 31 the latest close, Today says "+$5.00 on 31 Dec" and "−$80.00 in December". The tests are in [views.test.js](app/test/views.test.js): "the day's move says "today" when its close is dated today"; "over a weekend"; "on a London holiday"; "from the 1st to the 3rd"; "on the 1st to the 3rd"; "at year end"; "every month is named in full".
+
 ## 13. Alert delivery
 
 Code: [job/alerts.js](job/alerts.js), [job/webpush.js](job/webpush.js), [job/weekly.mjs](job/weekly.mjs). Tests: [job/test/](job/test/). Decided December 12 to 15, 2026. These rules belong to the jobs, not the engine.
@@ -395,3 +397,4 @@ Rule changes since the carry-over, each with the date it was decided.
 | December 15, 2026 | 11. Prices and validation | **Only the cross-check stops an alert.** A revised bar no longer says a fund's alert is held back, on the Dips screen or the rule sheet. The job already worked this way. Before: the app said any review stopped it. |
 | December 15, 2026 | 12. Value moves | **New rule.** The day's, the month's and now the week's move, moved from the app into the engine. The calculation is unchanged. |
 | December 15, 2026 | 13. Alert delivery | **New rule.** How the jobs send, what counts as used, and what an ended subscription does. |
+| December 16, 2026 | 12. Value moves | **What Today calls them.** "today" and "this month" are said only while they are true; otherwise the close's date and the month's name. The calculation is unchanged. Before: always "today" and "this month". |

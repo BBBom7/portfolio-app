@@ -8,7 +8,9 @@ import { FAMILY, familyName, familyVars, familyRows } from '../js/views/families
 import { extraLine, noExtraReason, stepsLine } from '../js/views/gauge.js';
 import { newOrderLine, noOrderLine, footerLine } from '../js/views/tickets.js';
 import { valueBox, VALUE_LINE_DAYS } from '../js/views/charts.js';
+import { moveOver } from '../js/views/today.js';
 import { linePath } from '../js/chart.js';
+import { moves } from '../../engine/index.js';
 
 test('a sheet let go closes when it is more than 30% of the way down, or flicked down, and otherwise goes back', () => {
   assert.equal(settle({ dy: 0, vy: 0, height: 600 }), 'stay');
@@ -173,4 +175,63 @@ test('the families come from the result: each sleeve\'s weight, target and gap, 
   assert.deepEqual(empty.rows.map((r) => r.gapUsd), [null, null, null]);
   assert.equal(empty.other, null);
   assert.deepEqual(empty.rows.map((r) => r.key), ['Core', 'Growth', 'Theme']);   // the engine's own order when no labels are given
+});
+
+// Today's two moves (rule 12; B, 16 Dec 2026): both end on the latest stored close, so "today" and "this month"
+// are said only while that close is today's and this month's.
+/**
+ * The two labels on a date, when these are the stored closes.
+ * @param {string} today
+ * @param {string[]} closes
+ */
+const labels = (today, closes) => {
+  const m = moves({ points: closes.map((date) => ({ date, value: 100, putIn: 0 })), purchases: [] });
+  return [m.day && moveOver('day', m.day.to, today), m.month && moveOver('month', m.month.to, today)];
+};
+
+test('the day\'s move says "today" when its close is dated today, and names the close from the next morning', () => {
+  const closes = ['2026-11-30', '2026-12-15', '2026-12-16'];
+  assert.deepEqual(labels('2026-12-16', closes), ['today', 'this month']);
+  assert.deepEqual(labels('2026-12-17', closes), ['on 16 Dec', 'this month']);
+});
+
+test('over a weekend the day\'s move names Friday\'s close, and on Monday until Monday\'s close arrives', () => {
+  const closes = ['2026-11-30', '2026-12-17', '2026-12-18'];
+  for (const today of ['2026-12-19', '2026-12-20', '2026-12-21']) assert.deepEqual(labels(today, closes), ['on 18 Dec', 'this month'], today);
+  assert.deepEqual(labels('2026-12-21', [...closes, '2026-12-21']), ['today', 'this month']);
+});
+
+test('on a London holiday the day\'s move names the last session\'s close', () => {
+  // Christmas Day, the weekend after it, and the Monday given for Boxing Day
+  const closes = ['2026-11-30', '2026-12-23', '2026-12-24'];
+  for (const today of ['2026-12-25', '2026-12-26', '2026-12-27', '2026-12-28']) assert.deepEqual(labels(today, closes), ['on 24 Dec', 'this month'], today);
+});
+
+test('from the 1st to the 3rd, a month with no close yet names the month before', () => {
+  // January 2027 opens on a holiday and a weekend: its first close is Monday the 4th
+  const closes = ['2026-11-30', '2026-12-30', '2026-12-31'];
+  for (const today of ['2027-01-01', '2027-01-02', '2027-01-03']) assert.deepEqual(labels(today, closes), ['on 31 Dec', 'in December'], today);
+  assert.deepEqual(labels('2027-01-04', closes), ['on 31 Dec', 'in December'], 'the morning of the 4th');
+  assert.deepEqual(labels('2027-01-04', [...closes, '2027-01-04']), ['today', 'this month'], 'once the close of the 4th is in');
+});
+
+test('on the 1st to the 3rd, a month is "this month" from its first close on', () => {
+  // February 2027 opens on a Monday, so the 1st has a close of its own
+  const january = ['2026-12-31', '2027-01-28', '2027-01-29'];
+  assert.deepEqual(labels('2027-02-01', january), ['on 29 Jan', 'in January'], 'the morning of the 1st');
+  assert.deepEqual(labels('2027-02-01', [...january, '2027-02-01']), ['today', 'this month'], 'the evening of the 1st');
+  assert.deepEqual(labels('2027-02-02', [...january, '2027-02-01']), ['on 01 Feb', 'this month']);
+  assert.deepEqual(labels('2027-02-03', [...january, '2027-02-01', '2027-02-02']), ['on 02 Feb', 'this month']);
+});
+
+test('at year end the dates are compared with their year: the same day or month of another year is not today\'s', () => {
+  assert.equal(moveOver('day', '2026-12-16', '2027-12-16'), 'on 16 Dec');
+  assert.equal(moveOver('month', '2026-12-31', '2027-12-01'), 'in December');
+  assert.equal(moveOver('month', '2026-12-01', '2026-12-31'), 'this month');
+  assert.equal(moveOver('month', '2026-12-31', '2027-01-01'), 'in December');
+});
+
+test('every month is named in full', () => {
+  const names = Array.from({ length: 12 }, (_, i) => moveOver('month', `2026-${String(i + 1).padStart(2, '0')}-15`, '2027-06-15'));
+  assert.deepEqual(names, ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'].map((m) => `in ${m}`));
 });

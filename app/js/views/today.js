@@ -119,15 +119,29 @@ function ordersFoot(total, { title, id, note }) {
 }
 
 /**
+ * What a move is over, in the words after its amount. A move ends on the latest stored close, which is often not
+ * today's and, in a month's first days, not this month's, so "today" and "this month" are said only while they are
+ * true (rule 12; B, 16 Dec 2026).
+ * @param {'day' | 'month'} span
+ * @param {string} to     YYYY-MM-DD, the close the move ends on
+ * @param {string} today  YYYY-MM-DD, the date the engine calls today
+ * @returns {string} "today" or "on 15 Dec"; "this month" or "in December"
+ */
+export function moveOver(span, to, today) {
+  if (span === 'day') return to === today ? 'today' : `on ${dayShort(to)}`;
+  return to.slice(0, 7) === today.slice(0, 7) ? 'this month' : `in ${MONTHS[Number(to.slice(5, 7)) - 1]}`;
+}
+
+/**
  * A move in value, with its sign, an arrow and its color: never color alone.
  * @param {Move} move
- * @param {string} over  "today", "this month"
+ * @param {string} over  from `moveOver`; the sheet's title says the same words
  * @param {string} id
  */
 function moveFigure(move, over, id) {
   const up = move.usd >= 0;
   return figure([arrow(up ? 'up' : 'down'), `${up ? '+' : MINUS}${usd(Math.abs(move.usd))} ${over}`], () => ({
-    title: over === 'today' ? 'Move today' : 'Move this month',
+    title: `Move ${over}`,
     inputs: [
       [`Value on ${day(move.to)}`, usd(move.toValue)], [`Value on ${day(move.from)}`, usd(move.fromValue)],
       ['Paid in since then', usd(move.paidIn)],
@@ -200,7 +214,9 @@ export function todayView({ result, asOf, holidays, now, series, moves, pill, on
           ],
           rule: 'totals',
         }), { class: 'hero-button', label: `Portfolio value, ${usd(summary.total, 0)}` })),
-      (moves.day || moves.month) && h('p', { class: 'moves' }, moves.day && moveFigure(moves.day, 'today', 'move-day'), moves.month && moveFigure(moves.month, 'this month', 'move-month')),
+      (moves.day || moves.month) && h('p', { class: 'moves' },
+        moves.day && moveFigure(moves.day, moveOver('day', moves.day.to, action.today_iso), 'move-day'),
+        moves.month && moveFigure(moves.month, moveOver('month', moves.month.to, action.today_iso), 'move-month')),
       // the line waits for a week of prices, as Portfolio's does (B, 12 Dec 2026)
       !d.buy && last.length >= VALUE_LINE_DAYS && sparkline(last.map((p) => p.value), `Portfolio value from ${day(last[0].date)} to ${day(last[last.length - 1].date)}`),
       !d.buy && last.length >= VALUE_LINE_DAYS && chartSpan(day(last[0].date), day(last[last.length - 1].date))),

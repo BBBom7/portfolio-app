@@ -88,8 +88,9 @@ test.describe('the moves on Today', () => {
   /** The figure as Today writes it. @param {{ usd: number }} m @param {string} over */
   const said = (m, over) => `${m.usd >= 0 ? '+' : MINUS}${usd(Math.abs(m.usd))} ${over}`;
 
-  for (const when of [NOW, BUY_DAY]) {
-    test(`"today" and "this month" are the value's change less what was paid in, as worked out from the data (${when.slice(0, 10)})`, async ({ page }) => {
+  // At both moments the demo's last close is the day before, so the day's move is named by that close's date.
+  for (const { when, close } of [{ when: NOW, close: '09 Feb' }, { when: BUY_DAY, close: '01 Feb' }]) {
+    test(`the day's move and the month's are the value's change less what was paid in, as worked out from the data (${when.slice(0, 10)})`, async ({ page }) => {
       await page.clock.setSystemTime(new Date(when));
       await page.goto('./?demo=1');
       const files = demoFiles(when);
@@ -99,13 +100,13 @@ test.describe('the moves on Today', () => {
       const day = /** @type {NonNullable<typeof m.day>} */ (m.day), month = /** @type {NonNullable<typeof m.month>} */ (m.month);
       expect(day.usd).not.toBe(0);
       expect(month.usd).not.toBe(0);
-      await expect(fact(page, 'move-day')).toHaveText(said(day, 'today'));
+      await expect(fact(page, 'move-day')).toHaveText(said(day, `on ${close}`));
       await expect(fact(page, 'move-month')).toHaveText(said(month, 'this month'));
       await expect(fact(page, 'move-day')).toHaveClass(day.usd >= 0 ? /gain/ : /loss/);
       await expect(fact(page, 'move-month')).toHaveClass(month.usd >= 0 ? /gain/ : /loss/);
 
       // what is behind each: the two values, what was paid in between, and the move
-      for (const [id, mv, title] of /** @type {const} */ ([['move-day', day, 'Move today'], ['move-month', month, 'Move this month']])) {
+      for (const [id, mv, title] of /** @type {const} */ ([['move-day', day, `Move on ${close}`], ['move-month', month, 'Move this month']])) {
         await fact(page, id).click();
         const sheet = dialog(page);
         await expect(sheet).toHaveAccessibleName(title);
@@ -129,12 +130,35 @@ test.describe('the moves on Today', () => {
     const m = moves(valueSeries({ plan: files.plan, prices: files.prices, holdings: files.holdings ?? [], buys: [...files.buys, bought] }));
     const day = /** @type {NonNullable<typeof m.day>} */ (m.day), month = /** @type {NonNullable<typeof m.month>} */ (m.month);
     expect(month.paidIn).toBeCloseTo(bought.shares * bought.price + bought.fee, 6);
-    expect(day.paidIn).toBe(0);   // it landed on the day "today" is told against, so it is in both of its values
-    await expect(fact(page, 'move-day')).toHaveText(said(day, 'today'));
+    expect(day.paidIn).toBe(0);   // it landed on the close the day's move is told against, so it is in both of its values
+    await expect(fact(page, 'move-day')).toHaveText(said(day, 'on 09 Feb'));
     await expect(fact(page, 'move-month')).toHaveText(said(month, 'this month'));
     await fact(page, 'move-month').click();
     await expect(dialog(page).locator('dd').nth(2)).toHaveText(usd(month.paidIn));
   });
+
+  // "today" and "this month" are said only while they are true. The date is the one Today shows, Muscat's; the demo's
+  // prices end at the last London close before the moment.
+  for (const { moment, when, day, month } of [
+    { moment: '2027-02-10T19:55:00Z', when: 'the evening its close arrives, before midnight in Muscat', day: 'today', month: 'this month' },
+    { moment: '2027-02-10T20:05:00Z', when: 'the same close, after midnight in Muscat', day: 'on 10 Feb', month: 'this month' },
+    { moment: '2027-02-13T05:00:00Z', when: 'a Saturday', day: 'on 12 Feb', month: 'this month' },
+    { moment: '2027-01-02T05:00:00Z', when: 'the 2nd of January, before the year has a close', day: 'on 31 Dec', month: 'in December' },
+    { moment: '2027-01-04T18:00:00Z', when: 'the evening of the year\'s first close', day: 'today', month: 'this month' },
+  ]) {
+    test(`on ${when}: "${day}" and "${month}", on the figures and as their sheets' titles`, async ({ page }) => {
+      await page.clock.setSystemTime(new Date(moment));
+      await page.goto('./?demo=1');
+      for (const [id, over] of [['move-day', day], ['move-month', month]]) {
+        await expect(fact(page, id)).toHaveText(new RegExp(`^[+${MINUS}]\\$[\\d,.]+ ${over}$`));
+        await fact(page, id).click();
+        const sheet = dialog(page);
+        await expect(sheet).toHaveAccessibleName(`Move ${over}`);
+        await sheet.getByRole('button', { name: 'Close' }).click();
+        await expect(sheet).toHaveCount(0);
+      }
+    });
+  }
 });
 
 test.describe('figures', () => {
