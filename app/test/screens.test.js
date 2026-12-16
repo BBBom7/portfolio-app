@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { decide, monthAfter, weekdayDate } from '../js/views/today.js';
+import { decide, monthAfter, weekdayDate, nextSession } from '../js/views/today.js';
 import { RULES, ruleAnchor, rulesUrl } from '../js/views/figure.js';
 import { byMonth, purchaseLines } from '../js/views/activity.js';
 import { dayShort } from '../js/format.js';
@@ -23,14 +23,37 @@ test('the decision in words, for each state of the month', () => {
   assert.equal(decide(action({}), [], TOTAL, []).detail, 'No order fits the amount left.');
 });
 
-test('a month that is done looks ahead: next month\'s window and its first buying day', () => {
-  assert.deepEqual(decide(action({ state: 'done' }), [], TOTAL, []), { decision: 'Done for February', detail: 'Next buying day is Monday, 01 Mar 2027.', month: '2027-03', buy: false });
+test('a month that is done looks ahead: the next buying day, and the orders it would place at today\'s prices (B, 16 Dec 2026)', () => {
+  const next = (/** @type {number} */ n) => /** @type {any} */ ({ orders: ORDERS.slice(0, n) });
+  assert.deepEqual(decide(action({ state: 'done' }), [], TOTAL, [], next(2)), { decision: 'Buy on 01 Mar', detail: 'Monday, 01 Mar 2027. At today\u2019s prices, 2 orders to the funds furthest under target.', month: '2027-03', buy: false });
+  assert.equal(decide(action({ state: 'done' }), [], TOTAL, [], next(1)).detail, 'Monday, 01 Mar 2027. At today\u2019s prices, 1 order to the fund furthest under target.');
+  assert.equal(decide(action({ state: 'done' }), [], TOTAL, [], next(0)).detail, 'Monday, 01 Mar 2027. No order fits the monthly amount at today\u2019s prices.');
+  // with no amount to place there is no next buy to size: the day alone
+  assert.deepEqual(decide(action({ state: 'done' }), [], TOTAL, []), { decision: 'Buy on 01 Mar', detail: 'Monday, 01 Mar 2027.', month: '2027-03', buy: false });
   // December is done: the window shown is January's, and New Year's Day is closed
-  assert.deepEqual(decide(action({ state: 'done', ym: '2026-12', today_iso: '2026-12-12' }), [], TOTAL, ['2027-01-01']), { decision: 'Done for December', detail: 'Next buying day is Monday, 04 Jan 2027.', month: '2027-01', buy: false });
+  assert.deepEqual(decide(action({ state: 'done', ym: '2026-12', today_iso: '2026-12-12' }), [], TOTAL, ['2027-01-01'], next(2)), { decision: 'Buy on 04 Jan', detail: 'Monday, 04 Jan 2027. At today\u2019s prices, 2 orders to the funds furthest under target.', month: '2027-01', buy: false });
+  // no session left in next month's window: the month is simply done
+  assert.deepEqual(decide(action({ state: 'done' }), [], TOTAL, ['2027-03-01', '2027-03-02', '2027-03-03', '2027-03-04', '2027-03-05'], next(2)), { decision: 'Done for February', detail: '', month: '2027-03', buy: false });
   assert.equal(monthAfter('2026-12'), '2027-01');
   assert.equal(monthAfter('2027-09'), '2027-10');
   assert.equal(weekdayDate('2027-02-02'), 'Tuesday, 02 Feb 2027');
   assert.equal(weekdayDate('2026-12-12'), 'Saturday, 12 Dec 2026');
+});
+
+test('a day London is closed inside the window: the buy is still due, and the line names the next session (B, 16 Dec 2026)', () => {
+  const closed = 'London is closed today. Next session Monday, 04 Jan 2027.';
+  // Saturday the 2nd, with New Year's Day closed: due, first and part done all point to Monday the 4th
+  assert.deepEqual(decide(action({ ym: '2027-01', today_iso: '2027-01-02' }), ORDERS, TOTAL, ['2027-01-01']), { decision: 'Buy now', detail: closed, month: '2027-01', buy: true });
+  assert.equal(decide(action({ state: 'first', ym: '2027-01', today_iso: '2027-01-01' }), ORDERS, TOTAL, ['2027-01-01']).detail, closed);
+  assert.deepEqual(decide(action({ state: 'partial', ym: '2027-01', today_iso: '2027-01-03', amount_usd: 410 }), ORDERS, TOTAL, ['2027-01-01']).decision, 'Buy the rest');
+  assert.equal(decide(action({ state: 'partial', ym: '2027-01', today_iso: '2027-01-03', amount_usd: 410 }), ORDERS, TOTAL, ['2027-01-01']).detail, closed);
+  // Sunday the 7th: the window has no session left, and the next one is the 8th
+  assert.equal(decide(action({ today_iso: '2027-02-07' }), ORDERS, TOTAL, []).detail, 'London is closed today. Next session Monday, 08 Feb 2027.');
+  // a weekend after the window: the late month keeps its own line
+  assert.equal(decide(action({ state: 'late', today_iso: '2027-02-13' }), ORDERS, TOTAL, []).detail, 'The window closed on the 7th. 2 orders, $986 with fees.');
+  // a day London trades: as before
+  assert.equal(decide(action({ ym: '2027-01', today_iso: '2027-01-04' }), ORDERS, TOTAL, ['2027-01-01']).detail, '2 orders, $986 with fees.');
+  assert.equal(nextSession('2026-12-24', ['2026-12-25', '2026-12-28']), '2026-12-29');
 });
 
 test('every rule a figure links to is a heading in RULES.md, at the address GitHub gives it', () => {

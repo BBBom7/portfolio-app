@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { demoFiles, DEMO_TICKERS } from '../js/demo.js';
-import { compute, buildInputs } from '../js/model.js';
+import { compute, buildInputs, nextBuy } from '../js/model.js';
 import { SCHEMAS, checkFile } from '../js/schemas.js';
 import { memoryStore } from '../js/store.js';
 import { RULES_VERSION, isTradingDay, run } from '../../engine/index.js';
@@ -95,6 +95,22 @@ test('without sleeve labels the sleeve keys are shown; a purchase waiting to syn
   assert.deepEqual(compute(rest, demo.buys, NOW).result.sleeves.map((s) => s.sleeve), ['Core', 'Growth', 'Theme']);
   const more = [...demo.buys, { id: 'x'.repeat(20), date: '2027-02-09', ticker: 'DEMA', shares: 10, price: 90, fee: 2, how: 'manual' }];
   assert.ok(compute(demo, more, NOW).result.summary[0].total > compute(demo, demo.buys, NOW).result.summary[0].total);
+});
+
+test('the next buy is rule 6 for next month\'s amount on today\'s holdings, at the stored closes; a typed ask changes nothing', () => {
+  const demo = demoFiles(NOW);
+  const done = compute(demo, demo.buys, NOW).result;
+  const want = run(buildInputs(demo, demo.buys), { now: NOW, params: { amt: 1000 } });
+  const next = nextBuy(demo, demo.buys, NOW, 1000);
+  assert.ok(next && next.orders.length > 0);
+  assert.deepEqual(next, { orders: want.buy_plan, total: want.order_total[0] });
+  assert.equal(next.total.amount, 1000);
+  // the stored closes only: the asks typed on this month's tickets are not passed in
+  const asked = compute(demo, demo.buys, NOW, { [next.orders[0].ticker]: next.orders[0].price * 2 }).result;
+  assert.notDeepEqual(asked.buy_plan, done.buy_plan);
+  assert.deepEqual(nextBuy(demo, demo.buys, NOW, 1000), next);
+  assert.equal(nextBuy(demo, demo.buys, NOW, 0), null);
+  assert.equal(nextBuy(demo, demo.buys, NOW, Number.NaN), null);
 });
 
 test('the in-memory store used by the demo keeps values apart from what was passed in', async () => {

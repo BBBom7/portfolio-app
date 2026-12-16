@@ -21,7 +21,7 @@ import { liveBlock } from './views/live.js';
 import { localParts } from '../../job/calendar.js';
 import { applyAppearance, asAppearance, rememberedAppearance, followSystem } from './appearance.js';
 import { applyOps, newId } from './merge.js';
-import { compute, canCompute, HOLIDAYS } from './model.js';
+import { compute, canCompute, nextBuy, HOLIDAYS } from './model.js';
 import { demoFiles } from './demo.js';
 import { versionWarnings, tokenStatus, pricesAge } from './checks.js';
 import { watchBackground } from './lock.js';
@@ -232,7 +232,9 @@ export function createApp(root) {
     }
     const lastClose = (/** @type {string} */ ticker) => s.files.prices?.funds?.[ticker]?.at(-1)?.[2] ?? null;
     const live = liveUrl(s) ? liveBlock({ plan: s.files.plan ?? [], prices: s.live.prices, error: s.live.at ? s.live.error : null, close: lastClose, today: londonToday(), pill: pills }) : null;
-    return todayView({ result: s.result, asOf, holidays: HOLIDAYS, now: now(), series: s.series, moves: moves(s.series), pill: pills, onSeeOrders: (opener) => seeOrders(s, opener), families: s.files.sleeves ?? null, live });
+    const done = s.result?.action[0].state === 'done' ? s.result.action[0] : null;
+    const next = done ? nextBuy(s.files, buysOf(s), now(), done.amount_usd) : null;
+    return todayView({ result: s.result, asOf, holidays: HOLIDAYS, now: now(), series: s.series, moves: moves(s.series), pill: pills, onSeeOrders: (opener) => seeOrders(s, opener), families: s.files.sleeves ?? null, live, next });
   }
 
   /** Draws the open app. A form in use is left alone unless `all` is set. @param {boolean} [all] */

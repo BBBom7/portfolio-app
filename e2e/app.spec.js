@@ -636,14 +636,15 @@ test.describe('the buying window', () => {
     expect(boxes[6].right).toBeLessThanOrEqual(393);
   });
 
-  test('once the month is done, next month\'s seven days are drawn: sessions outlined, closed days struck out, the next buying day filled', async ({ page }) => {
+  test('once the month is done, next month\'s seven days are drawn under the next buy: sessions outlined, closed days struck out, the next buying day filled', async ({ page }) => {
     await page.clock.setSystemTime(new Date('2027-02-02T09:00:00Z'));
     await page.goto('./?demo=1');
     await page.getByRole('button', { name: 'See Orders' }).click();
     await page.getByRole('button', { name: 'All Filled' }).click();
     await page.getByRole('button', { name: 'Close' }).click();
-    await expect(fact(page, 'state')).toHaveText('Done for February');
-    await expect(page.locator('.decision-detail')).toHaveText('Next buying day is Monday, 01 Mar 2027.');
+    // B, 16 Dec 2026: the next buy in place of "Done for February"
+    await expect(fact(page, 'state')).toHaveText('Buy on 01 Mar');
+    await expect(page.locator('.decision-detail')).toHaveText(/^Monday, 01 Mar 2027\. At today\u2019s prices, \d+ orders? to the funds? furthest under target\.$/);
     await expect(page.locator('.decision-date')).toHaveText('Tuesday, 02 Feb 2027');
     await expect(page.locator('[data-window]')).toHaveAttribute('data-window', '2027-03');
     expect(await kinds(page)).toEqual(['next', 'open', 'open', 'open', 'open', 'closed', 'closed']);

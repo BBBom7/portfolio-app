@@ -2,7 +2,7 @@
 // the month's orders marked filled from the sheet, and the deferred minors M2 and M8.
 import { test, expect, app, setUp, unlock, setHidden, choosePassphrase, enterToken, addPurchase, demo, VALUE, NOW, TOKEN } from './helpers.js';
 import { demoFiles } from '../app/js/demo.js';
-import { compute } from '../app/js/model.js';
+import { compute, nextBuy } from '../app/js/model.js';
 import { usd, weight, day as dayWords } from '../app/js/format.js';
 import { moves, valueSeries } from '../engine/index.js';
 
@@ -235,7 +235,7 @@ test.describe('the month\'s orders', () => {
     await sheet.getByRole('button', { name: 'All Filled' }).click();
     await expect.poll(() => (/** @type {any[]} */ (github.file('data/buys.json'))).filter((b) => b.date === '2027-02-02' && b.how === 'filled').length).toBe(orders.length);
     await sheet.getByRole('button', { name: 'Close' }).click();
-    await expect(fact(page, 'state')).toHaveText('Done for February');
+    await expect(fact(page, 'state')).toHaveText('Buy on 01 Mar');
     await expect(page.locator('[data-order]')).toHaveCount(0);
     await tab(page, 'Activity').click();
     await expect(page.locator('[data-month="2027-02"] [data-purchase]')).toHaveCount(orders.length);
@@ -488,8 +488,9 @@ test.describe('the buying session', () => {
     await page.getByRole('button', { name: 'See Orders' }).click();
     await page.getByRole('button', { name: 'All Filled' }).click();
     await page.getByRole('button', { name: 'Close' }).click();
-    await expect(fact(page, 'state')).toHaveText('Done for February');
-    await expect(caption(page)).toHaveText('March. London is closed on the weekend.');
+    await expect(fact(page, 'state')).toHaveText('Buy on 01 Mar');
+    // the next buy's card says the day and the orders: the marks go without their caption (B, 16 Dec 2026)
+    await expect(caption(page)).toHaveCount(0);
 
     // 10 Feb, a Wednesday with London open, but the window closed on the 7th: the late month shows no session
     await page.clock.setSystemTime(new Date('2027-02-10T15:00:00Z'));
@@ -655,7 +656,7 @@ test.describe('the light color scheme', () => {
     await page.getByRole('button', { name: 'See Orders' }).click();
     await page.getByRole('button', { name: 'All Filled' }).click();
     await page.getByRole('button', { name: 'Close' }).click();
-    await expect(page.locator('[data-fact="state"]')).toHaveText('Done for February');
+    await expect(page.locator('[data-fact="state"]')).toHaveText('Buy on 01 Mar');
   }
 
   test('on a day with no buy due the decision header is the ink card, with the window drawn in brass as the dark scheme draws it (B\'s choice B)', async ({ page }) => {
@@ -674,7 +675,7 @@ test.describe('the light color scheme', () => {
     // next month's window: the next buying day brass with an ink number, sessions to come outlined in brass
     expect(await style(header.locator('.daymarks [data-kind="next"] .daymark'))).toMatchObject({ background: BRASS, color: 'rgb(10, 13, 19)' });
     expect((await style(header.locator('.daymarks [data-kind="open"] .daymark').first())).border).toBe(BRASS);
-    expect((await style(header.locator('.window-caption'))).color).toBe('rgb(154, 163, 178)');
+    expect((await style(header.locator('.orders-foot .quiet').first())).color).toBe('rgb(154, 163, 178)');
     // one ink object: there are no orders today, and the rest of the page stays light
     await expect(page.locator('.orders-card')).toHaveCount(0);
     expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(237, 239, 243)');
@@ -694,7 +695,8 @@ test.describe('the light color scheme', () => {
     await doneForTheMonth(page);
     const header = page.locator('header.decision.ink-card');
     await expect(header.locator('.decision-date')).toHaveText('Wednesday, 10 Feb 2027');
-    for (const part of [header.locator('.decision-date'), header.locator('.decision-meta .t-caption')]) {
+    await expect(header.locator('[data-fact="state"]')).toHaveText('Buy on 01 Mar');
+    for (const part of [header.locator('.decision-date'), header.locator('.decision-meta .t-caption'), header.locator('[data-fact="state"]')]) {
       // the lines the text itself takes: one box per line, with the boxes of one line merged by their top
       const lines = await part.evaluate((el) => { const r = document.createRange(); r.selectNodeContents(el); return new Set([...r.getClientRects()].map((b) => Math.round(b.top))).size; });
       expect(lines, await part.innerText()).toBe(1);
@@ -872,18 +874,64 @@ test.describe('the light color scheme', () => {
     await expect(page.locator('.mix[data-grow]')).toHaveCount(0);
   });
 
-  test('Today\'s mix on a done month (B, 13 Dec 2026): the open dips come first, still on the first screen, and the mix last', async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await openToday(page, 'light');
-    await doneForTheMonth(page);
-    const today = page.locator('[data-view="today"]');
-    expect(await today.locator(':scope > section').evaluateAll((els) => els.map((el) => el.className))).toEqual(['value-block', 'dips-block', 'mix-block']);
-    await expect(today.locator('.dips-block .dip-card').first()).toBeVisible();
-    // the dips' heading and the top of their first card show before any scrolling, above the tab bar
-    const bar = /** @type {{ y: number }} */ (await page.getByRole('navigation', { name: 'Main' }).boundingBox());
-    const card = /** @type {{ y: number }} */ (await today.locator('.dip-card').first().boundingBox());
-    expect(card.y).toBeLessThan(bar.y);
+  test('once the month is done, the card shows the next buy (B, 16 Dec 2026): the engine\'s orders for next month\'s amount at today\'s prices, each opening its inputs, and no button', async ({ page }) => {
+    await page.clock.setSystemTime(new Date(BUY_DAY));
+    await page.goto('./?demo=1');
+    const files = demoFiles(BUY_DAY), now = compute(files, files.buys, BUY_DAY).result;
+    await page.getByRole('button', { name: 'See Orders' }).click();
+    await page.getByRole('button', { name: 'All Filled' }).click();
+    await page.getByRole('button', { name: 'Close' }).click();
+    // what the app records for "All Filled", and the engine's next buy on those holdings
+    const action = now.action[0];
+    const buys = [...files.buys, ...now.buy_plan.map((o, i) => ({ id: `filled${i}`, date: action.today_iso, ticker: o.ticker, shares: o.shares, price: o.limit, fee: action.fee_usd, how: 'filled' }))];
+    const done = compute(files, buys, BUY_DAY).result.action[0];
+    expect(done.state).toBe('done');
+    const next = /** @type {NonNullable<ReturnType<typeof nextBuy>>} */ (nextBuy(files, buys, BUY_DAY, done.amount_usd));
+    expect(next.orders.length).toBeGreaterThan(0);
+    const header = page.locator('header.decision');
+    await expect(header.locator('[data-fact="state"]')).toHaveText('Buy on 01 Mar');
+    await expect(header.locator('.decision-detail')).toHaveText(`Monday, 01 Mar 2027. At today\u2019s prices, ${next.orders.length} ${next.orders.length === 1 ? 'order' : 'orders'} to the ${next.orders.length === 1 ? 'fund' : 'funds'} furthest under target.`);
+    await expect(header.locator('[data-next-order]')).toHaveCount(next.orders.length);
+    expect(await header.locator('[data-next-order]').evaluateAll((rows) => rows.map((r) => r.getAttribute('data-next-order')))).toEqual(next.orders.map((o) => o.ticker));
+    await expect(header.locator('[data-next-order] .order-sum .figure-button')).toHaveText(next.orders.map((o) => usd(o.cost)));
+    await expect(header.locator('[data-fact="next-total"]')).toHaveText(usd(next.total.spend + next.total.fees));
+    await expect(header.locator('.orders-foot .quiet').first()).toHaveText(`Fees about ${usd(next.total.fees)}`);
+    // nothing to act on until the window opens: no button but the figures, and no brass action
+    await expect(header.locator('button:not(.figure-button)')).toHaveCount(0);
+    await expect(page.locator('.orders-card')).toHaveCount(0);
+    // each figure opens its inputs, with the note that the orders can change
+    await header.locator('[data-fact="next-total"]').click();
+    const sheet = page.getByRole('dialog', { name: 'Next buy total' });
+    await expect(sheet).toContainText(usd(next.total.amount));
+    await expect(sheet).toContainText('The orders can change until the window opens');
+    await sheet.getByRole('button', { name: 'Close' }).click();
+    await header.locator('[data-next-order] .order-sum .figure-button').first().click();
+    await expect(page.getByRole('dialog', { name: `${next.orders[0].ticker} order` })).toContainText('Limit');
   });
+
+  test('a day London is closed inside the window (B, 16 Dec 2026): "Buy now" stays, and the line under it names the next session', async ({ page }) => {
+    await page.clock.setSystemTime(new Date('2027-01-02T09:00:00Z'));   // Saturday, with New Year's Day closed before it
+    await page.goto('./?demo=1');
+    await expect(fact(page, 'state')).toHaveText('Buy now');
+    await expect(page.locator('.decision-detail')).toHaveText('London is closed today. Next session Monday, 04 Jan 2027.');
+    await expect(page.locator('.orders-card')).toBeVisible();
+  });
+
+  for (const [width, height] of [[390, 844], [375, 812]]) {
+    test(`Today's mix on a done month (B, 13 Dec 2026): the open dips come first, still on the first screen, and the mix last, at ${width} px`, async ({ page }) => {
+      // 375 px added on 16 Dec 2026, when the next buy made the card above the dips taller: the narrowest phone too
+      await page.setViewportSize({ width, height });
+      await openToday(page, 'light');
+      await doneForTheMonth(page);
+      const today = page.locator('[data-view="today"]');
+      expect(await today.locator(':scope > section').evaluateAll((els) => els.map((el) => el.className))).toEqual(['value-block', 'dips-block', 'mix-block']);
+      await expect(today.locator('.dips-block .dip-card').first()).toBeVisible();
+      // the dips' heading and the top of their first card show before any scrolling, above the tab bar
+      const bar = /** @type {{ y: number }} */ (await page.getByRole('navigation', { name: 'Main' }).boundingBox());
+      const card = /** @type {{ y: number }} */ (await today.locator('.dip-card').first().boundingBox());
+      expect(card.y).toBeLessThan(bar.y);
+    });
+  }
 
   test('Dips: on opening, the deepest dip alone is the ink card; each dip says its suggested extra and shares in a panel under the drop', async ({ page }) => {
     await openScreen(page, 'light', 'dips');

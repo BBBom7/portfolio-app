@@ -103,7 +103,7 @@ test.describe('before there is much to show', () => {
     await page.getByRole('button', { name: 'See Orders' }).click();   // the line shows only once the month is done
     await page.getByRole('button', { name: 'All Filled' }).click();
     await page.getByRole('button', { name: 'Close' }).click();
-    await expect(page.locator('[data-fact="state"]')).toHaveText(/^Done for /);
+    await expect(page.locator('[data-fact="state"]')).toHaveText(/^Buy on /);
     await expect(page.locator('.value-block .t-hero')).not.toHaveClass(/compact/);   // Today drawn again, done
     await expect(page.locator('.dips-block .dip-card').first()).toBeVisible();
     await expect(page.locator('.value-block .sparkline')).toHaveCount(0);

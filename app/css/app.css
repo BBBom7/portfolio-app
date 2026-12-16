@@ -127,6 +127,10 @@ form { display: grid; gap: 0.75rem; }
 .decision h2 { margin: 4px 0 0; }
 .decision-detail { color: var(--text-2); line-height: 1.4; }
 .decision .window { margin: 8px 0 0; }
+/* The next buy inside the decision card once the month is done (B, 16 Dec 2026): its rows a little tighter than the
+   orders card's, so the first dip still shows above the tab bar on the narrowest phone. */
+.decision .order-rows li { min-height: 44px; }
+.decision .orders-foot { margin: 6px 0 4px; }
 /* On a day with no buy due, the header is the day's card: ink in the light scheme (tokens.css, ".ink-card"), with the
    orders card's shadow. In the dark scheme nothing here applies and the header is drawn as before. */
 [data-scheme="light"] .decision.ink-card { gap: 8px; padding: 14px 16px 16px; border-radius: var(--r-card); background: var(--hero-bg); color: var(--text); box-shadow: var(--hero-shadow); }
