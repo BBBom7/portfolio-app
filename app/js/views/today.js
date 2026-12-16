@@ -87,9 +87,10 @@ function moveFigure(move, over, id) {
  * @param {(ticker: string) => Node | null} o.pill
  * @param {(opener: HTMLElement) => void} o.onSeeOrders
  * @param {SleeveLabel[] | null} [o.families]  the sleeves' keys and labels, in the order the result gives them
+ * @param {Node | null} [o.live]  TradingView's live price panel, or null (the demo, or no fund)
  * @returns {HTMLElement}
  */
-export function todayView({ result, asOf, holidays, now, series, moves, pill, onSeeOrders, families }) {
+export function todayView({ result, asOf, holidays, now, series, moves, pill, onSeeOrders, families, live = null }) {
   if (!result) return h('section', { 'data-view': 'today' }, h('h2', { class: 'screen-title', text: 'Today' }), h('p', { text: 'The data has not been loaded on this phone yet.' }));
   const action = result.action[0], summary = result.summary[0], total = result.order_total[0], orders = result.buy_plan;
   const d = decide(action, orders, total, holidays);
@@ -131,6 +132,9 @@ export function todayView({ result, asOf, holidays, now, series, moves, pill, on
           rule: 'orders',
         }), { id: 'orders-total', class: 'strong' }))),
       h('button', { type: 'button', class: 'primary', 'data-open': 'orders', text: 'See Orders', onclick: (/** @type {Event} */ e) => onSeeOrders(/** @type {HTMLElement} */ (e.currentTarget)) })),
+
+    // the day's prices beside the orders (B, 16 Dec 2026)
+    live,
 
     h('section', { class: 'value-block' },
       h('p', { class: 'quiet label', text: 'Portfolio value' }),

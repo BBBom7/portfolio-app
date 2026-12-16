@@ -79,6 +79,7 @@ export function footerLine(total, filled) {
  * @property {(ticker: string) => void | Promise<void>} onUnfilled  takes that purchase back
  * @property {(ticker: string) => void} [onEdit]  opens that purchase, for a fill at another price
  * @property {(ticker: string) => Node | null} [pill]
+ * @property {Node | null} [live]  TradingView's live price panel for the month's funds, above the tickets
  */
 
 /**
@@ -303,5 +304,5 @@ export function ordersView(o) {
         word('Limit price', 'The highest price you will pay. You set it in IBKR.'),
         word('Mark Filled', 'IBKR bought the shares. The purchase is recorded at the limit price shown.'),
         word('Price moved?', 'Optional. Only when IBKR’s price is above the limit price and the order should still go in today.'))),
-    list, totals, allFilled, status);
+    o.live ?? null, list, totals, allFilled, status);
 }

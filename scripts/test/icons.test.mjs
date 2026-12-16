@@ -189,7 +189,7 @@ test('the page names the tab icons, the touch icon and one launch image for each
   for (const m of html.matchAll(/href="icons\/([^"]+)"/g)) assert.ok(existsSync(join(REPO, 'app/icons', m[1])), `${m[1]} is named by the page and missing`);
 });
 
-// The plan's policy, with two additions decided on 11 Dec 2026: connect-src also names the site itself, because
+// The plan's policy, with two additions decided on 11 Dec 2026, and the live price panel's frames (B, 16 Dec 2026): connect-src also names the site itself, because
 // browsers load JSON modules (the data schemas and the holiday list, shared with the jobs) under that rule; and
 // form-action 'none', because no form in the app is ever sent to an address. Phase 4 named a logo service in
 // img-src for a day; B dropped the service on 12 Dec 2026, and the policy is Phase 3's again.
@@ -200,7 +200,7 @@ test('the page carries the iPhone tags and the content security policy, word for
   assert.match(html, /<link rel="apple-touch-icon" href="icons\/apple-touch-icon-180\.png">/);
   assert.match(html, /<link rel="manifest" href="manifest\.webmanifest">/);
   const csp = /<meta http-equiv="Content-Security-Policy" content="([^"]+)">/.exec(html)?.[1];
-  assert.equal(csp, "default-src 'self'; connect-src 'self' https://api.github.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'");
+  assert.equal(csp, "default-src 'self'; connect-src 'self' https://api.github.com; frame-src https://www.tradingview-widget.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'");
 });
 
 test('every address in the page is relative, and nothing runs or is styled inline', () => {
