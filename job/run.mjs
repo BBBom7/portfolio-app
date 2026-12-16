@@ -25,7 +25,8 @@ import { readData, mustRead, writeText, formatJson } from './files.js';
 import { fetchPrices, alertBlocked } from './fetch-prices.js';
 import { morningDips, performanceReadings } from './morning.js';
 import { planMorning, deliver, alertMode } from './alerts.js';
-import { readAlertFiles, writeAlertFiles, reportOutcomes, vapidFrom, secretsFrom } from './alerts-files.js';
+import { readAlertFiles, writeAlertFiles, reportOutcomes, vapidFrom, secretsFrom, checkVapid } from './alerts-files.js';
+import { PUSH_PUBLIC_KEY } from '../app/js/config.js';
 import { sendPush } from './webpush.js';
 import { appendRunStart, lateMornings, slotDone } from './run-starts.js';
 import { createEodhd } from './providers/eodhd.js';
@@ -49,10 +50,12 @@ const SLOTTED = new Set(['schedule', 'workflow_dispatch']);
  * @param {Provider | null} options.cross
  * @param {(line: string) => void} options.log
  * @param {typeof fetch} [options.fetch]  how a push message is sent; a test passes a stand-in
+ * @param {string} [options.appKey]  the alerts key built into the app; a test passes its own
  * @returns {Promise<{ exitCode: number, dips: { eligible: string[], blocked: string[] } | null, alerts: Array<{ kind: string, status: string }> | null }>}
  */
-export async function runJob({ job, root, now, env, primary, cross, log, fetch: send = fetch }) {
+export async function runJob({ job, root, now, env, primary, cross, log, fetch: send = fetch, appKey = PUSH_PUBLIC_KEY }) {
   const mode = job === 'morning' ? alertMode(env) : 'off';
+  if (mode !== 'off') checkVapid(env, appKey);
   const calendar = JSON.parse(readFileSync(new URL('./holidays-london.json', import.meta.url), 'utf8'));
   const holidays = /** @type {string[]} */ (calendar.holidays);
   const actual = new Date(now).toISOString();

@@ -14,7 +14,8 @@ import { quotesFromPrices, marketFromPrices } from './quotes.js';
 import { readData, mustRead } from './files.js';
 import { alertBlocked } from './fetch-prices.js';
 import { deliver } from './alerts.js';
-import { reportOutcomes, vapidFrom, secretsFrom } from './alerts-files.js';
+import { reportOutcomes, vapidFrom, secretsFrom, checkVapid } from './alerts-files.js';
+import { PUSH_PUBLIC_KEY } from '../app/js/config.js';
 import { weeklyText } from './weekly.mjs';
 import { sendPush } from './webpush.js';
 import { scrub } from './probe-tickers.mjs';
@@ -29,14 +30,16 @@ const KINDS = ['dip', 'reminder', 'weekly'];
  * @param {Record<string, string | undefined>} o.env
  * @param {(line: string) => void} o.log
  * @param {typeof fetch} [o.fetch]
+ * @param {string} [o.appKey]  the alerts key built into the app; a test passes its own
  * @returns {Promise<{ status: 'sent' | 'failed', body: string }>}
  */
-export async function runTest({ kind, root, now, env, log, fetch: send = fetch }) {
+export async function runTest({ kind, root, now, env, log, fetch: send = fetch, appKey = PUSH_PUBLIC_KEY }) {
   if (!KINDS.includes(kind)) throw new Error('the kind of test must be dip, reminder or weekly');
   const appUrl = String(env.APP_URL ?? '');
   if (!appUrl.startsWith('https://')) throw new Error("APP_URL must be the app's https address, so a tap on the notification opens the app");
   const vapid = vapidFrom(env);
   if (!vapid) throw new Error('VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT must all be set');
+  checkVapid(env, appKey);
   const pushFile = readData(root, 'data/push.json', 'push');
   if (!pushFile?.subscription) throw new Error('There is no push subscription yet. Open CapitalOS from the Home Screen and tap Turn On Alerts in Info first.');
 

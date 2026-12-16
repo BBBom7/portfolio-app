@@ -76,7 +76,7 @@ async function morning(root, now, { env = {}, bars = withDip(now.slice(0, 10)), 
   /** @type {string[]} */
   const log = [];
   const result = await runJob({
-    job: 'morning', root, now, log: (line) => log.push(line), fetch: push.fetch,
+    job: 'morning', root, now, log: (line) => log.push(line), fetch: push.fetch, appKey: KEYS.publicKey,
     env: { GITHUB_EVENT_NAME: trigger, APP_COMMIT: 'abc123', ...env },
     primary: createMockProvider({ bars }), cross: createMockProvider({ bars: cross }),
   });
@@ -225,7 +225,7 @@ test('a malformed alert file stops the morning run before any request or file, s
     const log = [];
     await assert.rejects(runJob({
       job: 'morning', root, now: NOW, log: (l) => log.push(l), env: { GITHUB_EVENT_NAME: 'workflow_dispatch', ...ON },
-      primary, cross: null, fetch: service(201).fetch,
+      primary, cross: null, fetch: service(201).fetch, appKey: KEYS.publicKey,
     }), /does not match its schema/, file);
     assert.deepEqual(primary.calls, [], `${file}: a request went out before the file was checked`);
     assert.equal(existsSync(join(root, 'evidence/phase-2/run-starts.csv')), false, `${file}: the slot was marked done`);
@@ -237,5 +237,25 @@ test('with alerts off, an alert file the run would not touch is not read, so a b
   const root = dataRepo(t);
   writeFileSync(join(root, 'data/alert-log.json'), JSON.stringify([{ date: 'not a date' }]));
   const r = await morning(root, NOW, { env: {} });
+  assert.equal(r.exitCode, 0);
+});
+
+test('keys that are not a pair, or a key that is not the app\'s, stop the run before any request, with the reason and no key in it', async (t) => {
+  const root = dataRepo(t, { push: phone() });
+  const other = generateVapidKeys();
+  for (const [env, appKey, reason] of /** @type {Array<[Record<string, string>, string, RegExp]>} */ ([
+    [{ ...ON, VAPID_PUBLIC_KEY: other.publicKey }, other.publicKey, /not a pair/],
+    [ON, other.publicKey, /app\/js\/config\.js/],
+  ])) {
+    const primary = createMockProvider({ bars: withDip('2027-03-04') });
+    await assert.rejects(runJob({
+      job: 'morning', root, now: NOW, log: () => {}, env: { GITHUB_EVENT_NAME: 'workflow_dispatch', ...env },
+      primary, cross: null, fetch: service(201).fetch, appKey,
+    }), (/** @type {any} */ e) => reason.test(e.message) && ![KEYS.privateKey, KEYS.publicKey, other.publicKey].some((k) => e.message.includes(k)));
+    assert.deepEqual(primary.calls, []);
+  }
+  // with alerts off the keys are not looked at: a price run never stops for a key
+  const primary = createMockProvider({ bars: withDip('2027-03-04') });
+  const r = await runJob({ job: 'morning', root, now: NOW, log: () => {}, env: { GITHUB_EVENT_NAME: 'workflow_dispatch', ...SECRETS }, primary, cross: null, appKey: other.publicKey });
   assert.equal(r.exitCode, 0);
 });

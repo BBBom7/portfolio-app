@@ -21,7 +21,8 @@ import { localParts } from './calendar.js';
 import { readData, mustRead } from './files.js';
 import { weekHealth, tokenDaysLeft } from './run-starts.js';
 import { deliver, alertMode } from './alerts.js';
-import { readAlertFiles, writeAlertFiles, reportOutcomes, vapidFrom, secretsFrom } from './alerts-files.js';
+import { readAlertFiles, writeAlertFiles, reportOutcomes, vapidFrom, secretsFrom, checkVapid } from './alerts-files.js';
+import { PUSH_PUBLIC_KEY } from '../app/js/config.js';
 import { sendPush } from './webpush.js';
 import { scrub } from './probe-tickers.mjs';
 
@@ -65,10 +66,12 @@ export function weeklyText({ root, now, appUrl, pushFile }) {
  * @param {Record<string, string | undefined>} o.env
  * @param {(line: string) => void} o.log
  * @param {typeof fetch} [o.fetch]  how the message is sent; a test passes a stand-in
+ * @param {string} [o.appKey]  the alerts key built into the app; a test passes its own
  * @returns {Promise<{ status: 'off' | 'already-sent' | 'sent' | 'would-send' | 'failed' }>}
  */
-export async function runWeekly({ root, now, env, log, fetch: send = fetch }) {
+export async function runWeekly({ root, now, env, log, fetch: send = fetch, appKey = PUSH_PUBLIC_KEY }) {
   const mode = alertMode(env);
+  if (mode !== 'off') checkVapid(env, appKey);
   if (mode === 'off') { log('weekly: ALERTS is off; nothing worked out, sent or written'); return { status: 'off' }; }
   const actual = new Date(now).toISOString();
   const today = localParts(now, 'Asia/Muscat').date;

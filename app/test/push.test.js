@@ -111,3 +111,18 @@ test('a subscription the push service has said is gone is dropped before the pho
   await turnOn({ requestPermission: async () => { order.push('permission'); return 'granted'; }, subscribe: async () => { order.push('subscribe'); return { toJSON: () => SUB }; }, tokenExpiresOn: null, now: '2027-03-01T08:00:00.000Z' });
   assert.deepEqual(order, ['permission', 'subscribe']);
 });
+
+// ---- the key in the app's configuration ----
+
+import { PUSH_PUBLIC_KEY } from '../js/config.js';
+import { createPublicKey } from 'node:crypto';
+
+test('the app has its alerts key, and it is a real P-256 point of 65 bytes that starts with 4', () => {
+  assert.ok(PUSH_PUBLIC_KEY, 'the alerts key is not in app/js/config.js yet');
+  const bytes = serverKey(PUSH_PUBLIC_KEY);
+  assert.equal(bytes.length, 65);
+  assert.equal(bytes[0], 4);
+  const b64 = (/** @type {Uint8Array} */ u) => Buffer.from(u).toString('base64url');
+  assert.doesNotThrow(() => createPublicKey({ key: { kty: 'EC', crv: 'P-256', x: b64(bytes.subarray(1, 33)), y: b64(bytes.subarray(33)) }, format: 'jwk' }));
+  assert.match(PUSH_PUBLIC_KEY, /^[A-Za-z0-9_-]{87}$/);
+});

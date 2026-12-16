@@ -128,7 +128,7 @@ const json = (root, path) => JSON.parse(readFileSync(join(root, path), 'utf8'));
 async function weekly(root, now = SATURDAY, env = ON, push = service(201)) {
   /** @type {string[]} */
   const log = [];
-  const result = await runWeekly({ root, now, env, log: (l) => log.push(l), fetch: push.fetch });
+  const result = await runWeekly({ root, now, env, log: (l) => log.push(l), fetch: push.fetch, appKey: KEYS.publicKey });
   return { ...result, log, sent: push.urls };
 }
 

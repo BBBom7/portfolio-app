@@ -61,7 +61,7 @@ function service(status) {
 async function send(root, kind, { env = ENV, push = service(201) } = {}) {
   /** @type {string[]} */
   const log = [];
-  const result = await runTest({ kind, root, now: NOW, env, log: (l) => log.push(l), fetch: push.fetch });
+  const result = await runTest({ kind, root, now: NOW, env, log: (l) => log.push(l), fetch: push.fetch, appKey: KEYS.publicKey });
   return { ...result, log, sent: push.urls };
 }
 

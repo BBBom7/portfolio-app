@@ -5,5 +5,8 @@
  * @module app/config
  */
 
-/** The VAPID public key, from `node job/vapid-keys.mjs`. Empty until the owner adds it; Info then says alerts are not set up. */
-export const PUSH_PUBLIC_KEY = '';
+/**
+ * The VAPID public key, from `node job/vapid-keys.mjs`, added 16 December 2026. Empty would make Info say alerts are not set up.
+ * The jobs refuse to send when their VAPID_PUBLIC_KEY secret is not this key.
+ */
+export const PUSH_PUBLIC_KEY = 'BCH2-nvv_qT2ojY3KaRAEemxp5irhLeBlxiaWbbp0pd075dMEFqy5s9QpWii34TBYgBN4b2iiYjlIIVNadRFMlI';

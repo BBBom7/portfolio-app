@@ -12,8 +12,8 @@ import { createSiteServer, BASE } from '../scripts/serve.mjs';
 const port = Number(process.argv[2] || 4173);
 const dir = join(mkdtempSync(join(tmpdir(), 'capitalos-site-')), 'site');
 const { files, commit } = buildSite({ out: dir, commit: currentCommit() });
-// The real alerts key is the owner's to add to app/js/config.js. The tests need one that is there, so the served copy gets a
-// made-up public key; the repository's own file is left as it is.
+// The tests need an alerts key in the served copy. The owner's own key is in app/js/config.js; where the file has none (an
+// empty line), the served copy gets a made-up one. The repository's file is never changed.
 const config = join(dir, 'app/js/config.js');
 writeFileSync(config, readFileSync(config, 'utf8').replace("PUSH_PUBLIC_KEY = ''", `PUSH_PUBLIC_KEY = '${generateVapidKeys().publicKey}'`));
 const page = (/** @type {string} */ name) => fileURLToPath(new URL(`./pages/${name}`, import.meta.url));

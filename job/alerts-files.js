@@ -8,10 +8,12 @@
  * @import { AlertsFile, Outcome } from './alerts.js'
  */
 import { readFileSync } from 'node:fs';
+import { createECDH } from 'node:crypto';
 import { join } from 'node:path';
 import { readData, writeText, formatJson } from './files.js';
 import { check } from './schema.js';
 import { reconcile, nextAlerts, nextPush, logEntries } from './alerts.js';
+import { b64u } from './webpush.js';
 
 /**
  * @param {string} root
@@ -84,4 +86,26 @@ export function secretsFrom(env, root) {
     if (typeof endpoint === 'string' && endpoint) secrets.push(endpoint);
   } catch { /* no push file, or one that is not readable: nothing more to hide */ }
   return secrets;
+}
+
+/**
+ * Refuses to go on when the sender's keys cannot work, so the run says why at once and never sends a message a push
+ * service would turn away: the public key must be the private key's own, and the key built into the app must be the same one,
+ * or no phone that subscribed through the app can be reached. Nothing is printed but the reason. Missing keys are not an
+ * error here: the run reports them and sends nothing.
+ * @param {Record<string, string | undefined>} env
+ * @param {string} appKey  the public key in app/js/config.js; empty when the app has none yet
+ */
+export function checkVapid(env, appKey) {
+  if (!env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY) return;
+  let derived;
+  try {
+    const ecdh = createECDH('prime256v1');
+    ecdh.setPrivateKey(b64u.decode(env.VAPID_PRIVATE_KEY));
+    derived = b64u.encode(ecdh.getPublicKey());
+  } catch {
+    throw new Error('VAPID_PRIVATE_KEY is not a valid private key: VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY are not a pair');
+  }
+  if (derived !== env.VAPID_PUBLIC_KEY) throw new Error('VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY are not a pair: make the keys again and store both');
+  if (appKey && appKey !== env.VAPID_PUBLIC_KEY) throw new Error('VAPID_PUBLIC_KEY is not the key in app/js/config.js, so phones that subscribed through the app would be refused');
 }

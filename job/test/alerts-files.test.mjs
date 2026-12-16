@@ -42,3 +42,28 @@ test('reading the alert files checks all three, and a missing one is an empty on
   const bad = dataRepo(t, { 'alert-log.json': [{ date: 'soon' }] });
   assert.throws(() => readAlertFiles(bad), /alert-log.*does not match its schema/);
 });
+
+// ---- the sender's keys must be a pair, and the app's key must be the same one ----
+
+import { checkVapid } from '../alerts-files.js';
+import { generateVapidKeys } from '../webpush.js';
+
+test('the keys are checked as a pair before anything is sent: a public key that is not the private key\'s is refused, in plain words and without printing either', () => {
+  const a = generateVapidKeys(), b = generateVapidKeys();
+  const env = { VAPID_PUBLIC_KEY: a.publicKey, VAPID_PRIVATE_KEY: a.privateKey, VAPID_SUBJECT: 'mailto:owner@example.test' };
+  assert.doesNotThrow(() => checkVapid(env, ''));
+  assert.doesNotThrow(() => checkVapid(env, a.publicKey));
+  assert.throws(() => checkVapid({ ...env, VAPID_PUBLIC_KEY: b.publicKey }, ''), (/** @type {any} */ e) => /not a pair/.test(e.message) && !e.message.includes(a.privateKey) && !e.message.includes(b.publicKey));
+  assert.throws(() => checkVapid({ ...env, VAPID_PRIVATE_KEY: 'not a key' }, ''), /not a pair|not a valid/);
+});
+
+test('the key in the app must be the one in the secrets, or no phone that subscribed through the app could be reached', () => {
+  const a = generateVapidKeys(), other = generateVapidKeys();
+  const env = { VAPID_PUBLIC_KEY: a.publicKey, VAPID_PRIVATE_KEY: a.privateKey, VAPID_SUBJECT: 'mailto:owner@example.test' };
+  assert.throws(() => checkVapid(env, other.publicKey), (/** @type {any} */ e) => /app\/js\/config\.js/.test(e.message) && !e.message.includes(a.publicKey) && !e.message.includes(other.publicKey));
+});
+
+test('with keys missing nothing is checked: the run says so itself and sends nothing', () => {
+  assert.doesNotThrow(() => checkVapid({}, 'anything'));
+  assert.doesNotThrow(() => checkVapid({ VAPID_PUBLIC_KEY: 'only the public one' }, ''));
+});
