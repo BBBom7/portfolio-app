@@ -420,7 +420,7 @@ test.describe('unlock with a passkey', () => {
 });
 
 test.describe('what leaves the phone, and what stays readable on it', () => {
-  test('a whole session asks only the site and api.github.com', async ({ page, github, seen }) => {
+  test('a whole session asks only the site, api.github.com and the address of TradingView\'s live price panel', async ({ page, github, seen }) => {
     const words = await setUp(page);
     await workerReady(page);
     await addPurchase(page);
@@ -431,7 +431,8 @@ test.describe('what leaves the phone, and what stays readable on it', () => {
     await unlock(page, words);
     await expect(fact(page, 'value')).not.toHaveText(VALUE); // the new purchase counts
     await expect.poll(() => github.log.filter((r) => r.method === 'PUT').length).toBe(1);
-    expect([...seen.hosts].sort()).toEqual(['api.github.com', SITE_HOST]);
+    // the live price panel (B, 16 Dec 2026) is a frame from TradingView; the test answers it with a stand-in
+    expect([...seen.hosts].sort()).toEqual(['api.github.com', SITE_HOST, 'www.tradingview-widget.com'].sort());
   });
 
   test('a page on the same origin that reads everything finds only ciphertext', async ({ page, context, github }) => {
