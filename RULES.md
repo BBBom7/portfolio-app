@@ -23,6 +23,22 @@ General information, not financial advice.
 
 **A closed day in the window (display only).** Decided December 16, 2026. When a buy is first, due or part done on a day London is closed, from the 1st to the 7th, Today keeps "Buy now" (or "Buy the rest") and says under it "London is closed today. Next session Monday, 04 Jan 2027.", naming the next day London trades. A late month keeps its own line. Test: "a day London is closed inside the window" in [screens.test.js](app/test/screens.test.js).
 
+**Live prices and live value (display only).** Decided December 16 and 17, 2026. The owner may publish a Google Sheet that uses Google's price function for each London line and the S&P 500; its address is kept in `prefs.json`, never in this repository. The phone reads it every two minutes while the app is open and sends nothing to it. A row in any currency but US dollars is left out. Google's prices run up to about 20 minutes late. The sheet writes each trade time on its exchange's own clock: London's for the funds, New York's for the S&P 500. On screen every live time is on the phone's clock.
+
+1. A live price counts for an owned fund when it traded on a later date than the latest stored close. A fund without one keeps its last close.
+2. The live day is the latest trade date among the prices that count. The live prices become one more day of the value line, dated the live day.
+3. The value now is each owned fund's shares times its price now.
+4. The gain overall is the value now less what was invested, fees included (rule 2). Its percent is of what was invested.
+5. Today's move is rule 12's day move on that line: the value now, less the value at the last stored close, less what was paid in for purchases dated after that close. Its percent is of the value at the last close. A fund's part is its own value now, less its value at that close, less what was paid for it since.
+6. Today's first tile is named "Today" while the live day is today in Muscat, "On 17 Dec" after midnight, and "Since the 15 Dec close" when the close it is told against is older than the London session before the live day. With no live day, rule 12's words.
+7. The value says "Live at 19:13", the latest trade among the funds that count, or "Close on 16 Dec".
+8. This month's move, behind the value, also ends on the live day.
+9. Weights, gaps and the mix, orders and the next buy, dips, alerts and the weekly summary keep the stored closes. A live price goes into an order only when the owner taps "Use live price".
+
+Example, with made-up figures: DEMA has 10 shares bought at $98.00 with a $2.00 fee, and DEMB 5 shares at $45.00 with a $2.00 fee: $1,209.00 invested. The 09 Feb closes are $100.00 and $50.00, a value of $1,250.00. The sheet says $102.00 and $49.00, traded at 08:55 London on 10 Feb. The value now is $1,265.00, today's move +$15.00 (+1.2%) and the gain overall +$56.00 (+4.6%). Had 1 DEMB share been bought on 10 Feb at $49.10 with a $2.00 fee, the value now would be $1,314.00, today's move +$12.90 and the gain overall +$53.90. A DEMA row dated 09 Feb does not count: DEMA keeps $100.00.
+
+Module: [live-value.js](engine/live-value.js); the sheet in [live.js](app/js/live.js). Tests: [live-value.test.js](engine/test/live-value.test.js); "each row carries the moment it traded", "summer time" and "the time reads on the phone's clock" in [live.test.js](app/test/live.test.js); "the Today tile" in [views.test.js](app/test/views.test.js); the live value, before the open, an unreadable sheet, the order of Today's cards and Portfolio in [live.spec.js](e2e/live.spec.js).
+
 ## 1. Your funds
 
 Module: [positions.js](engine/positions.js). Tests: [positions.test.js](engine/test/positions.test.js).
@@ -338,7 +354,7 @@ Example, with made-up closes: the value is $1,120 on Friday the 5th and $1,690 o
 
 Tests: "the day's move and the month's move are what the value changed by, less what was paid in"; "a purchase on the last day is not counted as a gain"; "the week's move" (three tests); "the week crosses a month end"; "the value line".
 
-**What Today calls them** (decided December 16, 2026). Both moves end on the latest stored close, so the day's move says "today" only when that close is dated today in Muscat, and names the close otherwise: "on 15 Dec". The month's move says "this month" only when the close is in today's month, and names the close's month otherwise: "in December". The sheet behind each figure is titled with the same words. Example, with made-up figures: on Saturday, January 2, with December 31 the latest close, Today says "+$5.00 on 31 Dec" and "−$80.00 in December". The tests are in [views.test.js](app/test/views.test.js): "the day's move says "today" when its close is dated today"; "over a weekend"; "on a London holiday"; "from the 1st to the 3rd"; "on the 1st to the 3rd"; "at year end"; "every month is named in full".
+**What Today calls them** (decided December 16, 2026). Both moves end on the latest stored close, so the day's move says "today" only when that close is dated today in Muscat, and names the close otherwise: "on 15 Dec". The month's move says "this month" only when the close is in today's month, and names the close's month otherwise: "in December". The sheet behind each figure is titled with the same words. Example, with made-up figures: on Saturday, January 2, with December 31 the latest close, Today says "+$5.00 on 31 Dec" and "−$80.00 in December". Since December 17, 2026 the day's move is Today's first tile, named as "Today" or "On 15 Dec", and the month's move is in the sheet behind the value, as "This month" or "In December"; with live prices that count, both end on the live day ("Live prices and live value", above). The tests are in [views.test.js](app/test/views.test.js): "the day's move says "today" when its close is dated today"; "over a weekend"; "on a London holiday"; "from the 1st to the 3rd"; "on the 1st to the 3rd"; "at year end"; "every month is named in full".
 
 ## 13. Alert delivery
 
@@ -364,6 +380,7 @@ Rule changes since the carry-over, each with the date it was decided.
 
 | Decided | Rule | Change |
 | --- | --- | --- |
+| December 17, 2026 | Display only; 12. Value moves | **Live value** (B). Today and Portfolio show the value, today's move and the gain overall at the owner's live prices that traded after the latest stored close, and say which prices: "Live at 19:13" or "Close on 16 Dec". Today shows the two as tiles; the month's move is behind the value. Live times are on the phone's clock. Before: every figure was at the last stored close, the gain overall was one tap away on Today, and live times were the exchange's clock. No order, dip, alert or summary changes. |
 | December 11, 2026 | 7. Dip watch | **Extra-buy cap.** The suggested extra can no longer take a fund past twice its target weight, and no extra is suggested under $150. Before: no cap. |
 | December 11, 2026 | 7. Dip watch | **Merge with this month's orders.** A fund on this month's order list is no longer hidden; its dip is marked as on the orders. Before: hidden on the screen, shown in the alert. |
 | December 11, 2026 | 5. What to do now | **One sizing rule.** The separate market-wide extra is gone; the S&P 500 reading stays as context. Before: an extra of 50% of the monthly amount in a dip and 100% in a deep dip. |

@@ -503,6 +503,8 @@ button.card-action { border-color: var(--card-action); border-radius: var(--r-bu
 }
 
 /* Live prices (16 Dec 2026): one row a fund, the price, its change from the last close, and when it traded. */
+/* The card's title sits at its top, as a card's own title does, without the block heading's band (H6, 17 Dec 2026). */
+.live-block .block-head { min-height: 0; margin-top: 0; }
 .live-rows { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
 .live-row { display: grid; grid-template-columns: 1fr auto auto auto; gap: var(--space-3); align-items: center; }
 .live-price { font-weight: 600; }

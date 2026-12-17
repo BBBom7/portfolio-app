@@ -55,6 +55,8 @@ test.describe('live prices', () => {
     const block = page.locator('[data-live="today"]');
     await expect(block).toBeVisible();
     await expect(block.locator('h3')).toHaveText('Live prices');
+    // the title sits at the card's top, with no blank band above it (H6, 17 Dec 2026)
+    expect(await block.evaluate((el) => /** @type {HTMLElement} */ (el.querySelector('h3')).getBoundingClientRect().top - el.getBoundingClientRect().top)).toBeLessThanOrEqual(20);
     const first = demo.plan[0].ticker;
     const row = block.locator(`[data-live-row="${first}"]`);
     await expect(row).toContainText(`$${(close(demo, first) + 0.01).toFixed(2)}`);
