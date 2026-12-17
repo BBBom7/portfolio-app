@@ -1,11 +1,14 @@
 /**
  * Live prices (B, 16 Dec 2026) from the owner's own published Google Sheet, which uses Google's price function for
  * each London line, in US dollars, delayed by up to about 20 minutes. The sheet's address is kept in prefs.json, never
- * in this code. The app reads the sheet; nothing is sent to it. Every figure the engine works out still comes from the
- * stored closes: a live price is shown beside them, and goes into an order only when the owner taps to use it.
+ * in this code. The app reads the sheet; nothing is sent to it. Orders, dips and alerts still come from the stored
+ * closes: a live price goes into an order only when the owner taps to use it. Since 17 Dec 2026 the value, the gain
+ * overall and the day's move on Today and Portfolio read the live prices (engine/live-value.js), and every live time is
+ * shown on the phone's own clock.
  *
  * @module app/live
  */
+import { localParts } from '../../job/calendar.js';
 
 /** The addresses the page may read the sheet from: Google answers from the first and sends the file from the second. */
 export const LIVE_CONNECT = ['https://docs.google.com', 'https://*.googleusercontent.com'];
@@ -17,8 +20,33 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 export const liveUrlOk = (url) => URL_OK.test(url);
 
 /**
- * @typedef {{ price: number, time: string }} LivePrice  `time` is the sheet's trade time, London wall clock, YYYY-MM-DDTHH:MM:SS
+ * @typedef {{ price: number, time: string, at: number }} LivePrice  `time` is the sheet's trade time on its exchange's
+ *   own clock, YYYY-MM-DDTHH:MM:SS; `at` is the moment it names, in milliseconds
  */
+
+/**
+ * The clock a sheet row's time is written on: the sheet writes each trade time on its exchange's own clock, New York's
+ * for the S&P 500 and London's for every plan fund (read on 17 Dec 2026 at 15:25 UTC: a fund at "15:13:33", the S&P 500 at
+ * "10:13:24").
+ * @param {string} ticker
+ */
+export const rowZone = (ticker) => (ticker === 'SPX' ? 'America/New_York' : 'Europe/London');
+
+/**
+ * The moment a wall-clock time names in a time zone, summer time included.
+ * @param {string} wall  YYYY-MM-DDTHH:MM:SS on that zone's clock
+ * @param {string} zone
+ * @returns {number} milliseconds since 1970, UTC
+ */
+export function wallMoment(wall, zone) {
+  const guess = Date.parse(`${wall}Z`);
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: zone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
+  }).formatToParts(new Date(guess));
+  /** @param {string} type */
+  const p = (type) => parts.find((x) => x.type === type)?.value ?? '';
+  return guess - (Date.parse(`${p('year')}-${p('month')}-${p('day')}T${p('hour')}:${p('minute')}:${p('second')}Z`) - guess);
+}
 
 /**
  * Reads the sheet: ticker, price, currency, trade time. A row without a price in US dollars is left out and named.
@@ -38,19 +66,22 @@ export function parseLive(csv) {
     const at = /^(\d{1,2})\/(\d{1,2})\/(\d{4}) (\d{1,2}):(\d{2}):(\d{2})$/.exec(rawTime ?? '');
     if (!(price > 0) || rawCurrency !== 'USD' || !at) { skipped.push(ticker); continue; }
     const p2 = (/** @type {string} */ n) => n.padStart(2, '0');
-    prices[ticker] = { price, time: `${at[3]}-${p2(at[1])}-${p2(at[2])}T${p2(at[4])}:${at[5]}:${at[6]}` };
+    const time = `${at[3]}-${p2(at[1])}-${p2(at[2])}T${p2(at[4])}:${at[5]}:${at[6]}`;
+    prices[ticker] = { price, time, at: wallMoment(time, rowZone(ticker)) };
   }
   return { prices, skipped };
 }
 
 /**
- * When a live price traded, said short: the time alone on today's date, the day and time otherwise.
- * @param {string} time   YYYY-MM-DDTHH:MM:SS
- * @param {string} today  YYYY-MM-DD, in London
+ * When a live price traded, on the phone's own clock (17 Dec 2026): the time alone on the phone's today, the day and the
+ * time on any other day.
+ * @param {number} at              the moment it traded
+ * @param {Date | number} now
+ * @param {string} [zone]          the phone's own time zone unless one is given (the tests give one)
  */
-export function liveTime(time, today) {
-  const clock = time.slice(11, 16);
-  return time.slice(0, 10) === today ? clock : `${time.slice(8, 10)} ${MONTHS[Number(time.slice(5, 7)) - 1]} ${clock}`;
+export function liveTime(at, now, zone = Intl.DateTimeFormat().resolvedOptions().timeZone) {
+  const traded = localParts(at, zone), today = localParts(now, zone).date;
+  return traded.date === today ? traded.time : `${traded.date.slice(8, 10)} ${MONTHS[Number(traded.date.slice(5, 7)) - 1]} ${traded.time}`;
 }
 
 /**

@@ -53,7 +53,8 @@ export function seriesGaps(rows) {
  * @property {number} price
  * @property {number | null} base     what the change is against: the last close for a live price, the close before for a close
  * @property {number | null} change   in percent
- * @property {string} [time]          a live price's trade time, London wall clock
+ * @property {string} [time]          a live price's trade time, on its exchange's clock
+ * @property {number} [at]            a live price's moment
  * @property {string} [date]          a close's date
  */
 
@@ -66,18 +67,19 @@ export function priceNow({ rows, live }) {
   if (!last) return null;
   /** @param {number} a @param {number | null} b */
   const pct = (a, b) => (b ? (a / b - 1) * 100 : null);
-  if (live) return { source: 'live', price: live.price, base: last[2], change: pct(live.price, last[2]), time: live.time };
+  if (live) return { source: 'live', price: live.price, base: last[2], change: pct(live.price, last[2]), time: live.time, at: live.at };
   return { source: 'close', price: last[2], base: prev ? prev[2] : null, change: prev ? pct(last[2], prev[2]) : null, date: last[0] };
 }
 
 /**
  * The price line under a fund's name.
  * @param {PriceNow | null} now
- * @param {string} today  YYYY-MM-DD in London
+ * @param {Date | number} clock  the moment, for the live price's time on the phone's clock
+ * @param {string} [zone]        the phone's own time zone unless one is given
  */
-export function priceText(now, today) {
+export function priceText(now, clock, zone) {
   if (!now) return '';
-  if (now.source === 'live') return `Live ${usd(now.price)}${now.change == null ? '' : ` · ${percent(now.change)} today`} · ${liveTime(String(now.time), today)}`;
+  if (now.source === 'live') return `Live ${usd(now.price)}${now.change == null ? '' : ` · ${percent(now.change)} today`} · ${liveTime(Number(now.at), clock, zone)}`;
   return `${usd(now.price)}${now.change == null ? '' : ` · ${percent(now.change)}`} on ${dayShort(now.date)}`;
 }
 

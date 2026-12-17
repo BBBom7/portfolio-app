@@ -82,7 +82,7 @@ export function footerLine(total, filled) {
  * @property {(ticker: string) => void} [onEdit]  opens that purchase, for a fill at another price
  * @property {(ticker: string) => Node | null} [pill]
  * @property {(ticker: string) => LivePrice | null} [live]  the fund's live price from the owner's sheet, if any
- * @property {string} [today]  YYYY-MM-DD in London, for the live price's time
+ * @property {Date | number} [now]  the moment, for the live price's time on the phone's clock
  */
 
 /**
@@ -246,7 +246,7 @@ export function ordersView(o) {
       panel.hidden = !moved;
       const q = isFilled ? null : o.live?.(t) ?? null;
       liveLine.hidden = !q;
-      liveText.textContent = q ? `Live price ${usd(q.price)} at ${liveTime(q.time, o.today ?? '')}` : '';
+      liveText.textContent = q ? `Live price ${usd(q.price)} at ${liveTime(q.at, o.now ?? Date.now())}` : '';
       movedLink.textContent = moved ? 'Use the planned price' : 'Price moved?';
       mark.disabled = order.shares === 0;
       if (inUse && order.shares === 0 && check.hidden && !note.textContent) note.textContent = 'Nothing to buy at this price.';

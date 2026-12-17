@@ -37,6 +37,10 @@ const sheet = (files, date = '2/10/2027') => [
 ].join('\n');
 
 test.describe('live prices', () => {
+  // Live times are shown on the phone's own clock (17 Dec 2026), so these tests read them as a phone in Muscat would,
+  // whatever the machine's own zone (GitHub's runners are on UTC).
+  test.use({ timezoneId: 'Asia/Muscat' });
+
   test('Today lists each fund\'s live price beside its last close, with the time it traded, once the sheet is set', async ({ page, github }) => {
     github.setFile('data/prefs.json', { monthly_usd: null, livePricesUrl: SHEET });
     const asked = await google(page, sheet(demo));
@@ -47,8 +51,9 @@ test.describe('live prices', () => {
     const first = demo.plan[0].ticker;
     const row = block.locator(`[data-live-row="${first}"]`);
     await expect(row).toContainText(`$${(close(demo, first) + 0.01).toFixed(2)}`);
-    await expect(row).toContainText('08:55');
-    await expect(block.locator('[data-live-row="SPX"]')).toContainText('09 Feb 16:34');
+    await expect(row).toContainText('12:55');   // 08:55 in London is 12:55 in Muscat
+    // 16:34 on 9 Feb in New York is 01:34 on 10 Feb in Muscat, the phone's today: the time alone
+    await expect(block.locator('[data-live-row="SPX"]')).toContainText('01:34');
     await expect(block).toContainText('Your Google Sheets prices, delayed up to 20 minutes.');
     expect(asked.length).toBeGreaterThan(0);
   });
@@ -65,7 +70,7 @@ test.describe('live prices', () => {
     await page.getByRole('button', { name: 'See Orders' }).click();
     const ticket = page.getByRole('dialog').locator(`[data-ticket="${order.ticker}"]`);
     const live = (close(files, order.ticker) + 0.01).toFixed(2);
-    await expect(ticket.locator('[data-live-price]')).toHaveText(`Live price $${live} at 08:55`);
+    await expect(ticket.locator('[data-live-price]')).toHaveText(`Live price $${live} at 12:55`);   // 08:55 London on the phone's clock
     await ticket.getByRole('button', { name: `Use live price for ${order.ticker}` }).click();
     await expect(ticket.getByLabel(/IBKR’s price now/)).toHaveValue(live);
     await expect(ticket.locator('[data-copy="limit"] [data-value]')).toHaveText(live);

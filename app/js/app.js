@@ -18,7 +18,6 @@ import { alertStatus, turnOn, serverKey } from './push.js';
 import { buyingWindowIcs, FILE_NAME } from './calendar-file.js';
 import { fetchLive } from './live.js';
 import { liveBlock } from './views/live.js';
-import { localParts } from '../../job/calendar.js';
 import { applyAppearance, asAppearance, rememberedAppearance, followSystem } from './appearance.js';
 import { applyOps, newId } from './merge.js';
 import { compute, canCompute, nextBuy, HOLIDAYS } from './model.js';
@@ -183,7 +182,7 @@ export function createApp(root) {
         close: (ticker) => s.files.prices?.funds?.[ticker]?.at(-1)?.[2] ?? null,
         filled: mine().map((b) => /** @type {Order} */ ({ ticker: b.ticker, label: labels[b.ticker], shares: Number(b.shares), price: Number(b.price), limit: Number(b.price), cost: Number(b.shares) * Number(b.price) })),
         pill: pillOf(s),
-        live: (ticker) => s.live.prices[ticker] ?? null, today: londonToday(),
+        live: (ticker) => s.live.prices[ticker] ?? null, now: now(),
         onFilled: (order) => change({ type: 'put', buy: { id: newId(), date: action.today_iso, ticker: order.ticker, shares: order.shares, price: order.limit, fee: action.fee_usd, how: 'filled' } }, true),
         onUnfilled: async (ticker) => { const b = mine().find((x) => x.ticker === ticker); if (b?.id) await change({ type: 'delete', id: b.id }, true); },
         // Leaving for the purchase closes the sheet: a change of screen always does.
@@ -196,7 +195,7 @@ export function createApp(root) {
   function view(s) {
     const at = route(), asOf = s.files.prices?.asOf ?? null, pills = pillOf(s);
     if (at === 'portfolio') {
-      const prices = s.files.prices ? { funds: s.files.prices.funds ?? {}, spx: s.files.prices.spx ?? null, live: s.live.prices, buys: buysOf(s), today: londonToday(), holidays: HOLIDAYS } : null;
+      const prices = s.files.prices ? { funds: s.files.prices.funds ?? {}, spx: s.files.prices.spx ?? null, live: s.live.prices, buys: buysOf(s), now: now().getTime(), holidays: HOLIDAYS } : null;
       return portfolioView({ result: s.result, asOf, series: s.series, pill: pills, families: s.files.sleeves ?? null, prices });
     }
     if (at === 'dips') {
@@ -233,7 +232,7 @@ export function createApp(root) {
       });
     }
     const lastClose = (/** @type {string} */ ticker) => s.files.prices?.funds?.[ticker]?.at(-1)?.[2] ?? null;
-    const live = liveUrl(s) ? liveBlock({ plan: s.files.plan ?? [], prices: s.live.prices, error: s.live.at ? s.live.error : null, close: lastClose, today: londonToday(), pill: pills }) : null;
+    const live = liveUrl(s) ? liveBlock({ plan: s.files.plan ?? [], prices: s.live.prices, error: s.live.at ? s.live.error : null, close: lastClose, now: now(), pill: pills }) : null;
     const done = s.result?.action[0].state === 'done' ? s.result.action[0] : null;
     const next = done ? nextBuy(s.files, buysOf(s), now(), done.amount_usd) : null;
     return todayView({ result: s.result, asOf, holidays: HOLIDAYS, now: now(), series: s.series, moves: moves(s.series), pill: pills, onSeeOrders: (opener) => seeOrders(s, opener), families: s.files.sleeves ?? null, live, next });
@@ -316,8 +315,6 @@ export function createApp(root) {
 
   /** The sheet's address, from prefs.json; none in the demo. @param {Session} s */
   const liveUrl = (s) => (s.demo ? null : s.files.prefs?.livePricesUrl ?? null);
-  /** Today in London, for the live prices' times. */
-  const londonToday = () => localParts(now(), 'Europe/London').date;
 
   /**
    * Reads the sheet again when the last reading is more than two minutes old: Google refreshes it about every five.

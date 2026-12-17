@@ -11,19 +11,21 @@ const ROWS = /** @type {Array<[string, number, number, string]>} */ ([
 ]);
 
 test('the price now is the live one when there is one, against the last close', () => {
-  const now = priceNow({ rows: ROWS, live: { price: 109.08, time: '2026-12-16T12:34:06' } });
+  const now = priceNow({ rows: ROWS, live: { price: 109.08, time: '2026-12-16T12:34:06', at: Date.parse('2026-12-16T12:34:06Z') } });
   assert.equal(now?.source, 'live');
   assert.equal(now?.price, 109.08);
   assert.equal(now?.base, 108);
   assert.ok(Math.abs(Number(now?.change) - 1) < 1e-9);
-  assert.equal(priceText(now, '2026-12-16'), 'Live $109.08 · +1.0% today · 12:34');
+  assert.equal(now?.at, Date.parse('2026-12-16T12:34:06Z'));
+  // the time on the phone's clock (H5): 12:34 in London is 16:34 in Muscat
+  assert.equal(priceText(now, Date.parse('2026-12-16T13:00:00Z'), 'Asia/Muscat'), 'Live $109.08 · +1.0% today · 16:34');
 });
 
 test('without a live price it is the last close, against the close before', () => {
   const now = priceNow({ rows: ROWS, live: null });
   assert.deepEqual([now?.source, now?.price, now?.base, now?.date], ['close', 108, 112, '2026-12-15']);
-  assert.equal(priceText(now, '2026-12-16'), '$108.00 · −3.6% on 15 Dec');
-  assert.equal(priceText(priceNow({ rows: ROWS.slice(-1), live: null }), '2026-12-16'), '$108.00 on 15 Dec', 'one close: no change to say');
+  assert.equal(priceText(now, Date.parse('2026-12-16T13:00:00Z'), 'Asia/Muscat'), '$108.00 · −3.6% on 15 Dec');
+  assert.equal(priceText(priceNow({ rows: ROWS.slice(-1), live: null }), Date.parse('2026-12-16T13:00:00Z')), '$108.00 on 15 Dec', 'one close: no change to say');
   assert.equal(priceNow({ rows: [], live: null }), null);
 });
 

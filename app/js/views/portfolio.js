@@ -28,12 +28,12 @@ import { liveTime } from '../live.js';
  * @property {{ series: PriceRow[], record: number } | null} spx
  * @property {Record<string, LivePrice>} live        the owner's live prices, by ticker; SPX for the index
  * @property {Array<{ ticker: string, date?: unknown, price?: unknown }>} buys
- * @property {string} today                          YYYY-MM-DD in London
+ * @property {number} now                            the moment, for live prices' times on the phone's clock
  * @property {string[]} [holidays]                   London market holidays, for each chart range's change by rule 9
  */
 
-/** When a price is from, in words. @param {PriceNow} now @param {string} today */
-const whenText = (now, today) => (now.source === 'live' ? `Live, ${liveTime(String(now.time), today)}, delayed up to 20 minutes` : `Close on ${day(now.date)}`);
+/** When a price is from, in words. @param {PriceNow} now @param {number} clock */
+const whenText = (now, clock) => (now.source === 'live' ? `Live, ${liveTime(Number(now.at), clock)}, delayed up to 20 minutes` : `Close on ${day(now.date)}`);
 
 const MINUS = '\u2212';
 
@@ -52,7 +52,7 @@ const fundBehind = (p, asOf, prices) => {
   const rows = prices?.funds[p.ticker] ?? [], now = priceNow({ rows, live: prices?.live[p.ticker] }), year = rangeStats(rangeRows(rows, 366));
   return {
   title: p.label ? `${p.ticker} ${p.label}` : p.ticker,
-  lead: prices && rows.length ? priceLead({ name: p.ticker, rows, now, when: now ? whenText(now, prices.today) : '', buys: prices.buys, ticker: p.ticker, average: p.shares > 0 ? p.avg_price : null, holidays: prices.holidays ?? [] }) : null,
+  lead: prices && rows.length ? priceLead({ name: p.ticker, rows, now, when: now ? whenText(now, prices.now) : '', buys: prices.buys, ticker: p.ticker, average: p.shares > 0 ? p.avg_price : null, holidays: prices.holidays ?? [] }) : null,
   inputs: /** @type {Array<[string, string] | false>} */ ([
     year != null && ['1-year high', usd(year.high)], year != null && ['1-year low', usd(year.low)],
     ['Shares', shares(p.shares)], [`Price on ${day(asOf)}`, usd(p.price, 4)], ['Value', usd(p.value)],
@@ -85,7 +85,7 @@ export function portfolioView({ result, asOf, series, pill, families, prices = n
   /** @param {Position} p @param {string} [alone] the family's name, when this is its one fund */
   const card = (p, alone) => fundCard({
     p, pill: pill(p.ticker), scale, behind: () => fundBehind(p, asOf, prices), alone,
-    price: prices ? priceText(priceNow({ rows: prices.funds[p.ticker] ?? [], live: prices.live[p.ticker] }), prices.today) : undefined,
+    price: prices ? priceText(priceNow({ rows: prices.funds[p.ticker] ?? [], live: prices.live[p.ticker] }), prices.now) : undefined,
   });
   const spxRows = prices?.spx?.series ?? [], spxNow = prices ? priceNow({ rows: spxRows, live: prices.live.SPX }) : null;
   const record = prices?.spx?.record ?? null, below = spxNow && record ? (spxNow.price / record - 1) * 100 : null;
@@ -94,7 +94,7 @@ export function portfolioView({ result, asOf, series, pill, families, prices = n
       h('span', { class: 'quiet small', text: [spxNow.change != null && `${percent(spxNow.change)} ${spxNow.source === 'live' ? 'today' : 'on the day'}`, below != null && below < 0 && `${Math.abs(below).toFixed(1)}% below its record`].filter(Boolean).join(' · ') })],
     () => ({
       title: 'S&P 500',
-      lead: priceLead({ name: 'S&P 500', rows: spxRows, now: spxNow, when: whenText(spxNow, prices.today), holidays: seriesGaps(spxRows) }),
+      lead: priceLead({ name: 'S&P 500', rows: spxRows, now: spxNow, when: whenText(spxNow, prices.now), holidays: seriesGaps(spxRows) }),
       inputs: [[spxNow.source === 'live' ? 'Live price' : `Close on ${day(spxNow.date)}`, usd(spxNow.price)], record != null && ['Record', usd(record)], below != null && ['Against its record', percent(below)]],
       rule: 'mood',
     }), { class: 'market-button', label: `S&P 500, ${usd(spxNow.price)}` }));

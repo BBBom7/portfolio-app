@@ -9,6 +9,9 @@ const SHEET = 'https://docs.google.com/spreadsheets/d/e/2PACX-madeUpSheet_123/pu
 const funds = /** @type {Record<string, Array<[string, number, number, string]>>} */ (demo.prices.funds);
 
 test.describe('prices on screen', () => {
+  // a live price's time is shown on the phone's own clock (17 Dec 2026): read as a phone in Muscat would
+  test.use({ timezoneId: 'Asia/Muscat' });
+
   test('every fund card on Portfolio shows its last close and its change from the close before', async ({ page }) => {
     await page.goto('./?demo=1#portfolio');
     for (const p of demo.plan) {
@@ -77,7 +80,7 @@ test.describe('prices on screen', () => {
     await page.context().route('https://*.googleusercontent.com/**', (route) => route.abort());
     await setUp(page);
     await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Portfolio' }).click();
-    await expect(page.locator(`[data-holding="${first}"] [data-price]`)).toHaveText(`Live ${usd(Number((close * 1.01).toFixed(2)))} · ${percent((Number((close * 1.01).toFixed(2)) / close - 1) * 100)} today · 08:55`);
+    await expect(page.locator(`[data-holding="${first}"] [data-price]`)).toHaveText(`Live ${usd(Number((close * 1.01).toFixed(2)))} · ${percent((Number((close * 1.01).toFixed(2)) / close - 1) * 100)} today · 12:55`);   // 08:55 London on the phone's clock
     void NOW;
   });
 });

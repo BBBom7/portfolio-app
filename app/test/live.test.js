@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parseLive, liveUrlOk, liveTime, LIVE_CONNECT } from '../js/live.js';
+import { parseLive, liveUrlOk, liveTime, wallMoment, rowZone, LIVE_CONNECT } from '../js/live.js';
 import { checkFile } from '../js/schemas.js';
 
 const CSV = [
@@ -17,12 +17,25 @@ const CSV = [
   '',
 ].join('\r\n');
 
-test('the sheet is read into one live price a ticker, with the London time it traded', () => {
+test('the sheet is read into one live price a ticker, with its exchange\'s clock time and the moment it traded', () => {
   const live = parseLive(CSV);
-  assert.deepEqual(live.prices.DEMA, { price: 173.34, time: '2026-12-16T12:20:06' });
-  assert.deepEqual(live.prices.DEMB, { price: 46.25, time: '2026-12-16T09:05:07' });
-  assert.deepEqual(live.prices.DEMF, { price: 10.66, time: '2026-12-16T12:02:59' }, 'a ticker is read in capitals');
-  assert.deepEqual(live.prices.SPX, { price: 6893.46, time: '2026-12-15T16:34:59' });
+  // the sheet writes each time on its exchange's own clock: London for the funds, New York for the S&P 500 (17 Dec 2026)
+  assert.deepEqual(live.prices.DEMA, { price: 173.34, time: '2026-12-16T12:20:06', at: Date.parse('2026-12-16T12:20:06Z') });
+  assert.deepEqual(live.prices.DEMB, { price: 46.25, time: '2026-12-16T09:05:07', at: Date.parse('2026-12-16T09:05:07Z') });
+  assert.deepEqual(live.prices.DEMF, { price: 10.66, time: '2026-12-16T12:02:59', at: Date.parse('2026-12-16T12:02:59Z') }, 'a ticker is read in capitals');
+  assert.deepEqual(live.prices.SPX, { price: 6893.46, time: '2026-12-15T16:34:59', at: Date.parse('2026-12-15T21:34:59Z') });
+});
+
+test('a row\'s clock is New York\'s for the S&P 500 and London\'s for every fund', () => {
+  assert.equal(rowZone('SPX'), 'America/New_York');
+  assert.equal(rowZone('DEMA'), 'Europe/London');
+});
+
+test('summer time: London and New York change their clocks on different days', () => {
+  assert.equal(wallMoment('2027-03-15T10:00:00', 'America/New_York'), Date.parse('2027-03-15T14:00:00Z'), 'New York is on summer time from 14 Mar');
+  assert.equal(wallMoment('2027-03-15T10:00:00', 'Europe/London'), Date.parse('2027-03-15T10:00:00Z'), 'London is not, until 28 Mar');
+  assert.equal(wallMoment('2027-04-15T10:00:00', 'Europe/London'), Date.parse('2027-04-15T09:00:00Z'));
+  assert.equal(wallMoment('2027-01-15T16:30:00', 'America/New_York'), Date.parse('2027-01-15T21:30:00Z'));
 });
 
 test('a row with no price, or a price in another currency, is left out and said, never shown as a price', () => {
@@ -34,9 +47,13 @@ test('a row with no price, or a price in another currency, is left out and said,
   assert.deepEqual(parseLive('<!doctype html><html>sign in</html>').prices, {}, 'a sign-in page is not prices');
 });
 
-test('the time reads as the clock on the day it traded: the time alone today, with the day before', () => {
-  assert.equal(liveTime('2026-12-16T12:20:06', '2026-12-16'), '12:20');
-  assert.equal(liveTime('2026-12-15T16:34:59', '2026-12-16'), '15 Dec 16:34');
+test('the time reads on the phone\'s clock: the time alone on the phone\'s today, with the day on another day', () => {
+  // 17 Dec 2026: a London price traded at 15:13 shows as 19:13 on a phone in Muscat (H5)
+  assert.equal(liveTime(Date.parse('2026-12-17T15:13:33Z'), Date.parse('2026-12-17T15:25:00Z'), 'Asia/Muscat'), '19:13');
+  assert.equal(liveTime(Date.parse('2026-12-16T16:29:58Z'), Date.parse('2026-12-17T05:00:00Z'), 'Asia/Muscat'), '16 Dec 20:29');
+  // after midnight on the phone, a price from the evening before is named by its day
+  assert.equal(liveTime(Date.parse('2026-12-17T19:55:00Z'), Date.parse('2026-12-17T20:05:00Z'), 'Asia/Muscat'), '17 Dec 23:55');
+  assert.equal(liveTime(Date.parse('2026-12-17T19:55:00Z'), new Date('2026-12-17T20:05:00Z'), 'Europe/London'), '19:55');
 });
 
 test('only a published Google Sheet address is used, and it is stored in prefs.json', () => {
