@@ -2,7 +2,7 @@
 // purchases sit on it. Made-up funds and prices.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { priceNow, priceText, rangeRows, rangeStats, purchaseMarks, RANGES } from '../js/prices.js';
+import { priceNow, priceText, rangeRows, rangeStats, rangeChange, seriesGaps, purchaseMarks, RANGES } from '../js/prices.js';
 
 /** Daily rows as the stored prices hold them: date, open, close, source. */
 const ROWS = /** @type {Array<[string, number, number, string]>} */ ([
@@ -28,17 +28,38 @@ test('without a live price it is the last close, against the close before', () =
 });
 
 test('a chart\'s range counts back from the last close: one month, three months, one year', () => {
-  assert.deepEqual(RANGES, [['1M', 31], ['3M', 92], ['1Y', 366]]);
+  assert.deepEqual(RANGES, [['1M', 31, 30], ['3M', 92, 90], ['1Y', 366, 365]]);
   assert.deepEqual(rangeRows(ROWS, 31).map((r) => r[0]), ['2026-11-16', '2026-12-01', '2026-12-14', '2026-12-15']);
   assert.deepEqual(rangeRows(ROWS, 92).map((r) => r[0]), ROWS.map((r) => r[0]));
   assert.deepEqual(rangeRows([], 31), []);
 });
 
-test('a range says its high, its low and how much it moved, close to close', () => {
+test('a range says its high and its low', () => {
   const s = rangeStats(rangeRows(ROWS, 31));
-  assert.deepEqual([s?.high, s?.low, s?.from, s?.to], [112, 105, '2026-11-16', '2026-12-15']);
-  assert.ok(Math.abs(Number(s?.change) - (108 / 105 - 1) * 100) < 1e-9);
+  assert.deepEqual(s, { high: 112, low: 105, from: '2026-11-16', to: '2026-12-15' });
   assert.equal(rangeStats([]), null);
+});
+
+test('a range\'s change is rule 9, the same one- and three-month change the sheet and Dips show (17 Dec 2026)', async () => {
+  const { quotesFromPrices } = await import('../../job/quotes.js');
+  const rows = /** @type {typeof ROWS} */ ([['2026-09-15', 99, 100, 'x'], ['2026-09-16', 99.5, 100.2, 'x'], ...ROWS.slice(1)]);
+  // Worked by hand. The latest close is 108 on Tuesday 15 Dec. Thirty days back is Sunday 15 Nov: the nearest trading
+  // day is Monday 16 Nov, which opened at 104, so +3.85%. Ninety days back is Wednesday 16 Sep, which opened at 99.5:
+  // +8.54%. The chart's first close in each range would have said 108 ÷ 105 and 108 ÷ 100 instead.
+  const month = rangeChange(rows, 30, []), quarter = rangeChange(rows, 90, []);
+  assert.ok(Math.abs(Number(month) - (108 / 104 - 1) * 100) < 1e-9, String(month));
+  assert.ok(Math.abs(Number(quarter) - (108 / 99.5 - 1) * 100) < 1e-9, String(quarter));
+  // The same numbers the price job gives the engine, and so the sheet's one- and three-month change.
+  const [q] = quotesFromPrices([{ ticker: 'DEMA' }], { asOf: '2026-12-15', currency: 'USD', funds: { DEMA: rows }, spx: { series: [], record: 1 }, crossCheck: {} }, []);
+  assert.deepEqual([q.month, q.quarter], [month, quarter]);
+  // A day with no stored open gives no change, here and on the sheet alike.
+  assert.equal(rangeChange(ROWS, 90, []), null, '16 Sep is a trading day with no row');
+  assert.equal(rangeChange(rows, 365, []), null, 'a year back has no row');
+});
+
+test('the S&P 500\'s own holidays are the weekdays its series has no row for', () => {
+  assert.deepEqual(seriesGaps([['2026-12-23', 1, 1], ['2026-12-28', 1, 1]]), ['2026-12-24', '2026-12-25']);
+  assert.deepEqual(seriesGaps([]), []);
 });
 
 test('a purchase sits on the first day of the range on or after its date, and one outside the range is left out', () => {

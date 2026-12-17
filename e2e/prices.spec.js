@@ -41,6 +41,21 @@ test.describe('prices on screen', () => {
     await expect(sheet.locator('dt')).toContainText(['1-year high', '1-year low', 'Shares']);
   });
 
+  test('a fund\'s chart says the same one- and three-month change as the facts under it (rule 9, 17 Dec 2026)', async ({ page }) => {
+    await page.goto('./?demo=1#portfolio');
+    for (const p of demo.plan) {
+      await page.locator(`[data-holding="${p.ticker}"] .fund-button`).click();
+      const sheet = page.getByRole('dialog');
+      const fact = (/** @type {string} */ name) => sheet.locator('.fact', { has: page.locator('dt', { hasText: name }) }).locator('dd');
+      await expect(fact('Three-month change')).toHaveCount(1);
+      await expect(sheet.locator('[data-range-change]')).toHaveText(await fact('Three-month change').innerText());
+      await sheet.locator('[data-price-chart]').getByRole('button', { name: '1M' }).click();
+      await expect(sheet.locator('[data-range-change]')).toHaveText(await fact('One-month change').innerText());
+      await page.keyboard.press('Escape');
+      await expect(sheet).toHaveCount(0);
+    }
+  });
+
   test('the S&P 500 has a card on Portfolio, with how far it is below its record, and its own chart', async ({ page }) => {
     await page.goto('./?demo=1#portfolio');
     const card = page.locator('[data-market="spx"]');

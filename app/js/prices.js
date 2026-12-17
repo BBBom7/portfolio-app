@@ -7,12 +7,45 @@
  */
 import { usd, percent, dayShort } from './format.js';
 import { liveTime } from './live.js';
+import { periodChange } from '../../engine/index.js';
 
 /** @import { LivePrice } from './live.js' */
 /** @typedef {[string, number | null, number, ...unknown[]]} PriceRow  date, open, close, then anything else */
 
-/** The chart's ranges, with the calendar days each counts back from the last close. */
-export const RANGES = /** @type {Array<[string, number]>} */ ([['1M', 31], ['3M', 92], ['1Y', 366]]);
+/**
+ * The chart's ranges: the calendar days each line counts back from the last close, and the calendar days its change
+ * counts back by rule 9 (30 and 90, as Dips and the sheet's one- and three-month change; a year is 365).
+ */
+export const RANGES = /** @type {Array<[string, number, number]>} */ ([['1M', 31, 30], ['3M', 92, 90], ['1Y', 366, 365]]);
+
+/**
+ * A range's change by rule 9: the latest close against the open of the trading day nearest `days` calendar days back,
+ * so a chart says the same one- and three-month change as the sheet under it and as Dips (17 Dec 2026).
+ * @param {PriceRow[]} rows      every stored close, oldest first
+ * @param {number} days
+ * @param {string[]} holidays    the weekdays with no session
+ * @returns {number | null}      in percent; null when that day has no stored open
+ */
+export function rangeChange(rows, days, holidays) {
+  const bars = rows.map(([date, open, close]) => ({ date, open, close }));
+  return periodChange(bars, { days, holidays }).nearest?.change ?? null;
+}
+
+/**
+ * The weekdays between a series' first and last row that have no row: the S&P 500's own holidays, which the London
+ * list does not know.
+ * @param {PriceRow[]} rows  oldest first
+ * @returns {string[]}
+ */
+export function seriesGaps(rows) {
+  if (!rows.length) return [];
+  const have = new Set(rows.map((r) => r[0])), out = [];
+  for (let t = Date.parse(rows[0][0] + 'T00:00:00Z'), end = Date.parse(/** @type {PriceRow} */ (rows.at(-1))[0] + 'T00:00:00Z'); t <= end; t += 86400000) {
+    const d = new Date(t), iso = d.toISOString().slice(0, 10);
+    if (d.getUTCDay() !== 0 && d.getUTCDay() !== 6 && !have.has(iso)) out.push(iso);
+  }
+  return out;
+}
 
 /**
  * @typedef {object} PriceNow
@@ -61,13 +94,14 @@ export function rangeRows(rows, days) {
 }
 
 /**
+ * A range's highest and lowest close and its first and last day. Its change is `rangeChange`, by rule 9.
  * @param {PriceRow[]} rows
- * @returns {{ high: number, low: number, from: string, to: string, change: number } | null}
+ * @returns {{ high: number, low: number, from: string, to: string } | null}
  */
 export function rangeStats(rows) {
   if (!rows.length) return null;
   const closes = rows.map((r) => r[2]), first = rows[0], last = /** @type {PriceRow} */ (rows.at(-1));
-  return { high: Math.max(...closes), low: Math.min(...closes), from: first[0], to: last[0], change: (last[2] / first[2] - 1) * 100 };
+  return { high: Math.max(...closes), low: Math.min(...closes), from: first[0], to: last[0] };
 }
 
 /**

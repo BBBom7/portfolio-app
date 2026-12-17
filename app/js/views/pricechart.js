@@ -9,7 +9,7 @@ import { h, s, fill } from '../dom.js';
 import { linePath } from '../chart.js';
 import { usd, percent, dayShort } from '../format.js';
 import { chartSpan } from './charts.js';
-import { RANGES, rangeRows, rangeStats, purchaseMarks } from '../prices.js';
+import { RANGES, rangeRows, rangeStats, rangeChange, purchaseMarks } from '../prices.js';
 
 /** @import { PriceRow, PriceNow } from '../prices.js' */
 
@@ -45,31 +45,32 @@ export function priceLine(rows, { marks, average }, label) {
  * @param {Array<{ ticker: string, date?: unknown, price?: unknown }>} [o.buys]
  * @param {string} [o.ticker]         whose purchases to mark
  * @param {number | null} [o.average] the average cost, drawn as a dashed line
+ * @param {string[]} [o.holidays]     the weekdays with no session, for each range's change by rule 9
  * @returns {HTMLElement}
  */
-export function priceLead({ name, rows, now, when, buys = [], ticker = '', average = null }) {
+export function priceLead({ name, rows, now, when, buys = [], ticker = '', average = null, holidays = [] }) {
   const area = h('div', { class: 'price-chart-area' });
   /** @type {HTMLButtonElement[]} */
   const buttons = [];
-  /** @param {string} label @param {number} days */
-  function draw(label, days) {
+  /** @param {string} label @param {number} days @param {number} reading */
+  function draw(label, days, reading) {
     for (const b of buttons) b.setAttribute('aria-pressed', String(b.textContent === label));
     const part = rangeRows(rows, days), st = rangeStats(part);
     if (!st || part.length < 2) { fill(area, h('p', { class: 'quiet small', text: 'Not enough prices yet for this range.' })); return; }
-    const marks = purchaseMarks(part, buys, ticker);
+    const marks = purchaseMarks(part, buys, ticker), change = rangeChange(rows, reading, holidays);
     fill(area,
       priceLine(part, { marks, average }, `${name}, ${label}: from ${usd(part[0][2])} on ${dayShort(st.from)} to ${usd(/** @type {PriceRow} */ (part.at(-1))[2])} on ${dayShort(st.to)}, high ${usd(st.high)}, low ${usd(st.low)}`),
       chartSpan(dayShort(st.from), dayShort(st.to)),
       h('dl', { class: 'trio' },
         h('div', null, h('dt', { text: `${label} high` }), h('dd', { text: usd(st.high) })),
         h('div', null, h('dt', { text: `${label} low` }), h('dd', { text: usd(st.low) })),
-        h('div', null, h('dt', { text: `${label} change` }), h('dd', { class: st.change >= 0 ? 'gain' : 'loss', text: percent(st.change) }))),
+        change != null && h('div', null, h('dt', { text: `${label} change` }), h('dd', { 'data-range-change': '', class: change >= 0 ? 'gain' : 'loss', text: percent(change) }))),
       (marks.length > 0 || average) && h('p', { class: 'quiet small', text: [marks.length > 0 && 'A mark for each purchase.', average && `The dashed line is your average cost, ${usd(average)}.`].filter(Boolean).join(' ') }));
   }
-  for (const [label, days] of RANGES) {
-    buttons.push(/** @type {HTMLButtonElement} */ (h('button', { type: 'button', class: 'range', 'aria-pressed': 'false', text: label, onclick: () => draw(label, days) })));
+  for (const [label, days, reading] of RANGES) {
+    buttons.push(/** @type {HTMLButtonElement} */ (h('button', { type: 'button', class: 'range', 'aria-pressed': 'false', text: label, onclick: () => draw(label, days, reading) })));
   }
-  draw('3M', 92);
+  draw('3M', 92, 90);
   return h('div', { class: 'price-lead' },
     now && h('p', { class: 'price-now' },
       h('strong', { 'data-price-now': '', text: usd(now.price) }),

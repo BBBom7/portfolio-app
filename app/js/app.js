@@ -194,7 +194,7 @@ export function createApp(root) {
   function view(s) {
     const at = route(), asOf = s.files.prices?.asOf ?? null, pills = pillOf(s);
     if (at === 'portfolio') {
-      const prices = s.files.prices ? { funds: s.files.prices.funds ?? {}, spx: s.files.prices.spx ?? null, live: s.live.prices, buys: buysOf(s), today: londonToday() } : null;
+      const prices = s.files.prices ? { funds: s.files.prices.funds ?? {}, spx: s.files.prices.spx ?? null, live: s.live.prices, buys: buysOf(s), today: londonToday(), holidays: HOLIDAYS } : null;
       return portfolioView({ result: s.result, asOf, series: s.series, pill: pills, families: s.files.sleeves ?? null, prices });
     }
     if (at === 'dips') {
