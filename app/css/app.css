@@ -332,6 +332,8 @@ button.plain, .button.plain { border-color: var(--outline); }
    (B, 13 Dec 2026); Portfolio keeps the full line. */
 @media (max-width: 380px) {
   .value-block .sparkline, .value-block .chart-span { display: none; }
+  /* WebKit draws the rolling digits' cells a little wider: a five-digit amount keeps room on the narrowest phones */
+  .tile-amount { font-size: 19px; }
 }
 .dips-block .dip-cards { margin-top: var(--space-1); }
 
