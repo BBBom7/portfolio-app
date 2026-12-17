@@ -21,6 +21,13 @@ test('the price now is the live one when there is one, against the last close', 
   assert.equal(priceText(now, Date.parse('2026-12-16T13:00:00Z'), 'Asia/Muscat'), 'Live $109.08 · +1.0% today · 16:34');
 });
 
+test('a live price from the last close\'s own day is not live: before the open the line is the close\'s (17 Dec 2026)', () => {
+  // the sheet before London opens still holds 15 Dec's last trade; the value says "Close on 15 Dec", so the line does too
+  const now = priceNow({ rows: ROWS, live: { price: 108.01, time: '2026-12-15T16:29:58', at: Date.parse('2026-12-15T16:29:58Z') } });
+  assert.deepEqual([now?.source, now?.price, now?.date], ['close', 108, '2026-12-15']);
+  assert.equal(priceText(now, Date.parse('2026-12-16T05:00:00Z'), 'Asia/Muscat'), '$108.00 · −3.6% on 15 Dec');
+});
+
 test('without a live price it is the last close, against the close before', () => {
   const now = priceNow({ rows: ROWS, live: null });
   assert.deepEqual([now?.source, now?.price, now?.base, now?.date], ['close', 108, 112, '2026-12-15']);

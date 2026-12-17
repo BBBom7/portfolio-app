@@ -59,6 +59,8 @@ export function seriesGaps(rows) {
  */
 
 /**
+ * A live price is the price now only when it traded on a later date than the last close, on its exchange's clock, as
+ * the live value counts it (17 Dec 2026): before the open the sheet still holds the last close's own trades.
  * @param {{ rows: PriceRow[], live: LivePrice | null | undefined }} o
  * @returns {PriceNow | null}
  */
@@ -67,7 +69,7 @@ export function priceNow({ rows, live }) {
   if (!last) return null;
   /** @param {number} a @param {number | null} b */
   const pct = (a, b) => (b ? (a / b - 1) * 100 : null);
-  if (live) return { source: 'live', price: live.price, base: last[2], change: pct(live.price, last[2]), time: live.time, at: live.at };
+  if (live && live.time.slice(0, 10) > last[0]) return { source: 'live', price: live.price, base: last[2], change: pct(live.price, last[2]), time: live.time, at: live.at };
   return { source: 'close', price: last[2], base: prev ? prev[2] : null, change: prev ? pct(last[2], prev[2]) : null, date: last[0] };
 }
 
