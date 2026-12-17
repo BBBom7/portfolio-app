@@ -26,6 +26,14 @@ test('the sheet is read into one live price a ticker, with its exchange\'s clock
   assert.deepEqual(live.prices.SPX, { price: 6893.46, time: '2026-12-15T16:34:59', at: Date.parse('2026-12-15T21:34:59Z') });
 });
 
+test('a row with an impossible date is left out and said, and every other row is kept (17 Dec 2026, review M4)', () => {
+  // a sheet set to day-first dates writes 17/12/2026: month 17 cannot be, so that row has no moment to show
+  const live = parseLive(['Ticker,Price,Currency,Updated', 'DEMA,173.34,USD,17/12/2026 15:13:33', 'DEMB,46.25,USD,12/16/2026 9:05:07'].join('\n'));
+  assert.equal(live.prices.DEMA, undefined);
+  assert.deepEqual(live.skipped, ['DEMA']);
+  assert.equal(live.prices.DEMB?.price, 46.25);
+});
+
 test('a row\'s clock is New York\'s for the S&P 500 and London\'s for every fund', () => {
   assert.equal(rowZone('SPX'), 'America/New_York');
   assert.equal(rowZone('DEMA'), 'Europe/London');

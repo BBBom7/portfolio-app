@@ -36,10 +36,11 @@ export const rowZone = (ticker) => (ticker === 'SPX' ? 'America/New_York' : 'Eur
  * The moment a wall-clock time names in a time zone, summer time included.
  * @param {string} wall  YYYY-MM-DDTHH:MM:SS on that zone's clock
  * @param {string} zone
- * @returns {number} milliseconds since 1970, UTC
+ * @returns {number} milliseconds since 1970, UTC; NaN when the wall clock names no real moment
  */
 export function wallMoment(wall, zone) {
   const guess = Date.parse(`${wall}Z`);
+  if (!Number.isFinite(guess)) return NaN;
   const parts = new Intl.DateTimeFormat('en-US', {
     timeZone: zone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
   }).formatToParts(new Date(guess));
@@ -66,8 +67,10 @@ export function parseLive(csv) {
     const at = /^(\d{1,2})\/(\d{1,2})\/(\d{4}) (\d{1,2}):(\d{2}):(\d{2})$/.exec(rawTime ?? '');
     if (!(price > 0) || rawCurrency !== 'USD' || !at) { skipped.push(ticker); continue; }
     const p2 = (/** @type {string} */ n) => n.padStart(2, '0');
-    const time = `${at[3]}-${p2(at[1])}-${p2(at[2])}T${p2(at[4])}:${at[5]}:${at[6]}`;
-    prices[ticker] = { price, time, at: wallMoment(time, rowZone(ticker)) };
+    const time = `${at[3]}-${p2(at[1])}-${p2(at[2])}T${p2(at[4])}:${at[5]}:${at[6]}`, moment = wallMoment(time, rowZone(ticker));
+    // a date that cannot be (a day-first sheet's 17/12/2026) leaves its row out, never every row (17 Dec 2026)
+    if (!Number.isFinite(moment)) { skipped.push(ticker); continue; }
+    prices[ticker] = { price, time, at: moment };
   }
   return { prices, skipped };
 }

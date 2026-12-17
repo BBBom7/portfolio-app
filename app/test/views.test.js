@@ -169,6 +169,12 @@ test('the families come from the result: each sleeve\'s weight, target and gap, 
   assert.deepEqual(rows.map((r) => [r.key, r.label, r.weight, r.target, r.gapUsd, r.count]), [['Core', 'Wide', 50, 60, 100, 2], ['Growth', 'Soft', 40, 40, 0, 1], ['Theme', 'Ideas', 0, 0, 0, 0]]);
   assert.deepEqual(rows[0].behind().inputs, [['Value', '$500.00'], ['Weight', '50.0%'], ['Target', '60.0%'], ['Gap', '$100 under target'], ['AAA A fund', '$300.00, 30.0%'], ['BBB', '$200.00, 20.0%']]);
   assert.equal(rows[0].behind().rule, 'sleeves');
+  assert.equal(rows[0].behind().note, undefined);
+  // with the close named, the sheet says its money is at that close, as the weights and gaps are (17 Dec 2026, review I1):
+  // beside fund cards at the live prices, an unlabeled close value read as the same fund at two prices
+  const named = familyRows(result, [{ key: 'Core', label: 'Wide' }, { key: 'Growth', label: 'Soft' }, { key: 'Theme', label: 'Ideas' }], '2026-12-16');
+  assert.deepEqual(named.rows[0].behind().inputs[0], ['Value at the 16 Dec close', '$500.00']);
+  assert.equal(named.rows[0].behind().note, 'Values, weights and gaps at the 16 Dec close, as the orders use them.');
   assert.deepEqual(other, { weight: 10, target: 0 });
   // with nothing bought there is no gap to say; with every fund in a family, nothing is set apart
   const empty = familyRows({ ...result, summary: [{ total: 0 }], positions: result.positions.slice(0, 3) });

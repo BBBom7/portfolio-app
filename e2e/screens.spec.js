@@ -2,7 +2,7 @@
 // the month's orders marked filled from the sheet, and the deferred minors M2 and M8.
 import { test, expect, app, setUp, unlock, setHidden, choosePassphrase, enterToken, addPurchase, demo, VALUE, NOW, TOKEN } from './helpers.js';
 import { demoFiles } from '../app/js/demo.js';
-import { compute, nextBuy } from '../app/js/model.js';
+import { compute, nextBuy, liveFigures } from '../app/js/model.js';
 import { usd, weight, day as dayWords } from '../app/js/format.js';
 import { moves, valueSeries } from '../engine/index.js';
 
@@ -111,15 +111,15 @@ test.describe('the moves on Today', () => {
       // the day's move is the Today tile, named by its close (option C, 17 Dec 2026)
       const tile = fact(page, 'move-day');
       await expect(tile.locator('[data-tile-name]')).toHaveText(`On ${last}`);
-      await expect(tile.locator('[data-tile-amount]')).toHaveText(signed(day.usd));
+      await expect(tile.locator('[data-tile-text]')).toHaveText(signed(day.usd));
       await expect(tile.locator('[data-tile-amount]')).toHaveClass(day.usd >= 0 ? /gain/ : /loss/);
       // behind it: the two values, what was paid in between, and the move, by the rule the weekly summary shares
       await tile.click();
       await expect(dialog(page)).toHaveAccessibleName(`Move on ${last}`);
-      await expect(row(page, `Value on ${dayWords(day.to)}`)).toHaveText(usd(day.toValue));
-      await expect(row(page, `Value on ${dayWords(day.from)}`)).toHaveText(usd(day.fromValue));
-      await expect(row(page, 'Paid in since then')).toHaveText(usd(day.paidIn));
-      await expect(row(page, 'Move')).toHaveText(signed(day.usd));
+      // every row, in order (review M5): each owned fund's part, the two values, what was paid in between, and the move
+      const parts = liveFigures(files, files.buys, {}).funds.filter((f) => f.shares > 0);
+      await expect(dialog(page).locator('dt')).toHaveText([...parts.map((f) => f.ticker), `Value on ${dayWords(day.to)}`, `Value on ${dayWords(day.from)}`, 'Paid in since then', 'Move']);
+      await expect(dialog(page).locator('dd')).toHaveText([...parts.map((f) => signed(f.move)), usd(day.toValue), usd(day.fromValue), usd(day.paidIn), signed(day.usd)]);
       await expect(dialog(page).locator('a.rule-link')).toHaveText('Rule 12: Value moves');
       await close(page);
       // the month's move sits behind the value, one tap away (J2)
@@ -141,7 +141,7 @@ test.describe('the moves on Today', () => {
     const day = /** @type {NonNullable<typeof m.day>} */ (m.day), month = /** @type {NonNullable<typeof m.month>} */ (m.month);
     expect(month.paidIn).toBeCloseTo(bought.shares * bought.price + bought.fee, 6);
     expect(day.paidIn).toBe(0);   // it landed on the close the day's move is told against, so it is in both of its values
-    await expect(fact(page, 'move-day').locator('[data-tile-amount]')).toHaveText(signed(day.usd));
+    await expect(fact(page, 'move-day').locator('[data-tile-text]')).toHaveText(signed(day.usd));
     await openValue(page);
     await expect(row(page, 'This month')).toHaveText(signed(month.usd));
     await expect(row(page, 'Purchases this month')).toHaveText(usd(month.paidIn));
@@ -889,7 +889,8 @@ test.describe('the light color scheme', () => {
     await tiles.nth(0).click();
     const sheet = dialog(page), core = result.positions.filter((p) => p.sleeve === sleeves[0].key);
     await expect(sheet.getByRole('heading', { name: sleeves[0].label })).toBeVisible();
-    await expect(sheet.locator('.fact dt')).toHaveText(['Value', 'Weight', 'Target', 'Gap', ...core.map((p) => (p.label ? `${p.ticker} ${p.label}` : p.ticker))]);
+    // the family's money is named at its close, beside fund cards at the live prices (17 Dec 2026, review I1)
+    await expect(sheet.locator('.fact dt')).toHaveText(['Value at the 01 Feb close', 'Weight', 'Target', 'Gap', ...core.map((p) => (p.label ? `${p.ticker} ${p.label}` : p.ticker))]);
     await page.keyboard.press('Escape');
     // the dark scheme: the same chip, the tile a tint of its family on the dark card
     await page.evaluate(() => { document.documentElement.dataset.scheme = 'dark'; });

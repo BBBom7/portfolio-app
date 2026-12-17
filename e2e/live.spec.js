@@ -130,16 +130,25 @@ test.describe('live prices', () => {
     await expect(page.locator('[data-fact="value"]')).toHaveText(usd(v.value, 0));
     const today = page.locator('[data-tile="today"]'), overall = page.locator('[data-tile="overall"]');
     await expect(today.locator('[data-tile-name]')).toHaveText('Today');
-    await expect(today.locator('[data-tile-amount]')).toHaveText(signed(move.usd));
+    await expect(today.locator('[data-tile-text]')).toHaveText(signed(move.usd));
+    // the amounts roll like the value (spec "Motion"): digits on strips, the plain words kept for screen readers
+    await expect(today.locator('[data-tile-amount] .roll-digit').first()).toBeAttached();
     await expect(today.locator('[data-tile-pct]')).toHaveText(percent(move.usd / move.fromValue * 100));
     await expect(overall.locator('[data-tile-name]')).toHaveText('Overall');
-    await expect(overall.locator('[data-tile-amount]')).toHaveText(signed(/** @type {number} */ (v.gain)));
+    await expect(overall.locator('[data-tile-text]')).toHaveText(signed(/** @type {number} */ (v.gain)));
     await expect(overall.locator('[data-tile-pct]')).toHaveText(percent(v.gainPct));
     // behind Today: each owned fund's part, adding up to the move
     await today.click();
     const sheetDialog = page.getByRole('dialog');
     await expect(sheetDialog).toHaveAccessibleName('Move today');
     for (const f of v.funds.filter((x) => x.shares > 0)) await expect(sheetDialog.locator('.fact', { has: page.locator('dt', { hasText: new RegExp(`^${f.ticker}$`) }) }).locator('dd')).toHaveText(signed(f.move));
+    await sheetDialog.getByRole('button', { name: 'Close' }).click();
+    // behind Overall: each owned fund's value on what was put in, and its gain (the spec's "What B sees", review M3)
+    await overall.click();
+    await expect(sheetDialog).toHaveAccessibleName('Gain overall');
+    const owned = v.funds.filter((x) => x.shares > 0 && x.gain != null);
+    await expect(sheetDialog.locator('dt')).toHaveText([...owned.map((f) => `${f.ticker}: ${usd(f.value)} on ${usd(f.invested)} put in`), 'Value', 'Invested, fees included', 'Gain overall']);
+    await expect(sheetDialog.locator('dd').first()).toHaveText(`${signed(/** @type {number} */ (owned[0].gain))} (${percent(owned[0].gainPct)})`);
   });
 
   test('before the open, a sheet dated the last close changes nothing: the closes, and the stamp says so', async ({ page, github }) => {
@@ -149,6 +158,23 @@ test.describe('live prices', () => {
     await expect(page.locator('[data-live="today"] .live-row').first()).toBeVisible();
     await expect(page.locator('[data-stamp]')).toHaveText('Close on 09 Feb');
     await expect(page.locator('[data-tile="today"] [data-tile-name]')).toHaveText('On 09 Feb');
+    await expect(page.locator('[data-fact="value"]')).toHaveText(VALUE);
+  });
+
+  test('a sheet that fails after live figures were shown: the figures fall back to the closes and the stamp says so', async ({ page, github }) => {
+    // Review Focus 2 (review M2): first a sheet that counts, then a failure on the next read two minutes on
+    github.setFile('data/prefs.json', { monthly_usd: null, livePricesUrl: SHEET });
+    let fail = false;
+    const text = sheet(demo);
+    await google(page, () => (fail ? { status: 500, body: '' } : { status: 200, body: text }));
+    await setUp(page, undefined, liveValue(demo, text));
+    await expect(page.locator('[data-stamp]')).toHaveText('Live at 12:55');
+    fail = true;
+    await page.clock.fastForward(3 * 60 * 1000);
+    await page.getByRole('link', { name: 'Info' }).click();
+    await page.getByRole('link', { name: 'Today' }).click();
+    await expect(page.locator('[data-live="today"]')).toContainText('Live prices could not be read just now.');
+    await expect(page.locator('[data-stamp]')).toHaveText('Close on 09 Feb');
     await expect(page.locator('[data-fact="value"]')).toHaveText(VALUE);
   });
 
@@ -186,10 +212,10 @@ test.describe('live prices', () => {
     const up = ['Ticker,Price,Currency,Updated', ...demo.plan.map((/** @type {any} */ p) => `${p.ticker},${(close(demo, p.ticker) * 1.02).toFixed(2)},USD,2/10/2027 8:55:00`)].join('\n');
     await google(page, up);
     await setUp(page, undefined, liveValue({ ...demo, holdings: demo.plan.map((/** @type {any} */ p) => ({ ticker: p.ticker, shares: 40 })) }, up));
-    await expect(page.locator('[data-tile="overall"] [data-tile-amount]')).toHaveText(/^\+\$\d{2},\d{3}\.\d{2}$/);
+    await expect(page.locator('[data-tile="overall"] [data-tile-text]')).toHaveText(/^\+\$\d{2},\d{3}\.\d{2}$/);
     for (const el of await page.locator('[data-tile]').all()) {
       const fit = await el.evaluate((t) => {
-        const amount = /** @type {HTMLElement} */ (t.querySelector('[data-tile-amount]'));
+        const amount = /** @type {HTMLElement} */ (t.querySelector('[data-tile-amount]'));   // the visible amount, digits and all
         return { inside: amount.scrollWidth <= amount.clientWidth + 0.5, right: t.getBoundingClientRect().right };
       });
       expect(fit.inside).toBe(true);

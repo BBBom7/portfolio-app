@@ -28,6 +28,14 @@ test('a live price from the last close\'s own day is not live: before the open t
   assert.equal(priceText(now, Date.parse('2026-12-16T05:00:00Z'), 'Asia/Muscat'), '$108.00 · −3.6% on 15 Dec');
 });
 
+test('given the latest stored close over the plan, a live row must be later than it: a fund a day behind keeps its close line', () => {
+  // the value counts a live price only after the latest stored close of all the funds (17 Dec 2026, review M1)
+  const live = { price: 108.5, time: '2026-12-16T16:29:58', at: Date.parse('2026-12-16T16:29:58Z') };
+  assert.equal(priceNow({ rows: ROWS, live, after: '2026-12-16' })?.source, 'close');
+  assert.equal(priceNow({ rows: ROWS, live, after: '2026-12-15' })?.source, 'live');
+  assert.equal(priceNow({ rows: ROWS, live })?.source, 'live', 'with no date given, the fund\'s own last close');
+});
+
 test('without a live price it is the last close, against the close before', () => {
   const now = priceNow({ rows: ROWS, live: null });
   assert.deepEqual([now?.source, now?.price, now?.base, now?.date], ['close', 108, 112, '2026-12-15']);

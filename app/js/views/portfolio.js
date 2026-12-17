@@ -52,7 +52,7 @@ const gainText = (gain, pct) => (pct == null ? signed(gain) : `${signed(gain)} (
  * @param {LiveFund | undefined} f  the fund at its price now
  */
 const fundBehind = (p, asOf, prices, f) => {
-  const rows = prices?.funds[p.ticker] ?? [], now = priceNow({ rows, live: prices?.live[p.ticker] }), year = rangeStats(rangeRows(rows, 366));
+  const rows = prices?.funds[p.ticker] ?? [], now = priceNow({ rows, live: prices?.live[p.ticker], after: asOf }), year = rangeStats(rangeRows(rows, 366));
   return {
   title: p.label ? `${p.ticker} ${p.label}` : p.ticker,
   lead: prices && rows.length ? priceLead({ name: p.ticker, rows, now, when: now ? whenText(now, prices.now) : '', buys: prices.buys, ticker: p.ticker, average: p.shares > 0 ? p.avg_price : null, holidays: prices.holidays ?? [] }) : null,
@@ -90,13 +90,13 @@ export function portfolioView({ result, asOf, figures, pill, families, prices = 
   roll(hero, usd(figures.value, 0), 'value');   // whole dollars; the sheet behind the figure has the cents
   const scale = barScale(result.positions), sleeveScale = barScale(result.sleeves);
   const first = series.points[0], lastPoint = series.points[series.points.length - 1];
-  const { rows } = familyRows(result, families);
+  const { rows } = familyRows(result, families, asOf);
   /** @param {Position} p @param {string} [alone] the family's name, when this is its one fund */
   const card = (p, alone) => {
     const f = fundNow(p.ticker);
     return fundCard({
     p: f ? { ...p, value: f.value, gain: f.gain, gain_pct: f.gainPct } : p, pill: pill(p.ticker), scale, behind: () => fundBehind(p, asOf, prices, f), alone,
-    price: prices ? priceText(priceNow({ rows: prices.funds[p.ticker] ?? [], live: prices.live[p.ticker] }), prices.now) : undefined,
+    price: prices ? priceText(priceNow({ rows: prices.funds[p.ticker] ?? [], live: prices.live[p.ticker], after: figures.last }), prices.now) : undefined,
     });
   };
   const spxRows = prices?.spx?.series ?? [], spxNow = prices ? priceNow({ rows: spxRows, live: prices.live.SPX }) : null;

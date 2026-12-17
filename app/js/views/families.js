@@ -7,7 +7,7 @@
  * @module app/views/families
  */
 import { h } from '../dom.js';
-import { usd, shares, percent, weight } from '../format.js';
+import { usd, shares, percent, weight, dayShort } from '../format.js';
 import { targetBar } from '../chart.js';
 import { gapText, gapSide } from './bars.js';
 import { explain } from './figure.js';
@@ -64,18 +64,20 @@ function bar(w, target, scale) {
  * lists the family's funds. Portfolio's bands and Today's mix both draw from these, so the two always agree.
  * @param {Result} result
  * @param {SleeveLabel[] | null} [families]  the sleeves' keys and labels, in the order the result gives them
+ * @param {string | null} [asOf]  the close the result's money is at: named in the sheet, beside fund cards at the live
+ *   prices (17 Dec 2026)
  * @returns {{ rows: FamilyRow[], other: { weight: number, target: number } | null }} `other`: the funds in none of the families, when there are any
  */
-export function familyRows(result, families) {
+export function familyRows(result, families, asOf = null) {
   const total = result.summary[0].total, keys = (families ?? SLEEVES).map((f) => f.key);
   const rows = result.sleeves.map((s, i) => {
     const key = keys[i] ?? '', gap = total > 0 ? (s.target - s.weight) / 100 * total : null;
     const funds = result.positions.filter((p) => p.sleeve === key);
     return { key, label: s.sleeve, weight: s.weight, target: s.target, gapUsd: gap, count: funds.length,
       behind: () => ({ title: s.sleeve, inputs: /** @type {Array<[string, string]>} */ ([
-        ['Value', usd(s.value)], ['Weight', weight(s.weight)], ['Target', weight(s.target)], ['Gap', gapText(gap)],
+        [asOf ? `Value at the ${dayShort(asOf)} close` : 'Value', usd(s.value)], ['Weight', weight(s.weight)], ['Target', weight(s.target)], ['Gap', gapText(gap)],
         ...funds.map((p) => /** @type {[string, string]} */ ([p.label ? `${p.ticker} ${p.label}` : p.ticker, `${usd(p.value)}, ${weight(p.weight)}`])),
-      ]), rule: 'sleeves' }) };
+      ]), note: asOf ? `Values, weights and gaps at the ${dayShort(asOf)} close, as the orders use them.` : undefined, rule: 'sleeves' }) };
   });
   const grouped = new Set(keys), loose = result.positions.filter((p) => !grouped.has(p.sleeve));
   const other = loose.length > 0 ? { weight: loose.reduce((s, p) => s + p.weight, 0), target: loose.reduce((s, p) => s + p.target, 0) } : null;

@@ -168,15 +168,18 @@ const lower = (s) => s[0].toLowerCase() + s.slice(1);
 
 /**
  * One of the value's two tiles (B, 17 Dec 2026, option C): what it is over, the amount with its arrow and sign in the
- * gain or loss color, and its percent under it. A tile opens what is behind it.
+ * gain or loss color, and its percent under it. The amount rolls like the value; its plain words stay for screen
+ * readers. A tile opens what is behind it.
  * @param {{ key: string, id: string, name: string, amount: number, pct: number | null, behind: () => Behind }} t
  */
 function tile({ key, id, name, amount, pct, behind }) {
-  const up = amount >= 0;
+  const up = amount >= 0, figureText = h('span', { class: 'tile-figure' });
+  roll(figureText, signedUsd(amount));
+  figureText.querySelector(':scope > .roll-text')?.setAttribute('data-tile-text', '');
   return h('li', { 'data-tile': key },
     figure([
       h('span', { class: 'tile-name', 'data-tile-name': '', text: name }),
-      h('strong', { class: `tile-amount ${up ? 'gain' : 'loss'}`, 'data-tile-amount': '' }, arrow(up ? 'up' : 'down'), signedUsd(amount)),
+      h('strong', { class: `tile-amount ${up ? 'gain' : 'loss'}`, 'data-tile-amount': '' }, arrow(up ? 'up' : 'down'), figureText),
       pct != null && h('span', { class: 'tile-pct', 'data-tile-pct': '', text: percent(pct) }),
     ], behind, { id, class: 'result-tile', label: `${name}: ${signedUsd(amount)}${pct != null ? `, ${percent(pct)}` : ''}` }));
 }
@@ -244,13 +247,13 @@ export function todayView({ result, asOf, holidays, now, figures, livePrices = {
     owned.length > 0 && figures.gain != null && tile({ key: 'overall', id: 'gain-overall', name: 'Overall', amount: figures.gain, pct: figures.gainPct, behind: () => ({
       title: 'Gain overall',
       inputs: [
-        ...owned.filter((f) => f.gain != null).map((f) => /** @type {[string, string]} */ ([f.ticker, gainText(f.gain, f.gainPct)])),
+        ...owned.filter((f) => f.gain != null).map((f) => /** @type {[string, string]} */ ([`${f.ticker}: ${usd(f.value)} on ${usd(f.invested)} put in`, gainText(f.gain, f.gainPct)])),
         ['Value', usd(figures.value)], ['Invested, fees included', usd(figures.invested)], ['Gain overall', gainText(figures.gain, figures.gainPct)],
       ],
       rule: 'totals',
     }) }),
   ].filter(Boolean);
-  const points = figures.series.points.slice(-30), mix = summary.total > 0 ? familyRows(result, families) : null;
+  const points = figures.series.points.slice(-30), mix = summary.total > 0 ? familyRows(result, families, asOf) : null;
 
   // The mix (B, 13 Dec 2026): once something is bought, where the money is against where it is meant to be.
   const mixBlock = mix && h('section', { class: 'mix-block' },
