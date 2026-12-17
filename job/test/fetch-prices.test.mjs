@@ -49,13 +49,15 @@ test('the next day asks once per symbol, and a repeat of the same days adds no b
   assert.equal(next.state.callsUsed.eodhd, 4);
 });
 
-test('a London holiday: nothing is missing, so nothing is asked', async () => {
+test('a London holiday: no fund is missing, so only the index\'s last final day is asked, once', async () => {
   const first = await run({ now: '2027-03-25T21:10:00Z', bars: market('2027-03-25') });
-  // Good Friday and Easter Monday.
-  for (const now of ['2027-03-26T21:10:00Z', '2027-03-29T20:10:00Z']) {
-    const r = await run({ now, bars: market('2027-03-25'), last: first });
-    assert.deepEqual([r.calls, r.crossCalls, r.state.stale], [[], [], []]);
-  }
+  // Good Friday: Thursday's funds are in; the index's Thursday was not final at the night run, so it is asked now.
+  const friday = await run({ now: '2027-03-26T21:10:00Z', bars: market('2027-03-25'), last: first });
+  assert.deepEqual([friday.calls, friday.crossCalls, friday.state.stale], [['daily SPX'], [], []]);
+  assert.equal(friday.prices.spx.series.at(-1)?.[0], '2027-03-25');
+  // Easter Monday: nothing is missing, so nothing is asked.
+  const monday = await run({ now: '2027-03-29T20:10:00Z', bars: market('2027-03-25'), last: friday });
+  assert.deepEqual([monday.calls, monday.crossCalls, monday.state.stale], [[], [], []]);
 });
 
 test('month end: the morning of the first fetches the last close of the month before', async () => {
@@ -131,7 +133,8 @@ test('held: a one-day move over 20% waits for the next run, which confirms it', 
   assert.ok(alertBlocked(held.state).has('DEMC'));
   assert.equal(held.bars.DEMC.at(-1)?.[4], 40, 'the fetched bar is kept');
   const confirmed = await run({ now: '2027-03-05T02:40:00Z', bars: jumped, last: held });
-  assert.deepEqual(confirmed.calls, ['daily DEMC']);
+  // The morning run also stores the index's Thursday, final by then.
+  assert.deepEqual(confirmed.calls, ['daily SPX', 'daily DEMC']);
   assert.equal(last(confirmed, 'DEMC')?.[2], 40);
   assert.deepEqual([confirmed.state.held, confirmed.state.stale], [[], []]);
   assert.equal(confirmed.bars.DEMC.length, held.bars.DEMC.length, 'no duplicate row');
@@ -155,20 +158,29 @@ test('held: not when the S&P 500 moved more than 5% the same day', async () => {
     DEMC: withClose(market('2027-03-04').DEMC, '2027-03-04', 6),
     SPX: withClose(spx, '2027-03-04', Math.round((spx.at(-2)?.close ?? 0) * 0.93 * 100) / 100),
   };
-  const r = await run({ now: THU, bars: crash, last: first });
+  // A run once the index's day is final (20:30 in New York): the index's crash is stored first and excuses the fund.
+  const r = await run({ now: '2027-03-05T01:30:00Z', bars: crash, last: first });
   assert.equal(last(r, 'DEMC')?.[2], 6);
   assert.deepEqual(r.state.held, []);
+  // The night run (16:10 in New York) cannot know the index's day yet, so it holds the fund; the morning run, which
+  // stores the index's day first, takes the fund's close.
+  const night = await run({ now: THU, bars: crash, last: first });
+  assert.deepEqual(night.state.held.map((h) => h.symbol), ['DEMC']);
+  const morning = await run({ now: '2027-03-05T02:40:00Z', bars: crash, last: night });
+  assert.equal(last(morning, 'DEMC')?.[2], 6);
+  assert.deepEqual(morning.state.held, []);
 });
 
 test('S&P 500 plausibility: a one-day move over 10% is held until the next run confirms it', async () => {
   const first = await run({ now: WED, bars: market('2027-03-03') });
   const spx = market('2027-03-04').SPX;
   const odd = { ...market('2027-03-04'), SPX: withClose(spx, '2027-03-04', 6000) };
-  const held = await run({ now: THU, bars: odd, last: first });
+  // The index's Thursday is first asked by Friday's morning run.
+  const held = await run({ now: '2027-03-05T02:40:00Z', bars: odd, last: first });
   assert.equal(held.prices.spx.series.at(-1)?.[0], '2027-03-03');
   assert.equal(held.prices.spx.record, first.prices.spx.record, 'a held close does not raise the record');
   assert.deepEqual(held.state.held.map((h) => h.symbol), ['SPX']);
-  const next = await run({ now: '2027-03-05T02:40:00Z', bars: odd, last: held });
+  const next = await run({ now: '2027-03-05T21:10:00Z', bars: odd, last: held });
   assert.equal(next.prices.spx.series.at(-1)?.[2], 6000);
   assert.equal(next.prices.spx.record, 6000);
 });
@@ -180,7 +192,7 @@ test('the S&P 500 record is raised by a higher close and never lowered', async (
   assert.equal(high.prices.spx.record, high.prices.spx.series.at(-1)?.[2]);
 });
 
-test('the S&P 500 day waits for the New York close: a late run stores the funds\' day, not the index\'s unfinished one', async () => {
+test('the S&P 500 day waits until it is final: a late run and the night run store the funds\' day, not the index\'s unfinished one', async () => {
   const first = await run({ now: WED, bars: market('2027-03-03') });
   // Thursday at 17:57 London is 12:57 in New York. The source already gives the index's day, unfinished, above the
   // stored record of 5500.
@@ -190,23 +202,31 @@ test('the S&P 500 day waits for the New York close: a late run stores the funds\
   assert.equal(early.prices.spx.series.at(-1)?.[0], '2027-03-03');
   assert.equal(early.bars.SPX.at(-1)?.[0], '2027-03-03');
   assert.equal(early.prices.spx.record, 5500, 'an unfinished close does not raise the record');
-  assert.ok(early.log.includes('SPX: 2027-03-04 is not over in New York yet, so the index is asked up to 2027-03-03'));
+  assert.ok(early.log.includes('SPX: 2027-03-04 is not final in New York yet, so the index is asked up to 2027-03-03'));
   assert.deepEqual([early.state.stale, early.state.review], [[], []]);
-  // At 16:00 New York the finished day is stored once, and nothing goes under review.
-  const done = await run({ now: '2027-03-04T21:00:00Z', bars: market('2027-03-04'), last: early });
+  // The night run at 21:10 London is 16:10 in New York. The source still gives a price from before the close (as it
+  // did on 15 and 16 Dec 2026), so the index's Thursday is not stored, and nothing is stale.
+  const night = await run({ now: THU, bars: trading, last: early });
+  assert.equal(night.prices.spx.series.at(-1)?.[0], '2027-03-03');
+  assert.equal(night.bars.SPX.at(-1)?.[0], '2027-03-03');
+  assert.deepEqual([night.state.stale, night.state.review], [[], []]);
+  // The morning run at 06:40 Muscat is 21:40 in New York: the final day is stored once, and nothing goes under review.
+  const done = await run({ now: '2027-03-05T02:40:00Z', bars: market('2027-03-04'), last: night });
   assert.equal(done.prices.spx.series.at(-1)?.[0], '2027-03-04');
   assert.equal(done.bars.SPX.filter((b) => b[0] === '2027-03-04').length, 1);
   assert.deepEqual(done.state.review, []);
   assert.equal(done.prices.spx.record, 5500);
 });
 
-test('the S&P 500 day counts from 16:00 New York, in winter, in summer and in the weeks the two clocks differ', () => {
+test('the S&P 500 day counts from 20:00 New York, in winter, in summer and in the weeks the two clocks differ', () => {
   for (const [now, day] of [
-    ['2027-03-04T20:59:59Z', '2027-03-03'], ['2027-03-04T21:00:00Z', '2027-03-04'], ['2027-03-04T21:00:59Z', '2027-03-04'],
-    ['2027-03-04T21:10:00Z', '2027-03-04'],                                            // the night run, ten minutes after
-    ['2027-03-16T19:59:30Z', '2027-03-15'], ['2027-03-16T20:00:30Z', '2027-03-16'],    // New York on summer time, London not
-    ['2027-06-09T19:59:59Z', '2027-06-08'], ['2027-06-09T20:00:00Z', '2027-06-09'],
-    ['2027-03-05T02:40:00Z', '2027-03-04'],                                            // the morning run: New York's evening
+    ['2027-03-05T00:59:59Z', '2027-03-03'], ['2027-03-05T01:00:00Z', '2027-03-04'], ['2027-03-05T01:00:59Z', '2027-03-04'],
+    ['2027-03-04T21:10:00Z', '2027-03-03'],                                            // the night run: 16:10 in New York
+    ['2027-03-05T02:40:00Z', '2027-03-04'],                                            // the morning run: 21:40 in New York
+    ['2027-03-05T17:57:00Z', '2027-03-04'],                                            // a morning run hours late
+    ['2027-03-16T23:59:30Z', '2027-03-15'], ['2027-03-17T00:00:30Z', '2027-03-16'],    // New York on summer time, London not
+    ['2027-03-17T02:40:00Z', '2027-03-16'],                                            // the morning run then: 22:40 in New York
+    ['2027-06-09T23:59:59Z', '2027-06-08'], ['2027-06-10T00:00:00Z', '2027-06-09'],
   ]) assert.equal(lastIndexDay(now), day, now);
 });
 
@@ -231,7 +251,8 @@ test('cross-check: a missing second close is logged, not an error, and asked aga
   assert.deepEqual([r.state.stale, r.state.review, r.failedAll], [[], [], false]);
   assert.ok(r.log.some((l) => /DEMB/.test(l) && /no close from the second source/.test(l)));
   const morning = await run({ now: '2027-03-04T02:40:00Z', bars: market('2027-03-03'), last: r });
-  assert.deepEqual([morning.calls, morning.crossCalls], [[], ['daily DEMB']]);
+  // The morning run also stores the index's Wednesday, final by then; no fund is asked again.
+  assert.deepEqual([morning.calls, morning.crossCalls], [['daily SPX'], ['daily DEMB']]);
   assert.deepEqual(morning.state.providers.alphavantage.missing, []);
 });
 
@@ -378,9 +399,11 @@ test('held: an index value that is itself held does not excuse a fund move', asy
     SPX: withClose(market('2027-03-04').SPX, '2027-03-04', 4000),
     DEMC: withClose(market('2027-03-04').DEMC, '2027-03-04', 40),
   };
-  const held = await run({ now: THU, bars, last: first });
+  // Friday's morning run is the first that may store the index's Thursday: it holds the index's jump, so the fund's
+  // jump is held too. Friday's night run confirms both.
+  const held = await run({ now: '2027-03-05T02:40:00Z', bars, last: first });
   assert.deepEqual(held.state.held.map((h) => h.symbol), ['SPX', 'DEMC']);
-  const next = await run({ now: '2027-03-05T02:40:00Z', bars, last: held });
+  const next = await run({ now: '2027-03-05T21:10:00Z', bars, last: held });
   assert.deepEqual(next.state.held, []);
   assert.equal(next.prices.funds.DEMC.at(-1)?.[2], 40);
 });

@@ -7,6 +7,7 @@
  * @module job/fetch-prices
  */
 import { addDays, expectedCloseDate, localParts, previousTradingDay } from './calendar.js';
+import { isTradingDay } from '../engine/index.js';
 import { mergeSeries, splitFactor, appendBars, changedDates, trimDays } from './series.js';
 import { ProviderError } from './providers/http.js';
 
@@ -32,12 +33,17 @@ const OVERLAP_DAYS = 10;       // read again, to see changed values and splits
  * @property {Record<string, Array<[string, number]>>} crossCheck
  */
 
-/** From this New York time the S&P 500's day is over. Its market closes at 16:00. */
-export const INDEX_CLOSE_READY = '16:00';
+/**
+ * From this New York time the source's S&P 500 day is final. The market closes at 16:00, but the source's quotes run
+ * about 15 minutes late: read at 16:10, the day's close is a price from minutes before the close (17 Dec 2026). Four
+ * hours later the night has passed for every run but the night run, which therefore stores the index's day before.
+ */
+export const INDEX_CLOSE_READY = '20:00';
 
 /**
- * The last day of the S&P 500 a run at this moment may store: New York's date from its close, else the day before.
- * The source gives the index's day while New York still trades, and that unfinished bar must not be stored.
+ * The last day of the S&P 500 a run at this moment may store: New York's date from 20:00 there, else the day before.
+ * The source gives the index's day while New York still trades and for a while after, and that unfinished bar must
+ * not be stored.
  * @param {Date | string | number} now
  * @returns {string}
  */
@@ -101,8 +107,11 @@ export async function fetchPrices({ plan, holidays, now, primary, cross, prices,
   const stored = (s) => (s === 'SPX' ? index : funds[s] ?? []);
   /** @param {string} s */
   const lastDate = (s) => stored(s).at(-1)?.[0] ?? '';
+  // The latest index day this run may store: the funds' day, or an earlier one while New York's is not final yet.
+  const indexUntil = lastIndexDay(now) < expected ? lastIndexDay(now) : expected;
+  const indexTarget = isTradingDay(indexUntil, holidays) ? indexUntil : previousTradingDay(indexUntil, holidays);
   /** @param {string} s */
-  const missing = (s) => lastDate(s) < expected || heldBefore.some((h) => h.symbol === s);
+  const missing = (s) => lastDate(s) < (s === 'SPX' ? indexTarget : expected) || heldBefore.some((h) => h.symbol === s);
   /** @param {string} t */
   const inUsd = (t) => records[t]?.currency === 'USD';
 
@@ -187,9 +196,8 @@ export async function fetchPrices({ plan, holidays, now, primary, cross, prices,
     const backfill = !stored(symbol).length;
     const yearAgo = addDays(expected, -HISTORY_DAYS);
     const from = backfill ? yearAgo : addDays(lastDate(symbol), -OVERLAP_DAYS);
-    const indexDay = lastIndexDay(now);
-    const to = symbol === 'SPX' && indexDay < expected ? indexDay : expected;
-    if (to !== expected) log(`${symbol}: ${expected} is not over in New York yet, so the index is asked up to ${to}`);
+    const to = symbol === 'SPX' ? indexUntil : expected;
+    if (to !== expected) log(`${symbol}: ${expected} is not final in New York yet, so the index is asked up to ${to}`);
     let days = await ask(symbol, () => primary.fetchDaily(symbol, from, to));
     if (days == null) continue;
     let old = stored(symbol);
@@ -278,8 +286,8 @@ export async function fetchPrices({ plan, holidays, now, primary, cross, prices,
   }
 
   const stale = tickers.filter((t) => !inUsd(t) || failed.has(t) || lastDate(t) < expected);
-  // The index trades on its own calendar, so one missing day is normal.
-  if (failed.has('SPX') || lastDate('SPX') < previousTradingDay(expected, holidays)) stale.push('SPX');
+  // The index trades on its own calendar, so one missing day before the latest it may store is normal.
+  if (failed.has('SPX') || lastDate('SPX') < previousTradingDay(indexTarget, holidays)) stale.push('SPX');
 
   for (const t of Object.keys(funds)) funds[t] = trimDays(funds[t]);
   for (const t of Object.keys(crossCheck)) crossCheck[t] = trimDays(crossCheck[t]);
