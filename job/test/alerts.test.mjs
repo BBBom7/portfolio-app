@@ -46,9 +46,12 @@ function sender(/** @type {number[]} */ ...statuses) {
 
 test('plan: a new dip and a buy day give two messages, the dip first, each with its own state patch', () => {
   const messages = plan(result([dip('DEMA', { level: 2, set_by: '3m', set_drop: 31.44 })]));
-  assert.deepEqual(messages.map((m) => [m.kind, m.title, m.tag]), [['dip', 'CapitalOS', 'dip'], ['reminder', 'CapitalOS', 'reminder']]);
-  assert.match(messages[0].body, /^Very good price: DEMA down 31\.4% over 3 months\. Extra \$250–\$500 at \$20\.00\./);
-  assert.match(messages[0].full, /VERY GOOD PRICE: DEMA/);
+  assert.deepEqual(messages.map((m) => [m.kind, m.title, m.tag]), [['dip', 'DEMA dipped 31% in 3 months', 'dip'], ['reminder', 'Buy day: 2 orders, $800', 'reminder']]);
+  assert.equal(messages[0].body, 'A very good price. Optional extra buy: 12 to 25 shares at $20.00 or less, spare cash only.');
+  assert.match(messages[0].full, /^DEMA dipped 31% in 3 months\. A very good price\./);
+  // a dip alert's tap opens Dips; the reminder's opens the app, and says the session on Muscat's clock (3 March: winter)
+  assert.deepEqual(messages.map((m) => m.opens ?? null), ['#dip-alert', null]);
+  assert.equal(messages[1].body, 'Place them in IBKR between 18:30 and 20:15 today. The order tickets are in the app.');
   assert.deepEqual(messages[0].patch, { month: '2027-03', levels: { DEMA: 2 }, market: null, engineVersion: '2026-12-11' });
   assert.deepEqual(messages[1].patch, { reminded: '2027-03-03' });
   assert.deepEqual(messages[0].funds.map((f) => f.ticker), ['DEMA']);
@@ -92,7 +95,8 @@ test('deliver in send mode: each message goes out as a declarative payload that 
   assert.equal(s.calls.length, 2);
   const first = JSON.parse(s.calls[0].text);
   assert.equal(first.web_push, 8030);
-  assert.deepEqual(first.notification, { title: 'CapitalOS', body: messages[0].body, navigate: URL, tag: 'dip' });
+  assert.deepEqual(first.notification, { title: messages[0].title, body: messages[0].body, navigate: `${URL}#dip-alert`, tag: 'dip' });
+  assert.deepEqual(JSON.parse(s.calls[1].text).notification, { title: messages[1].title, body: messages[1].body, navigate: URL, tag: 'reminder' });
   assert.equal(s.calls[0].subscription, SUB);
 });
 
@@ -167,8 +171,9 @@ test('the log: one entry for each message, with the date, the funds, their level
   assert.deepEqual(entries[0], {
     date: '2027-03-03', at: NOW, kind: 'dip', mode: 'would-send', engineVersion: '2026-12-11', month: '2027-03',
     funds: [{ ticker: 'DEMA', level: 2, setBy: '3m', drop: 31.4, low: 166, high: 166, sharesLow: 18, shares: 18, limit: 9.03 }],
-    market: null, text: messages[0].body,
+    market: null, text: `${messages[0].title}\n${messages[0].body}`,
   });
+  assert.equal(entries[0].text, 'DEMA dipped 31% in 3 months\nA very good price. Optional extra buy: 18 shares at $9.03 or less, spare cash only.', 'the log keeps what the phone showed');
   assert.deepEqual([entries[1].kind, entries[1].funds, entries[1].planned], ['reminder', [], 800]);
   assert.deepEqual(problems('alert-log', entries), []);
   // a failed send is logged as failed, and a sent one as sent

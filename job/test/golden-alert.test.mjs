@@ -35,19 +35,16 @@ const inputs = {
 const result = run(inputs, { now: NOW });
 const plans = (/** @type {import('../alerts.js').AlertsFile | null} */ alerts) => planMorning({ result, blocked: new Set(), alerts, appUrl: APP_URL, holidays: [] });
 
+// DEMD set its level on the three-month drop of 31.5%, which reads as 32% in whole percent; DEME on 24.9%, 25%.
+const TITLE = 'DEMD dipped 32% in 3 months';
 const FULL = [
-  'VERY GOOD PRICE: DEMD (Water) is down 31.5% over 3 months, an unusually big drop for a theme fund.',
-  "It's below its target, so new money buys more of it cheaply. Optional extra: $184 (10 shares) at a limit price of $18.26, on top of your monthly buy.",
-  '',
-  'Good price: DEME (Timber) is down 24.9% over 3 months.',
-  "It's below its target, so new money buys more of it cheaply. Optional extra: $150–$163 (15–17 shares) at a limit price of $9.40, on top of your monthly buy.",
-  '',
-  'Pick one of the two, not both. Spare cash only, never borrowed. After it fills, open CapitalOS, tap "I bought some" under Dips and enter what you paid.',
+  'DEMD dipped 32% in 3 months. A very good price. Optional extra buy: 10 shares at $18.26 or less, spare cash only.',
+  'DEME dipped 25% in 3 months. Optional extra buy: 15 to 17 shares at $9.40 or less, spare cash only.',
+  'Buy one of the two at most.',
   '',
   'https://example.test/app/',
-  'General information, not financial advice.',
 ].join('\n');
-const SHORT = 'Very good price: DEMD down 31.5% over 3 months. Extra $184 at $18.26. Also good: DEME. General information, not financial advice.';
+const SHORT = 'A very good price. Optional extra buy: 10 shares at $18.26 or less, spare cash only. DEME dipped too: buy one of the two at most.';
 
 test('the figures behind the golden alert, worked out by hand', () => {
   assert.equal(result.summary[0].total.toFixed(2), '5808.22');
@@ -62,10 +59,10 @@ test('the figures behind the golden alert, worked out by hand', () => {
 test('golden: with an empty alert state, the job builds exactly the full and the short text, and the state it would store', () => {
   const [dip, reminder] = plans(null);
   assert.equal(dip.full, FULL);
-  assert.deepEqual([dip.title, dip.body], ['CapitalOS', SHORT]);
+  assert.deepEqual([dip.title, dip.body], [TITLE, SHORT]);
   assert.deepEqual(dip.patch, { month: '2027-03', levels: { DEMD: 2, DEME: 1 }, market: null, engineVersion: '2026-12-11' });
-  // the buy day: the planned total and the order count, and no fund
-  assert.deepEqual([reminder.kind, reminder.body], ['reminder', 'Buy day: the buying window opens at 14:30 London time. Planned $600 in 2 orders. General information, not financial advice.']);
+  // the buy day: the order count and the planned total, the session on Muscat's clock (4 March: winter), and no fund
+  assert.deepEqual([reminder.kind, reminder.title, reminder.body], ['reminder', 'Buy day: 2 orders, $600', 'Place them in IBKR between 18:30 and 20:15 today. The order tickets are in the app.']);
 });
 
 test('golden: the log holds the funds, levels and amounts the alert named, and nothing it did not', async () => {

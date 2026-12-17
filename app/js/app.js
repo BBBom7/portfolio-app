@@ -59,7 +59,9 @@ const TABS = [
   { id: 'info', label: 'Info', icon: 'info', href: '#info' },
 ];
 /** The Phase 3 screens' addresses, and where each now lives. */
-const MOVED = /** @type {Record<string, string>} */ ({ holdings: 'portfolio', purchases: 'activity', status: 'info' });
+const MOVED = /** @type {Record<string, string>} */ ({ holdings: 'portfolio', purchases: 'activity', status: 'info', 'dip-alert': 'dips' });
+/** The end of a dip alert's address (job/alerts.js): a tap opens Dips. */
+const DIP_TAP = '#dip-alert';
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 /**
@@ -406,9 +408,13 @@ export function createApp(root) {
     draw();
   }
 
-  /** The app opens on Today, whatever screen it was closed on. */
+  /**
+   * The app opens on Today, whatever screen it was closed on, but a tap on a dip alert opens Dips (B, 17 Dec 2026). The
+   * alert's address ends in #dip-alert, which the app never sets itself, so a screen left open is never mistaken for it.
+   */
   function goToday() {
-    if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+    if (location.hash === DIP_TAP) history.replaceState(null, '', location.pathname + location.search + '#dips');
+    else if (location.hash) history.replaceState(null, '', location.pathname + location.search);
   }
 
   /** @param {Store} store */
@@ -590,7 +596,12 @@ export function createApp(root) {
     });
     // One screen gives way to the next at once. A view transition was tried and taken out on 12 Dec 2026: see
     // scripts/test/motion.test.mjs.
-    addEventListener('hashchange', () => { if (!gate) { closeSheets(); draw(); window.scrollTo(0, 0); } });
+    addEventListener('hashchange', () => {
+      if (gate) return;   // while locked, the alert's address waits for goToday after the unlock
+      // a tap on a dip alert while the app is open and unlocked
+      if (location.hash === DIP_TAP) history.replaceState(null, '', location.pathname + location.search + '#dips');
+      closeSheets(); draw(); window.scrollTo(0, 0);
+    });
     let demo = demoInAddress();
     if (demo === null) { try { demo = localStorage.getItem(DEMO_FLAG) === '1'; } catch { demo = false; } }
     await (demo ? openDemo() : begin());

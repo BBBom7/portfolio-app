@@ -49,6 +49,34 @@ export function localParts(moment, zone) {
   return { date: `${p('year')}-${p('month')}-${p('day')}`, time: `${p('hour')}:${p('minute')}` };
 }
 
+/** London's buying session, 14:30 to 16:15 London time (decided in Phase 0 with the old tracker). */
+export const SESSION_LONDON = { opens: '14:30', closes: '16:15' };
+
+/**
+ * London's buying session on a day, on Muscat's clock: 18:30 to 20:15 in winter, 17:30 to 19:15 while London is on
+ * summer time. Muscat keeps UTC+4 all year.
+ * @param {string} date YYYY-MM-DD
+ * @returns {{ opens: string, closes: string }}
+ */
+export function muscatSession(date) {
+  /** @param {string} time */
+  const inMuscat = (time) => localParts(zonedToDate(date, time, 'Europe/London'), 'Asia/Muscat').time;
+  return { opens: inMuscat(SESSION_LONDON.opens), closes: inMuscat(SESSION_LONDON.closes) };
+}
+
+/**
+ * The first London trading day of the month after the one a date is in: the next buying day.
+ * @param {string} date YYYY-MM-DD
+ * @param {string[]} holidays
+ * @returns {string}
+ */
+export function nextBuyingDay(date, holidays) {
+  const [y, m] = date.split('-').map(Number);
+  let d = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10);
+  while (!isTradingDay(d, holidays)) d = addDays(d, 1);
+  return d;
+}
+
 /**
  * The trading day whose close a run at this moment should have.
  * @param {Date | string | number} now

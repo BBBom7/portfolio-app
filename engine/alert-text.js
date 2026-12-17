@@ -1,27 +1,24 @@
 /**
- * Alert text: the full text and the short notification for a dip alert, built from one engine result, with
- * the monthly no-repeat filter. The Dips screen and the alert read the same result, so they can't disagree.
+ * Alert text: the notification and the logged full text for a dip alert, and the buy-day reminder, built from one
+ * engine result, with the monthly no-repeat filter. The Dips screen and the alert read the same result, so they can't
+ * disagree. The words say what happened and what to do with it, in that order (B, 17 Dec 2026).
  *
  * @module engine/alert-text
  * @import { Result, Dip } from './types.js'
  */
 import { isTradingDay } from './performance.js';
 
-/** Carried by every alert, in the full and the short text. */
+/** Shown in Info. Since 17 Dec 2026 (B) the alerts no longer carry it. */
 export const DISCLAIMER = 'General information, not financial advice.';
 
-/** The notification's title. */
+/** The app's name: the title of a notification that has no title of its own. */
 export const TITLE = 'CapitalOS';
 
 /** An alert names at most this many funds. */
 export const MAX_FUNDS = 2;
 
-const CLOSING = 'Spare cash only, never borrowed. After it fills, open CapitalOS, tap "I bought some" under Dips and enter what you paid.';
-const HEADLINE = ['', 'Good price', 'VERY GOOD PRICE', 'EXCEPTIONAL PRICE'];
-const LEVEL = ['', 'Good price', 'Very good price', 'Exceptional price'];
-const ALSO = ['', 'good', 'very good', 'exceptional'];
-/** The word for each kind of fund, by sleeve. Any other sleeve reads as a theme fund, as in Dip watch. */
-const KIND = /** @type {Record<string, string>} */ ({ Core: 'broad', Growth: 'tech', Theme: 'theme' });
+/** What the level adds before the action, for the two rarer levels. A good price says nothing more. */
+const RARITY = ['', '', 'A very good price. ', 'An exceptional price, rare for this fund. '];
 const MARKET_RANK = /** @type {Record<string, number>} */ ({ dip: 1, deep: 2 });
 
 /**
@@ -37,7 +34,7 @@ const MARKET_RANK = /** @type {Record<string, number>} */ ({ dip: 1, deep: 2 });
 /**
  * @typedef {object} Alert
  * @property {boolean} send                      false when nothing is new this month
- * @property {string | null} full                the full text, shown in the app
+ * @property {string | null} full                the full text, kept in the alert log
  * @property {{ title: string, body: string } | null} short  the notification
  * @property {Dip[]} funds                       the one or two funds named, strongest first
  * @property {'dip' | 'deep' | null} market      the market level this alert reports as new
@@ -50,29 +47,19 @@ const grouped = (digits) => digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 const usd = (n) => '$' + grouped(String(n));
 /** @param {number} n a price */
 const price = (n) => { const [whole, cents] = n.toFixed(2).split('.'); return '$' + grouped(whole) + '.' + cents; };
-/** @param {Dip} r */
-const drop = (r) => `${r.set_drop.toFixed(1)}% ${r.set_by === '1m' ? 'in a month' : 'over 3 months'}`;
-/** @param {Dip} r */
-const money = (r) => (r.range_low === r.range_high ? usd(r.range_high) : `${usd(r.range_low)}–${usd(r.range_high)}`);
-/** @param {Dip} r  one count when both ends buy the same number of shares */
-const shareCount = (r) => (r.shares_low !== r.shares ? `${r.shares_low}–${r.shares} shares` : r.shares === 1 ? '1 share' : `${r.shares} shares`);
-/** @param {Dip} r */
-const amount = (r) => `${money(r)} (${shareCount(r)})`;
+/** @param {Dip} r  "DEMA dipped 13% in a month": the drop that set the level, in whole percent */
+const dipped = (r) => `${r.ticker} dipped ${Math.round(r.set_drop)}% in ${r.set_by === '1m' ? 'a month' : '3 months'}`;
+/** @param {number} n */
+const shareWord = (n) => (n === 1 ? '1 share' : `${n} shares`);
+/** @param {Dip} r  how many shares the suggested extra buys, as a count or a range */
+const shareWords = (r) => (r.shares_low === r.shares ? shareWord(r.shares) : r.shares_low === 0 ? `up to ${shareWord(r.shares)}` : `${r.shares_low} to ${r.shares} shares`);
 
-/** @param {Dip} r */
-function headline(r) {
-  const kind = KIND[r.sleeve] || KIND.Theme;
-  const start = `${HEADLINE[r.level]}: ${r.ticker}${r.label ? ` (${r.label})` : ''} is down ${drop(r)}`;
-  if (r.level === 3) return `${start}, a rare drop for a ${kind} fund. If you have spare cash, consider acting this week.`;
-  if (r.level === 2) return `${start}, an unusually big drop for a ${kind} fund.`;
-  return `${start}.`;
-}
-
-/** @param {Dip} r */
-function detail(r) {
+/** @param {Dip} r  what to do about one fund */
+function action(r) {
+  if (r.shares === 0) return `Optional extra buy: one share costs ${price(r.limit)}, more than the ${usd(r.range_high)} suggested.`;
   return r.on_orders
-    ? `It's also on today's orders: consider adding ${amount(r)} to that order.`
-    : `It's below its target, so new money buys more of it cheaply. Optional extra: ${amount(r)} at a limit price of ${price(r.limit)}, on top of your monthly buy.`;
+    ? `Optional: add ${shareWords(r)} to today's ${r.ticker} order, spare cash only.`
+    : `Optional extra buy: ${shareWords(r)} at ${price(r.limit)} or less, spare cash only.`;
 }
 
 /**
@@ -82,8 +69,12 @@ function detail(r) {
  *   A new month starts fresh.
  * - Funds with no extra to suggest (the cap left under $150) are skipped.
  * - At most two funds: the engine lists dips strongest level first, then by the larger one-month drop.
- * - The S&P 500 line is context. It is added when the market is in a dip or deep dip and this month's alerts
- *   haven't reported that level yet. It never sends an alert without a fund.
+ * - The S&P 500's level is kept in the state as context, so it is reported once a month. It never sends an alert
+ *   without a fund, and the text no longer names it (17 Dec 2026).
+ *
+ * The notification: the title says what happened to the first fund, the body what to do about it, and a second fund
+ * is named as the other choice. Example, made up: "DEMA dipped 13% in a month" / "Optional extra buy: 12 to 25 shares at
+ * $20.00 or less, spare cash only. DEMB dipped too: buy one of the two at most."
  *
  * @param {Result} result  one engine run
  * @param {{ state?: AlertState | null, appUrl: string }} options  the stored alert state and the app's address
@@ -103,45 +94,39 @@ export function buildAlert(result, options) {
   const now = mood.state === 'dip' || mood.state === 'deep' ? mood.state : null;
   const market = now && MARKET_RANK[now] > (seenMarket ? MARKET_RANK[seenMarket] : 0) ? now : null;
 
-  const closing = [
-    funds.length > 1 ? 'Pick one of the two, not both.' : '',
-    CLOSING,
-    market ? `The S&P 500 is ${(-(/** @type {number} */ (mood.spx_off_high))).toFixed(1)}% below its record.` : '',
-  ].filter(Boolean).join(' ');
-  const full = [...funds.map((r) => headline(r) + '\n' + detail(r)), closing, appUrl + '\n' + DISCLAIMER].join('\n\n');
-
   const [first, second] = funds;
-  const body = `${LEVEL[first.level]}: ${first.ticker} down ${drop(first)}. Extra ${money(first)} at ${price(first.limit)}.`
-    + (second ? ` Also ${ALSO[second.level]}: ${second.ticker}.` : '')
-    + ` ${DISCLAIMER}`;
+  const choose = second ? `${second.ticker} dipped too: buy one of the two at most.` : '';
+  const short = { title: dipped(first), body: [RARITY[first.level] + action(first), choose].filter(Boolean).join(' ') };
+  const full = [...funds.map((r) => `${dipped(r)}. ${RARITY[r.level]}${action(r)}`), ...(second ? ['Buy one of the two at most.'] : []), '', appUrl].join('\n');
 
   /** @type {Record<string, number>} */
   const levels = { ...seen };
   for (const r of funds) levels[r.ticker] = r.level;
   return {
-    send: true, full, short: { title: TITLE, body }, funds, market,
+    send: true, full, short, funds, market,
     state: { month, levels, market: market || seenMarket, engineVersion: result.rules_version, ...(state?.reminded ? { reminded: state.reminded } : {}) },
   };
 }
-
-/** When the buying window opens and closes, in London time (decided in Phase 0 with the old tracker). */
-const WINDOW = 'the buying window opens at 14:30 London time';
 
 /** @param {number} n */
 const orderCount = (n) => (n === 1 ? '1 order' : `${n} orders`);
 
 /**
  * The buy-day reminder: one short notification on a day London trades, while the month's buy is still to do (the
- * first purchase, a month that is due, or one part done) and none went out today. It names the planned total and
- * no fund, price or limit: the order tickets are in the app.
+ * first purchase, a month that is due, or one part done) and none went out today. It names the planned total, the
+ * number of orders and today's buying session in Muscat time, and no fund, price or limit: the order tickets are in
+ * the app. Example: "Buy day: 2 orders, $800" / "Place them in IBKR between 18:30 and 20:15 today. The order tickets
+ * are in the app."
  *
  * @param {Result} result  one engine run
- * @param {{ state?: AlertState | null, appUrl: string, holidays: string[], force?: boolean }} options  the stored alert state, the app's address and London's market holidays; `force` builds the text whatever the day and the month's state, for a test send, and uses nothing up
+ * @param {{ state?: AlertState | null, appUrl: string, holidays: string[], session: { opens: string, closes: string }, force?: boolean }} options
+ *   the stored alert state, the app's address, London's market holidays, and today's buying session on Muscat's
+ *   clock; `force` builds the text whatever the day and the month's state, for a test send, and uses nothing up
  * @returns {{ send: boolean, full: string | null, short: { title: string, body: string } | null, state: AlertState | null }}
  *   `state` is the stored state with today's date added; null when nothing is sent, and when the text was forced
  */
 export function buildReminder(result, options) {
-  const { state, appUrl, holidays, force } = options;
+  const { state, appUrl, holidays, session, force } = options;
   const a = result.action[0];
   const none = { send: false, full: null, short: null, state: null };
   if (!force && (!['first', 'due', 'partial'].includes(a.state) || !(a.amount_usd > 0))) return none;
@@ -150,9 +135,8 @@ export function buildReminder(result, options) {
   const total = usd(Math.round(a.amount_usd));
   const orders = result.buy_plan.length;
   const part = a.state === 'partial';
-  const plan = part ? `${total} still to place of this month's plan.` : `Planned for this month: ${total}${orders ? ` in ${orderCount(orders)}` : ''}.`;
-  const full = [`Buy day: ${WINDOW} and closes at 16:15.`, `${plan} Open CapitalOS for the order tickets.`, '', appUrl, DISCLAIMER].join('\n');
-  const lead = part ? `Buy day: ${total} still to place this month. The buying window opens at 14:30 London time.`
-    : `Buy day: ${WINDOW}. Planned ${total}${orders ? ` in ${orderCount(orders)}` : ''}.`;
-  return { send: true, full, short: { title: TITLE, body: `${lead} ${DISCLAIMER}` }, state: force ? null : { ...state, reminded: a.today_iso } };
+  const title = part ? `Buy day: ${total} still to place` : `Buy day: ${orders ? `${orderCount(orders)}, ` : ''}${total}`;
+  const what = part ? 'the rest' : orders === 1 ? 'it' : 'them';
+  const body = `Place ${what} in IBKR between ${session.opens} and ${session.closes} today. The order tickets are in the app.`;
+  return { send: true, full: [title, body, '', appUrl].join('\n'), short: { title, body }, state: force ? null : { ...state, reminded: a.today_iso } };
 }

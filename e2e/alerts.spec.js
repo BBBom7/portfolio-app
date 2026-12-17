@@ -2,7 +2,7 @@
 // push do not exist in a test browser, so a stand-in answers for them; no push service is ever asked. The test
 // server gives the app a made-up alerts key, because the real one is the owner's to add.
 import { readFileSync } from 'node:fs';
-import { test, expect, setUp, demo, enterToken, makeToken, hasWorker } from './helpers.js';
+import { test, expect, setUp, unlock, demo, enterToken, makeToken, hasWorker } from './helpers.js';
 import { buyingWindowIcs, FILE_NAME } from '../app/js/calendar-file.js';
 
 /** @typedef {import('@playwright/test').Page} Page */
@@ -121,6 +121,26 @@ test.describe('alerts on the phone', () => {
     await expect(page.getByRole('button', { name: 'Add Buying Window to Calendar' })).toBeVisible();
     expect(await asked(page)).toEqual([]);
     expect(github.log).toHaveLength(0);
+  });
+});
+
+test.describe('a tap on a dip alert (B, 17 Dec 2026)', () => {
+  test('opens Dips: through the unlock, and while the app is open; any other opening is Today', async ({ page }) => {
+    const words = await setUp(page);
+    // the app is open on Today; the alert's address arrives (what iOS does with the declarative alert's "navigate")
+    await page.evaluate(() => { location.hash = '#dip-alert'; });
+    await expect(page.locator('[data-view="dips"]')).toBeVisible();
+    await expect(page).toHaveURL(/#dips$/);
+    // closed and opened again from the alert (a fresh load of its address): it asks to unlock, then shows Dips
+    await page.goto('about:blank');
+    await page.goto('./#dip-alert');
+    await unlock(page, words);
+    await expect(page.locator('[data-view="dips"]')).toBeVisible();
+    await expect(page).toHaveURL(/#dips$/);
+    // a screen left open is not an alert: closed on Dips and opened again, the app is on Today
+    await page.reload();
+    await unlock(page, words);
+    await expect(page.locator('[data-view="today"]')).toBeVisible();
   });
 });
 

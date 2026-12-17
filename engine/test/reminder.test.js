@@ -1,11 +1,13 @@
 // The buy-day reminder: one short notification on a trading day inside the buying window when the month's buy is
-// still to do. Made-up amounts.
+// still to do. It says how many orders and how much, and when to place them on Muscat's clock (B, 17 Dec 2026).
+// Made-up amounts.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildReminder, DISCLAIMER } from '../alert-text.js';
 
 const URL = 'https://example.test/app/';
 const HOLIDAYS = ['2027-03-02'];   // a made-up London holiday inside the window
+const WINTER = { opens: '18:30', closes: '20:15' };
 
 /**
  * @param {object} [o]
@@ -21,23 +23,19 @@ const result = ({ state = 'due', today = '2027-03-03', amount = 800, orders = 3 
 });
 
 /** @param {Parameters<typeof result>[0]} [o] @param {Parameters<typeof buildReminder>[1]['state']} [state] */
-const remind = (o, state = null) => buildReminder(result(o), { appUrl: URL, holidays: HOLIDAYS, state });
+const remind = (o, state = null) => buildReminder(result(o), { appUrl: URL, holidays: HOLIDAYS, state, session: WINTER });
 
-test('reminder: a due month on a trading day sends one short text with the planned total', () => {
+test('reminder: a due month on a trading day sends one notification: how many orders, how much, and when', () => {
   const r = remind();
   assert.equal(r.send, true);
-  assert.deepEqual(r.short, {
-    title: 'CapitalOS',
-    body: 'Buy day: the buying window opens at 14:30 London time. Planned $800 in 3 orders. General information, not financial advice.',
-  });
-  assert.equal(r.full, [
-    'Buy day: the buying window opens at 14:30 London time and closes at 16:15.',
-    'Planned for this month: $800 in 3 orders. Open CapitalOS for the order tickets.',
-    '',
-    URL,
-    'General information, not financial advice.',
-  ].join('\n'));
-  assert.equal(DISCLAIMER, 'General information, not financial advice.');
+  assert.deepEqual(r.short, { title: 'Buy day: 3 orders, $800', body: 'Place them in IBKR between 18:30 and 20:15 today. The order tickets are in the app.' });
+  assert.equal(r.full, ['Buy day: 3 orders, $800', 'Place them in IBKR between 18:30 and 20:15 today. The order tickets are in the app.', '', URL].join('\n'));
+  assert.ok(!String(r.full).includes(DISCLAIMER), 'no advice line (B, 17 Dec 2026)');
+});
+
+test('reminder: the session times are the ones passed in, so summer time moves them', () => {
+  const r = buildReminder(result(), { appUrl: URL, holidays: HOLIDAYS, state: null, session: { opens: '17:30', closes: '19:15' } });
+  assert.equal(r.short?.body, 'Place them in IBKR between 17:30 and 19:15 today. The order tickets are in the app.');
 });
 
 test('reminder: the state remembers the day, so the same morning never sends twice', () => {
@@ -57,19 +55,17 @@ test('reminder: the state remembers the day, so the same morning never sends twi
 test('reminder: a part-done month says what is still to place', () => {
   const r = remind({ state: 'partial', amount: 240, orders: 1 });
   assert.equal(r.send, true);
-  assert.equal(r.short?.body, 'Buy day: $240 still to place this month. The buying window opens at 14:30 London time. General information, not financial advice.');
-  assert.match(String(r.full), /^Buy day: the buying window opens at 14:30 London time and closes at 16:15\.\n\$240 still to place of this month's plan\. Open CapitalOS for the order tickets\./);
+  assert.deepEqual(r.short, { title: 'Buy day: $240 still to place', body: 'Place the rest in IBKR between 18:30 and 20:15 today. The order tickets are in the app.' });
 });
 
-test('reminder: the first month is a buy day too, and one order reads "1 order"', () => {
+test('reminder: the first month is a buy day too, and one order reads "1 order" and "it"', () => {
   const r = remind({ state: 'first', amount: 1500, orders: 1 });
   assert.equal(r.send, true);
-  assert.equal(r.short?.body, 'Buy day: the buying window opens at 14:30 London time. Planned $1,500 in 1 order. General information, not financial advice.');
+  assert.deepEqual(r.short, { title: 'Buy day: 1 order, $1,500', body: 'Place it in IBKR between 18:30 and 20:15 today. The order tickets are in the app.' });
 });
 
 test('reminder: a month with no order to place says the total alone', () => {
-  const r = remind({ orders: 0 });
-  assert.equal(r.short?.body, 'Buy day: the buying window opens at 14:30 London time. Planned $800. General information, not financial advice.');
+  assert.equal(remind({ orders: 0 }).short?.title, 'Buy day: $800');
 });
 
 test('reminder: nothing is sent when the month is done or late, on a weekend, on a London holiday, or with nothing to buy', () => {
@@ -84,12 +80,12 @@ test('reminder: nothing is sent when the month is done or late, on a weekend, on
 
 test('reminder: carries no fund name and no price, only the planned total', () => {
   const r = remind();
-  assert.doesNotMatch(String(r.full) + String(r.short?.body), /DEM\d|limit|\$\d+\.\d\d/);
+  assert.doesNotMatch(String(r.full) + String(r.short?.title) + String(r.short?.body), /DEM\d|limit|\$\d+\.\d\d/);
 });
 
 test('reminder: a test send can force the text on any day, whatever the month\'s state, and marks nothing as sent', () => {
-  const forced = buildReminder(result({ state: 'done', today: '2027-03-06', amount: 800 }), { appUrl: URL, holidays: HOLIDAYS, state: { reminded: '2027-03-06' }, force: true });
+  const forced = buildReminder(result({ state: 'done', today: '2027-03-06', amount: 800 }), { appUrl: URL, holidays: HOLIDAYS, state: { reminded: '2027-03-06' }, force: true, session: WINTER });
   assert.equal(forced.send, true);
-  assert.match(String(forced.short?.body), /^Buy day: the buying window opens at 14:30 London time\. Planned \$800 in 3 orders\./);
+  assert.equal(forced.short?.title, 'Buy day: 3 orders, $800');
   assert.equal(forced.state, null, 'a forced text must not use up the day');
 });

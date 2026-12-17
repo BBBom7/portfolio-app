@@ -17,7 +17,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { run, valueSeries, moves, mondayOf, buildWeekly, RULES_VERSION } from '../engine/index.js';
 import { quotesFromPrices, marketFromPrices } from './quotes.js';
-import { localParts } from './calendar.js';
+import { localParts, nextBuyingDay } from './calendar.js';
 import { readData, mustRead } from './files.js';
 import { weekHealth, tokenDaysLeft } from './run-starts.js';
 import { deliver, alertMode } from './alerts.js';
@@ -51,9 +51,10 @@ export function weeklyText({ root, now, appUrl, pushFile }) {
   const result = run({ ...data, quotes: quotesFromPrices(data.plan, prices, /** @type {string[]} */ (calendar.holidays)), market: marketFromPrices(prices) }, { now });
   const week = moves(valueSeries({ plan: data.plan, prices, holdings: data.holdings, buys: data.buys })).week;
   const starts = existsSync(join(root, STARTS)) ? readFileSync(join(root, STARTS), 'utf8') : '';
-  const { due, onTime } = weekHealth(starts, now);
+  // No run log means nothing is known about the mornings: nothing is said, rather than "6 were late or missing".
+  const { due, onTime } = starts.trim() ? weekHealth(starts, now) : { due: 0, onTime: 0 };
   const text = buildWeekly(result, {
-    week, appUrl,
+    week, appUrl, nextBuy: nextBuyingDay(result.action[0].today_iso, /** @type {string[]} */ (calendar.holidays)),
     health: { morningsOnTime: onTime, morningsDue: due, stale: status?.stale ?? [], tokenDaysLeft: tokenDaysLeft(pushFile?.tokenExpiresOn, now) },
   });
   return { result, text };

@@ -9,11 +9,12 @@
 
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { run, buildAlert, buildReminder, DISCLAIMER, TITLE } from '../engine/index.js';
+import { run, buildAlert, buildReminder, TITLE } from '../engine/index.js';
 import { quotesFromPrices, marketFromPrices } from './quotes.js';
 import { readData, mustRead } from './files.js';
 import { alertBlocked } from './fetch-prices.js';
-import { deliver } from './alerts.js';
+import { deliver, DIP_TAP } from './alerts.js';
+import { muscatSession } from './calendar.js';
 import { reportOutcomes, vapidFrom, secretsFrom, checkVapid } from './alerts-files.js';
 import { PUSH_PUBLIC_KEY } from '../app/js/config.js';
 import { weeklyText } from './weekly.mjs';
@@ -31,7 +32,7 @@ const KINDS = ['dip', 'reminder', 'weekly'];
  * @param {(line: string) => void} o.log
  * @param {typeof fetch} [o.fetch]
  * @param {string} [o.appKey]  the alerts key built into the app; a test passes its own
- * @returns {Promise<{ status: 'sent' | 'failed', body: string }>}
+ * @returns {Promise<{ status: 'sent' | 'failed', title: string, body: string }>}
  */
 export async function runTest({ kind, root, now, env, log, fetch: send = fetch, appKey = PUSH_PUBLIC_KEY }) {
   if (!KINDS.includes(kind)) throw new Error('the kind of test must be dip, reminder or weekly');
@@ -43,9 +44,9 @@ export async function runTest({ kind, root, now, env, log, fetch: send = fetch, 
   const pushFile = readData(root, 'data/push.json', 'push');
   if (!pushFile?.subscription) throw new Error('There is no push subscription yet. Open CapitalOS from the Home Screen and tap Turn On Alerts in Info first.');
 
-  let body;
+  let title = TITLE, body, opens;
   if (kind === 'weekly') {
-    body = weeklyText({ root, now, appUrl, pushFile }).text.short.body;
+    ({ title, body } = weeklyText({ root, now, appUrl, pushFile }).text.short);
   } else {
     const calendar = JSON.parse(readFileSync(new URL('./holidays-london.json', import.meta.url), 'utf8'));
     const holidays = /** @type {string[]} */ (calendar.holidays);
@@ -58,22 +59,25 @@ export async function runTest({ kind, root, now, env, log, fetch: send = fetch, 
     const status = readData(root, 'data/status.json', 'status');
     const result = run({ ...data, quotes: quotesFromPrices(data.plan, prices, holidays), market: marketFromPrices(prices) }, { now });
     if (kind === 'reminder') {
-      body = String(buildReminder(result, { appUrl, holidays, state: null, force: true }).short?.body);
+      const reminder = buildReminder(result, { appUrl, holidays, state: null, force: true, session: muscatSession(result.action[0].today_iso) }).short;
+      ({ title, body } = /** @type {{ title: string, body: string }} */ (reminder));
     } else {
       const blocked = status ? alertBlocked(status) : new Set();
       const alert = buildAlert({ ...result, dips: result.dips.filter((d) => !blocked.has(d.ticker)) }, { state: null, appUrl });
-      body = alert.short?.body ?? `no fund is in a dip today. This checks that alerts reach this phone. ${DISCLAIMER}`;
+      if (alert.short) ({ title, body } = alert.short);
+      else body = 'No fund is in a dip today. This checks that alerts reach this phone.';
+      opens = DIP_TAP;
     }
   }
-  body = `Test: ${body}`;
+  title = `Test: ${title}`;
 
-  const message = { kind, title: TITLE, body, full: body, tag: 'test', patch: {}, funds: [], market: null, planned: null };
+  const message = { kind, title, body, full: `${title}\n${body}`, tag: 'test', patch: {}, funds: [], market: null, planned: null, ...(opens ? { opens } : {}) };
   const outcomes = await deliver([message], {
     mode: 'send', subscription: pushFile.subscription, vapid, appUrl, now: new Date(now).getTime(),
     send: (sub, text, o) => sendPush(sub, text, { ...o, fetch: send }),
   });
   reportOutcomes('send', outcomes, { subscribed: true, keyed: true }, log);
-  return { status: outcomes[0].status === 'sent' ? 'sent' : 'failed', body };
+  return { status: outcomes[0].status === 'sent' ? 'sent' : 'failed', title, body };
 }
 
 const isMain = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];

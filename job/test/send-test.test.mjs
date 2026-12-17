@@ -70,23 +70,29 @@ test('a test dip alert is the real one for today\'s data, marked as a test, sent
   const r = await send(root, 'dip');
   assert.deepEqual(r.sent, [ENDPOINT]);
   assert.equal(r.status, 'sent');
-  assert.match(r.body, /^Test: (Good|Very good|Exceptional) price: DEMB down [\d.]+% in a month\. Extra \$\d+(–\$\d+)? at \$[\d.]+\. General information, not financial advice\.$/);
+  // the alert's own title, marked as a test, and its own text, with no advice line (B, 17 Dec 2026)
+  assert.match(r.title, /^Test: DEMB dipped \d+% in a month$/);
+  assert.match(r.body, /^(A very good price\. |An exceptional price, rare for this fund\. )?Optional(: add| extra buy:) .* spare cash only\.$/);
+  assert.doesNotMatch(r.title + r.body, /General information/);
 });
 
 test('with no fund in a dip, the test says so and still checks that the phone gets it', async (t) => {
   const root = await dataRepo(t, { dip: false });
   const r = await send(root, 'dip');
   assert.equal(r.status, 'sent');
-  assert.equal(r.body, 'Test: no fund is in a dip today. This checks that alerts reach this phone. General information, not financial advice.');
+  assert.equal(r.title, 'Test: CapitalOS');
+  assert.equal(r.body, 'No fund is in a dip today. This checks that alerts reach this phone.');
 });
 
 test('a test buy-day reminder is built whatever the day, and a test weekly summary from the same figures as the real one', async (t) => {
   const root = await dataRepo(t);
   const reminder = await send(root, 'reminder');
-  assert.match(reminder.body, /^Test: Buy day: .*General information, not financial advice\.$/);
+  assert.match(reminder.title, /^Test: Buy day: /);
+  assert.match(reminder.body, /^Place (it|them|the rest) in IBKR between \d\d:\d\d and \d\d:\d\d today\. The order tickets are in the app\.$/);
   const weekly = await send(root, 'weekly');
-  assert.match(weekly.body, /^Test: Weekly summary: value \$[\d,]+/);
-  assert.match(weekly.body, /General information, not financial advice\.$/);
+  assert.match(weekly.title, /^Test: (Nothing to do this week|This month.s buy is still to do)$/);
+  assert.match(weekly.body, /^Portfolio \$[\d,]+/);
+  assert.doesNotMatch(reminder.body + weekly.body, /General information/);
   assert.equal(weekly.sent.length, 1);
 });
 

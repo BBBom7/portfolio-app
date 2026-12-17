@@ -4,7 +4,7 @@
 //
 // This worker holds the app only. It stores no data file, never touches a request to another site (the GitHub
 // API, logo images), and never sees the owner's data, which the page keeps encrypted.
-const VERSION = 'capitalos-5da966cd27cf';
+const VERSION = 'capitalos-d136eb741c00';
 const PRECACHE = [
   './',
   'index.html',
@@ -113,7 +113,6 @@ const PREFIX = 'capitalos-';
 const HOME = sw.location.pathname.replace(/[^/]*$/, ''); // the folder this worker is served from
 /** @type {Record<string, string>} */
 const KIND = { js: 'javascript', css: 'css', json: 'json', webmanifest: 'json', html: 'html', png: 'image' };
-const ADVICE = 'General information, not financial advice.';
 
 /**
  * Whether a response is the file that was asked for. A hotel or airport sign-in page answers every address with
@@ -171,8 +170,8 @@ sw.addEventListener('fetch', (/** @type {any} */ e) => {
 });
 
 // Alerts from the job. From iOS 18.4 the phone shows a declarative alert by itself, and `event.notification` is already
-// made: nothing more is added. Before that, the same payload reaches this handler, which shows it. Every notification
-// carries the advice line, whatever the text.
+// made: nothing more is added. Before that, the same payload reaches this handler, which shows it as it came. Since
+// 17 Dec 2026 (B) an alert carries no advice line; Info keeps it.
 sw.addEventListener('push', (/** @type {any} */ e) => {
   if (e.notification) return;
   /** @type {{ title: string, body: string, tag?: string, navigate?: string }} */
@@ -187,8 +186,7 @@ sw.addEventListener('push', (/** @type {any} */ e) => {
       note.body = e.data.text();
     }
   }
-  const body = note.body.includes(ADVICE) ? note.body : `${note.body} ${ADVICE}`;
-  e.waitUntil(sw.registration.showNotification(note.title, { body, ...(note.tag ? { tag: note.tag } : {}), ...(note.navigate ? { data: { navigate: note.navigate } } : {}) }));
+  e.waitUntil(sw.registration.showNotification(note.title, { body: note.body, ...(note.tag ? { tag: note.tag } : {}), ...(note.navigate ? { data: { navigate: note.navigate } } : {}) }));
 });
 
 /** The address a tap on an alert opens: the one the alert carries when it is this app's own, else the app. @param {any} data */

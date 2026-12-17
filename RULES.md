@@ -230,9 +230,9 @@ Tests: "trading days are weekdays that are not on the holiday list"; "the latest
 
 ## 10. Alert text
 
-Module: [alert-text.js](engine/alert-text.js). Tests: [alert-text.test.js](engine/test/alert-text.test.js). Decided December 11, 2026.
+Module: [alert-text.js](engine/alert-text.js). Tests: [alert-text.test.js](engine/test/alert-text.test.js). Decided December 11, 2026; the wording since December 17, 2026.
 
-One engine result gives both texts of a dip alert: the full text shown in the app, and the short notification. The Dips screen reads the same result.
+One engine result gives the notification of a dip alert and the full text kept in the alert log. The Dips screen reads the same result. The words say what happened and what to do with it, in that order (B, December 17, 2026), and carry no advice line: Info keeps it.
 
 **Which funds are named**
 
@@ -241,44 +241,38 @@ One engine result gives both texts of a dip alert: the full text shown in the ap
 - **At most two funds,** strongest level first, then the larger one-month drop. Funds held back by this limit are still new, so the next alert names them.
 - Nothing new means nothing is sent.
 
-**The S&P 500 line** is context only. It is added when the market mood is a dip or a deep dip and this month's alerts haven't reported that level yet. It never sends an alert without a fund (confirmed December 11, 2026).
+**The S&P 500's level** is recorded in the state when the market mood is a dip or a deep dip and this month's alerts haven't recorded that level yet. It never sends an alert without a fund (confirmed December 11, 2026), and since December 17, 2026 the text doesn't name it.
 
-**Full text**
+**The notification**
 
-- The drop is the one that set the level (rule 7), to one decimal: "13.0% in a month" or "31.0% over 3 months".
-- Headline by level:
-  - Exceptional: `EXCEPTIONAL PRICE: DEMA (label) is down {drop}, a rare drop for a {kind} fund. If you have spare cash, consider acting this week.`
-  - Very good: `VERY GOOD PRICE: DEMA (label) is down {drop}, an unusually big drop for a {kind} fund.`
-  - Good: `Good price: DEMA (label) is down {drop}.`
-- The kind is "broad" for Core, "tech" for Growth and "theme" for Theme or any other sleeve.
-- Under each headline: `It's below its target, so new money buys more of it cheaply. Optional extra: {amount} at a limit price of {limit}, on top of your monthly buy.`
-- For a fund on this month's orders, instead: `It's also on today's orders: consider adding {amount} to that order.`
-- The amount is `$453 (48 shares)` when the low end and the top are equal after the cap, otherwise `$500–$750 (2–3 shares)`.
-- One share is written `1 share`. When both ends of a range buy the same number of shares, the count is written once: `$500–$750 (2 shares)`.
-- Then one closing paragraph: `Pick one of the two, not both.` with two funds; always `Spare cash only, never borrowed. After it fills, open CapitalOS, tap "I bought some" under Dips and enter what you paid.`; and the S&P 500 line when it is new: `The S&P 500 is 12.0% below its record.`
-- Last, the app's address and `General information, not financial advice.`
+- **Title:** the first fund and the drop that set its level (rule 7), in whole percent: `DEMA dipped 13% in a month` or `DEMA dipped 31% in 3 months`.
+- **Body:** for a very good price, `A very good price. ` first; for an exceptional one, `An exceptional price, rare for this fund. ` first. Then:
+  - usually: `Optional extra buy: 12 to 25 shares at $20.00 or less, spare cash only.`
+  - for a fund on this month's orders: `Optional: add 12 to 25 shares to today's DEMA order, spare cash only.`
+  - with a second fund: ` DEMB dipped too: buy one of the two at most.`
+- **Shares:** `1 share`; `18 shares` when both ends of the range buy the same number; `up to 1 share` when the low end buys none; otherwise `12 to 25 shares`. When even one share costs more than the top of the range: `Optional extra buy: one share costs $400.00, more than the $300 suggested.`
+- **A tap opens Dips:** the alert's address is the app's with `#dip-alert`. The app reads it once, through the unlock, and otherwise opens on Today as before.
 
-**Short text** (the notification): title `CapitalOS`; body `{Level}: DEMA down {drop}. Extra {money} at {limit}.`, then ` Also {good, very good or exceptional}: DEMB.` for a second fund, then ` General information, not financial advice.`
+**Full text** (the alert log): one line for each fund, `{title}. {what to do}`, then `Buy one of the two at most.` with two funds, a blank line and the app's address.
 
 **State stored after sending:** the month, every fund alerted this month at its highest level, the deepest market level alerted, and the rules version. It also keeps the day the buy-day reminder last went out.
 
-**Buy-day reminder** (decided December 15, 2026, with the dip alerts). One short notification on a day London trades, while this month's buy is still to do. It goes in the morning run, after the dip alert, and carries the planned total and no fund, price or limit.
+**Buy-day reminder** (decided December 15, 2026, with the dip alerts; wording December 17, 2026). One short notification on a day London trades, while this month's buy is still to do. It goes in the morning run, after the dip alert, and carries the planned total and the number of orders, and no fund, price or limit.
 
 - **When:** the month is first, due or part done (rule 5), the day in Muscat is a London trading day (rule 11), and none went out today. Not when the month is done or late, not on a weekend or a London holiday, and not when nothing is left to buy.
-- **Text:** `Buy day: the buying window opens at 14:30 London time. Planned $800 in 3 orders.` When part done: `Buy day: $240 still to place this month. The buying window opens at 14:30 London time.` One order reads "1 order"; with no order to place the total stands alone. The full text adds that the window closes at 16:15, the app's address and the advice line.
+- **Text:** title `Buy day: 2 orders, $800`; body `Place them in IBKR between 18:30 and 20:15 today. The order tickets are in the app.` The times are London's 14:30 to 16:15 on Muscat's clock that day: 17:30 to 19:15 while London is on summer time. One order reads `1 order` and `Place it`; with no order the title is `Buy day: $800`. When part done: title `Buy day: $240 still to place`, body `Place the rest in IBKR between …`.
 - **Remembered:** the day it went out, so the same morning never sends twice.
 
-**Weekly summary** (decided December 15, 2026). One notification on Saturday morning from the same engine result: the value, the week's move (rule 12), the mix against its targets by sleeve, and a health line. Example:
+**Weekly summary** (decided December 15, 2026; wording December 17, 2026). One notification on Saturday morning from the same engine result. The title says whether there is anything to do; the body gives the value and the week's move (rule 12), the next buy, the dips open, and the jobs or the phone only when one needs the owner. Example, made up:
 
 ```
-Weekly summary: value $12,346, this week +$70.
-Mix against target: Core 61.2% of 60%, Growth 22% of 25%, Theme 16.8% of 15%.
-Health: morning runs on time 5 of 6. Stale funds 0. Token expires in 61 days.
-General information, not financial advice.
+Nothing to do this week
+Portfolio $12,346, +$70 this week. Next buy Mon 01 Mar. 2 dips are open if you have spare cash.
 ```
 
-- **Morning runs on time** counts the Monday-to-Saturday slots of the week so far (six by Saturday) for which a run that finished started before 12:00 Muscat time on its own day. A run started by GitHub's schedule and one started by the outside starter count alike; of two runs for one slot, one on time is enough. A log from before December 15 has no result column and counts as finished.
-- **Stale funds** are the funds the last price run could not refresh. **Token** is the days until the phone's GitHub token ends, from the end date the phone stores beside its alert subscription; a token that has ended reads "Token expired 3 days ago." Parts the data cannot give (no week to compare, no token date, no morning run due) are left out.
+- **Title:** `Nothing to do this week` once the month is done (rule 5); otherwise `This month's buy is still to do`, and the body says `$1,000 to place in 2 orders.` in place of the next buy.
+- **Next buy** is the first London trading day of next month. **Dips open** counts the dips with an extra to suggest (rule 7); none, nothing is said.
+- **Said only when it needs the owner:** `2 morning price runs were late or missing this week. Keep your PC on overnight: it starts them.` (a slot counts when no run that finished started before 12:00 Muscat time on its own day; a run started by GitHub's schedule and one started by the outside starter count alike; with no run log, nothing is said); `Prices for DEMA could not be updated.` (the funds the last price run could not refresh); and, from 30 days before the phone's GitHub token ends, `Your phone's GitHub key ends in 12 days. Make a new one before then.` (or `ends today`, or `ended 3 days ago`).
 - **Once a week:** the day it went out is kept, so a second run in the same Monday-to-Sunday week, by the schedule or the outside starter, sends nothing.
 
 Tests for the reminder and the weekly text: "reminder" in [reminder.test.js](engine/test/reminder.test.js) and "weekly" in [weekly.test.js](engine/test/weekly.test.js); for the job: "health" and "weekly" in [weekly.test.mjs](job/test/weekly.test.mjs).
@@ -286,21 +280,11 @@ Tests for the reminder and the weekly text: "reminder" in [reminder.test.js](eng
 Example, from the golden case "later month, buy due, three dips":
 
 ```
-VERY GOOD PRICE: DEMC (Software) is down 15.5% in a month, an unusually big drop for a tech fund.
-It's also on today's orders: consider adding $500–$750 (2–3 shares) to that order.
-
-VERY GOOD PRICE: DEME (Timber) is down 31.0% over 3 months, an unusually big drop for a theme fund.
-It's below its target, so new money buys more of it cheaply. Optional extra: $453 (48 shares) at a limit price of $9.40, on top of your monthly buy.
-
-Pick one of the two, not both. Spare cash only, never borrowed. After it fills, open CapitalOS, tap "I bought some" under Dips and enter what you paid.
-
-https://example.test/app/
-General information, not financial advice.
+DEMC dipped 16% in a month
+A very good price. Optional: add 2 to 3 shares to today's DEMC order, spare cash only. DEME dipped too: buy one of the two at most.
 ```
 
-Short: `Very good price: DEMC down 15.5% in a month. Extra $500–$750 at $212.40. Also very good: DEME. General information, not financial advice.`
-
-Tests: "a good price, in full and short"; "the headline shows the drop that set the level"; "headline wording by level and by kind of fund"; "one amount when the capped low and top are equal"; "one share is singular, and equal share counts show once"; "a fund on this month's orders says to add to that order"; "amounts and prices use thousands separators and two decimals"; "at most two funds, strongest first, and it says to pick one"; "a fund with no extra to suggest is skipped"; "nothing to send gives no text and no state to store"; "no-repeat: in the same month a fund is sent again only at a higher level"; "no-repeat: a new month starts fresh"; "no-repeat: funds held back by the two-fund limit are sent by the next alert"; "market line: added once when the market is in a dip or deep dip, and again only when it deepens"; "market line: context only, so it never sends an alert by itself"; "state after sending"; "built from a real engine result on the made-up portfolio".
+Tests: "a good price, as the notification and as the log keeps it, with no advice line"; "the title shows the drop that set the level, in whole percent"; "the level adds a few words only when it is rarer than a good price"; "the shares read as a count, a range or an upper end"; "a fund on this month's orders says to add to that order"; "prices use thousands separators and two decimals"; "at most two funds, strongest first, and the second is named as the other choice"; "a fund with no extra to suggest is skipped"; "nothing to send gives no text and no state to store"; "no-repeat: in the same month a fund is sent again only at a higher level"; "no-repeat: a new month starts fresh"; "no-repeat: funds held back by the two-fund limit are sent by the next alert"; "market: the S&P 500 level is kept in the state once a month, and the text no longer names it"; "market line: context only, so it never sends an alert by itself"; "state after sending"; "built from a real engine result on the made-up portfolio"; for the tap, "a tap on a dip alert opens Dips" in [alerts.spec.js](e2e/alerts.spec.js).
 
 ## 11. Prices and validation
 
@@ -362,13 +346,13 @@ Code: [job/alerts.js](job/alerts.js), [job/webpush.js](job/webpush.js), [job/wee
 
 **Switch.** The jobs send only when `ALERTS` is set. `off` (the default) sends and writes nothing. `log` works the alerts out and logs each as one that would be sent, counting it as used, and sends nothing. `send` sends them. The app's address (`APP_URL`) must be set, so a tap on a notification opens the app.
 
-**What goes out.** The morning run builds the dip alert and then the buy-day reminder (rule 10) from the same engine result as the Dips screen, after taking out every fund the price job stopped (rule 11). It sends them to the one subscription in `data/push.json`, which the phone writes. The weekly summary has its own workflow and the same sender. Each notification is one message in the declarative Web Push format: the title, the short text, the tag and the app's address. iOS 18.4 and later show it by themselves; earlier versions hand it to the app's service worker, which shows it. The text carries the advice line either way. Messages are encrypted and signed on Node's own crypto (RFC 8291 and RFC 8292), checked against the RFC's worked example.
+**What goes out.** The morning run builds the dip alert and then the buy-day reminder (rule 10) from the same engine result as the Dips screen, after taking out every fund the price job stopped (rule 11). It sends them to the one subscription in `data/push.json`, which the phone writes. The weekly summary has its own workflow and the same sender. Each notification is one message in the declarative Web Push format: the title, the text, the tag and the address a tap opens (the app, or Dips for a dip alert). iOS 18.4 and later show it by themselves; earlier versions hand it to the app's service worker, which shows it as it came. Messages are encrypted and signed on Node's own crypto (RFC 8291 and RFC 8292), checked against the RFC's worked example.
 
 **Used up only when delivered.** In `send` mode a message the push service refuses (any answer but success) is not used up: the alert state keeps its old levels and the next run tries it again. In `log` mode every message counts as used. With no subscription, or no keys, a message is logged as one that would be sent and is not used up.
 
 **An ended subscription.** An answer of 404 or 410 means the phone's subscription has ended. The job stops sending, sets the subscription in `data/push.json` to none, and flags `data/alerts.json` with the day and the answer, so the app shows "Expired" under Alerts. When the owner turns alerts on again, the phone stores a newer subscription and the flag no longer counts; the next run clears it.
 
-**The log.** Each message, sent or not, adds one entry to `data/alert-log.json` with its date, kind, what became of it (sent, would-send or failed), the rules version, and for a dip alert each fund's level, the drop that set it, the amounts, the shares and the limit. The log holds no push address and no key.
+**The log.** Each message, sent or not, adds one entry to `data/alert-log.json` with its date, kind, what became of it (sent, would-send or failed), the title and the text as the phone showed them, the rules version, and for a dip alert each fund's level, the drop that set it, the amounts, the shares and the limit. The log holds no push address and no key.
 
 **A late run.** A late scheduled run whose slot another run already finished stops before anything is sent (rule 11), so no alert goes out twice.
 
@@ -401,3 +385,6 @@ Rule changes since the carry-over, each with the date it was decided.
 | December 16, 2026 | 12. Value moves | **What Today calls them.** "today" and "this month" are said only while they are true; otherwise the close's date and the month's name. The calculation is unchanged. Before: always "today" and "this month". |
 | December 17, 2026 | 11. Prices and validation | **The S&P 500's day from 20:00 New York.** The night run read the index at 16:10 New York and stored a price from minutes before the close (15 and 16 Dec 2026). The index's day is now stored from 20:00 New York, by the morning run; the night run stores the index's day before. Before: from 16:00. |
 | December 17, 2026 | 9. Performance math | **The price charts say the same.** A chart's change is this rule's reading, so a fund's sheet shows one three-month change. Display only. Before: the chart counted from its first close, close to close, so one sheet could show two different three-month changes. |
+| December 17, 2026 | 10. Alert text | **What to do, in fewer words** (B). A dip alert's title names the fund and the drop in whole percent; its text says the optional extra buy in shares and a price ceiling, and names a second fund as the other choice; a tap opens Dips. The buy-day reminder says how many orders, how much, and the session on Muscat's clock. The weekly summary says first whether there is anything to do, then the value, the next buy and the dips open, and the jobs or the phone only when one needs the owner. Before: "Good price: DEMA down 13.0% in a month. Extra $250–$500 at $20.00.", the window in London time, and a mix and health line every week. |
+| December 17, 2026 | 10, 13. Alert text and delivery | **No advice line in the alerts** (B). Info keeps "General information, not financial advice." The service worker no longer adds it either. Before: every alert ended with it. |
+| December 17, 2026 | 10. Alert text | **The log keeps the title.** The alert log's text is the title and the text as the phone showed them. Before: the text alone. |

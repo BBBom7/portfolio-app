@@ -140,7 +140,7 @@ test('weekly is off unless asked for: nothing is worked out, sent or written', a
   for (const f of ['data/alerts.json', 'data/alert-log.json']) assert.equal(existsSync(join(root, f)), false, f);
 });
 
-test('the summary goes out once with the value, the week\'s move, the mix and the health line', async (t) => {
+test('the summary goes out once with the value, the week\'s move, what is left to do, and a stale price (B, 17 Dec 2026)', async (t) => {
   const { root, files } = await dataRepo(t, { status: status(['DEMC']) });
   const r = await weekly(root);
   assert.deepEqual(r.sent, [ENDPOINT]);
@@ -149,14 +149,15 @@ test('the summary goes out once with the value, the week\'s move, the mix and th
   assert.deepEqual(problems('alert-log', [entry]), []);
   assert.deepEqual([entry.kind, entry.mode, entry.date, entry.funds], ['weekly', 'sent', '2027-03-06', []]);
   const lines = entry.text.split('\n');
-  assert.match(lines[0], /^Weekly summary: value \$[\d,]+, this week [+−]\$[\d,]+\.$/);
-  assert.match(lines[1], /^Mix against target: Core \d+(\.\d)?% of 50%, Growth \d+(\.\d)?% of 30%, Theme \d+(\.\d)?% of 20%\.$/);
-  assert.equal(lines[2], 'Health: morning runs on time 6 of 6. Stale funds 1: DEMC. Token expires in 66 days.');
-  assert.equal(lines[3], 'General information, not financial advice.');
+  assert.equal(lines[0], 'This month\u2019s buy is still to do');
+  assert.match(lines[1], /^Portfolio \$[\d,]+, [+−]\$[\d,]+ this week\. \$[\d,]+ to place\. Prices for DEMC could not be updated\.$/);
+  // the log keeps what the phone showed: the title and the text. The six mornings were on time and the token is far
+  // from its end, so neither is said, and there is no advice line
+  assert.equal(lines.length, 2);
   // the week's move is the engine's, the same calculation as Today's
   const week = moves(valueSeries({ plan: files.plan, prices: /** @type {any} */ (files.prices), holdings: files.holdings, buys: files.buys })).week;
   assert.ok(week && week.paidIn === 207);
-  assert.ok(lines[0].includes(`${week.usd < 0 ? '−' : '+'}$${Math.round(Math.abs(week.usd)).toLocaleString('en-US')}`), lines[0]);
+  assert.ok(lines[1].includes(`${week.usd < 0 ? '−' : '+'}$${Math.round(Math.abs(week.usd)).toLocaleString('en-US')} this week`), lines[1]);
 });
 
 test('a second run in the same week sends nothing, whoever starts it; the next week sends again', async (t) => {
@@ -197,11 +198,12 @@ test('no subscription: the summary is logged as one that would be sent, and the 
   assert.equal(existsSync(join(root, 'data/alerts.json')), false);
 });
 
-test('a missing token end or run log leaves those parts of the health line out, and nothing leaks', async (t) => {
+test('a missing run log says nothing about the mornings (not "6 were late or missing"), and nothing leaks', async (t) => {
   const { root } = await dataRepo(t, { starts: '' });
   const r = await weekly(root);
   const [entry] = json(root, 'data/alert-log.json');
-  assert.match(entry.text, /Health: morning runs on time 0 of 6\. Stale funds 0\. Token expires in 66 days\./);
+  assert.doesNotMatch(entry.text, /morning price run/);
+  assert.match(entry.text, /^This month\u2019s buy is still to do\nPortfolio \$[\d,]+, [+−]\$[\d,]+ this week\. \$[\d,]+ to place\.$/);
   const everything = r.log.join('\n') + readFileSync(join(root, 'data/alert-log.json'), 'utf8');
   for (const secret of [ENDPOINT, 'very-private-address', KEYS.privateKey]) assert.ok(!everything.includes(secret), secret);
   assert.ok(holidays.length > 0);

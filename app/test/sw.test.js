@@ -143,14 +143,15 @@ test('VERSION is the fingerprint of the published files and PRECACHE lists them:
   assert.deepEqual(list, precacheList());
 });
 
-test('a push shows a notification that carries the advice line', async () => {
+test('a push shows a notification, and adds no advice line (B, 17 Dec 2026)', async () => {
   const w = loadWorker(async () => served('', ''));
   await w.run('push', { data: { text: () => 'Demo alert text' } });
   await w.run('push', { data: null });
   assert.equal(w.state.shown.length, 2);
   assert.equal(w.state.shown[0].title, 'CapitalOS');
   assert.match(w.state.shown[0].body, /Demo alert text/);
-  for (const n of w.state.shown) assert.match(n.body, /General information, not financial advice\./);
+  assert.equal(w.state.shown[0].body, 'Demo alert text');
+  for (const n of w.state.shown) assert.doesNotMatch(n.body, /General information, not financial advice\./);
 });
 
 test('tapping a notification brings the open app forward, or opens it', async () => {
@@ -169,30 +170,29 @@ test('tapping a notification brings the open app forward, or opens it', async ()
 
 // ---- Phase 5: the job's alerts ----
 
-const ADVICE_LINE = 'General information, not financial advice.';
 /** What the job sends: the declarative form, which iOS before 18.4 hands to this handler instead of showing it. */
 const declarative = (/** @type {object} */ n) => ({ data: { json: () => ({ web_push: 8030, notification: n }), text: () => JSON.stringify({ web_push: 8030, notification: n }) } });
 
 test('a job alert that reaches the handler is shown as it was written: its title, its text, its tag and where a tap goes', async () => {
   const w = loadWorker(async () => served('', ''));
-  const body = `Good price: DEMA down 13.0% in a month. Extra $250 at $20.00. ${ADVICE_LINE}`;
-  await w.run('push', declarative({ title: 'CapitalOS', body, navigate: 'https://app.test/portfolio-app/', tag: 'dip' }));
+  const title = 'DEMA dipped 13% in a month', body = 'Optional extra buy: 12 shares at $20.00 or less, spare cash only.';
+  await w.run('push', declarative({ title, body, navigate: 'https://app.test/portfolio-app/#dip-alert', tag: 'dip' }));
   assert.equal(w.state.shown.length, 1);
-  assert.deepEqual(w.state.shown[0], { title: 'CapitalOS', body, tag: 'dip', data: { navigate: 'https://app.test/portfolio-app/' } });
+  assert.deepEqual(w.state.shown[0], { title, body, tag: 'dip', data: { navigate: 'https://app.test/portfolio-app/#dip-alert' } });
 });
 
-test('a text that lacks the advice line gets it, and only once', async () => {
+test('a text is shown as it came, with nothing added, whether it is the job\'s form or plain text', async () => {
   const w = loadWorker(async () => served('', ''));
-  await w.run('push', declarative({ title: 'CapitalOS', body: 'Buy day.', navigate: 'https://app.test/portfolio-app/' }));
-  assert.equal(w.state.shown[0].body, `Buy day. ${ADVICE_LINE}`);
+  await w.run('push', declarative({ title: 'Buy day: 2 orders, $800', body: 'Place them in IBKR between 18:30 and 20:15 today.', navigate: 'https://app.test/portfolio-app/' }));
+  assert.equal(w.state.shown[0].body, 'Place them in IBKR between 18:30 and 20:15 today.');
   assert.equal(w.state.shown[0].tag, undefined);
   await w.run('push', { data: { text: () => 'Plain text', json: () => { throw new SyntaxError('not JSON'); } } });
-  assert.equal(w.state.shown[1].body, `Plain text ${ADVICE_LINE}`);
+  assert.equal(w.state.shown[1].body, 'Plain text');
 });
 
 test('where the phone has already made the notification itself, the handler adds none', async () => {
   const w = loadWorker(async () => served('', ''));
-  await w.run('push', { ...declarative({ title: 'CapitalOS', body: `x ${ADVICE_LINE}`, navigate: 'https://app.test/portfolio-app/' }), notification: { title: 'CapitalOS' } });
+  await w.run('push', { ...declarative({ title: 'CapitalOS', body: 'x', navigate: 'https://app.test/portfolio-app/' }), notification: { title: 'CapitalOS' } });
   assert.deepEqual(w.state.shown, []);
 });
 

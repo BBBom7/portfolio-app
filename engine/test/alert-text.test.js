@@ -1,4 +1,4 @@
-// Alert text: the full text, the short notification and the no-repeat filter. Made-up funds and amounts.
+// Alert text: the notification, the logged full text and the no-repeat filter. Made-up funds and amounts.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildAlert, DISCLAIMER } from '../alert-text.js';
@@ -6,8 +6,6 @@ import { run } from '../index.js';
 import { cases } from './golden/cases.js';
 
 const URL = 'https://example.test/app/';
-const CLOSING = 'Spare cash only, never borrowed. After it fills, open CapitalOS, tap "I bought some" under Dips and enter what you paid.';
-const USUAL = "It's below its target, so new money buys more of it cheaply.";
 
 /**
  * A made-up dip row: a theme fund at a $20 limit, good price on the one-month drop, $250 to $500.
@@ -39,80 +37,62 @@ const result = (dips, { off = -4, state = 'normal', ym = '2027-03' } = {}) => /*
  */
 const alert = (dips, state, m) => buildAlert(result(dips, m), { state, appUrl: URL });
 
-test('alert: a good price, in full and short', () => {
+test('alert: a good price, as the notification and as the log keeps it, with no advice line (B, 17 Dec 2026)', () => {
   const a = alert([dip('DEMA')]);
   assert.equal(a.send, true);
-  assert.equal(a.full, [
-    'Good price: DEMA (Label DEMA) is down 13.0% in a month.',
-    `${USUAL} Optional extra: $250–$500 (12–25 shares) at a limit price of $20.00, on top of your monthly buy.`,
-    '',
-    CLOSING,
-    '',
-    URL,
-    'General information, not financial advice.',
-  ].join('\n'));
-  assert.deepEqual(a.short, { title: 'CapitalOS', body: 'Good price: DEMA down 13.0% in a month. Extra $250–$500 at $20.00. General information, not financial advice.' });
-  assert.equal(DISCLAIMER, 'General information, not financial advice.');
+  assert.deepEqual(a.short, { title: 'DEMA dipped 13% in a month', body: 'Optional extra buy: 12 to 25 shares at $20.00 or less, spare cash only.' });
+  assert.equal(a.full, ['DEMA dipped 13% in a month. Optional extra buy: 12 to 25 shares at $20.00 or less, spare cash only.', '', URL].join('\n'));
+  for (const text of [a.full, a.short?.title, a.short?.body]) assert.ok(!String(text).includes(DISCLAIMER), String(text));
+  assert.equal(DISCLAIMER, 'General information, not financial advice.', 'Info still shows it');
 });
 
-test('alert: the headline shows the drop that set the level', () => {
-  const full = alert([dip('DEMA', { level: 2, set_by: '3m', set_drop: 31.44, month: -6, quarter: -31.44 })]).full || '';
-  assert.equal(full.split('\n')[0], 'VERY GOOD PRICE: DEMA (Label DEMA) is down 31.4% over 3 months, an unusually big drop for a theme fund.');
-  const short = alert([dip('DEMA', { level: 2, set_by: '3m', set_drop: 31.44 })]).short;
-  assert.equal(short && short.body, 'Very good price: DEMA down 31.4% over 3 months. Extra $250–$500 at $20.00. General information, not financial advice.');
-});
-
-test('alert: headline wording by level and by kind of fund', () => {
+test('alert: the title shows the drop that set the level, in whole percent', () => {
   /** @param {Partial<import('../types.js').Dip>} over */
-  const head = (over) => (alert([dip('DEMA', over)]).full || '').split('\n')[0];
-  assert.equal(head({ level: 3, sleeve: 'Growth', set_drop: 22.5 }), 'EXCEPTIONAL PRICE: DEMA (Label DEMA) is down 22.5% in a month, a rare drop for a tech fund. If you have spare cash, consider acting this week.');
-  assert.equal(head({ level: 2, sleeve: 'Core', set_drop: 12 }), 'VERY GOOD PRICE: DEMA (Label DEMA) is down 12.0% in a month, an unusually big drop for a broad fund.');
-  assert.equal(head({ level: 3, sleeve: 'Other', set_drop: 30 }), 'EXCEPTIONAL PRICE: DEMA (Label DEMA) is down 30.0% in a month, a rare drop for a theme fund. If you have spare cash, consider acting this week.');
-  assert.equal(head({ level: 1, sleeve: 'Core', set_drop: 7 }), 'Good price: DEMA (Label DEMA) is down 7.0% in a month.');
-  assert.equal(head({ label: undefined }), 'Good price: DEMA is down 13.0% in a month.');       // a fund with no label
+  const title = (over) => alert([dip('DEMA', over)]).short?.title;
+  assert.equal(title({ level: 2, set_by: '3m', set_drop: 31.44, month: -6, quarter: -31.44 }), 'DEMA dipped 31% in 3 months');
+  assert.equal(title({ set_drop: 12.5 }), 'DEMA dipped 13% in a month');
+  assert.equal(title({ set_drop: 10.17 }), 'DEMA dipped 10% in a month');
 });
 
-test('alert: one amount when the capped low and top are equal', () => {
-  const a = alert([dip('DEMA', { range_low: 166, range_high: 166, shares_low: 18, shares: 18, limit: 9.03, capped: true })]);
-  assert.equal((a.full || '').split('\n')[1], `${USUAL} Optional extra: $166 (18 shares) at a limit price of $9.03, on top of your monthly buy.`);
-  assert.equal(a.short && a.short.body, 'Good price: DEMA down 13.0% in a month. Extra $166 at $9.03. General information, not financial advice.');
+test('alert: the level adds a few words only when it is rarer than a good price', () => {
+  /** @param {number} level */
+  const body = (level) => String(alert([dip('DEMA', { level })]).short?.body);
+  assert.match(body(1), /^Optional extra buy: /);
+  assert.match(body(2), /^A very good price\. Optional extra buy: /);
+  assert.match(body(3), /^An exceptional price, rare for this fund\. Optional extra buy: /);
+});
+
+test('alert: the shares read as a count, a range or an upper end, and a share dearer than the extra is said plainly', () => {
+  /** @param {Partial<import('../types.js').Dip>} over */
+  const body = (over) => String(alert([dip('DEMA', over)]).short?.body);
+  assert.equal(body({ range_low: 166, range_high: 166, shares_low: 18, shares: 18, limit: 9.03, capped: true }), 'Optional extra buy: 18 shares at $9.03 or less, spare cash only.');
+  assert.equal(body({ range_low: 200, range_high: 200, shares_low: 1, shares: 1 }), 'Optional extra buy: 1 share at $20.00 or less, spare cash only.');
+  assert.equal(body({ range_low: 150, range_high: 300, shares_low: 0, shares: 1, limit: 200 }), 'Optional extra buy: up to 1 share at $200.00 or less, spare cash only.');
+  assert.equal(body({ range_low: 150, range_high: 300, shares_low: 0, shares: 0, limit: 400 }), 'Optional extra buy: one share costs $400.00, more than the $300 suggested.');
 });
 
 test('alert: a fund on this month\'s orders says to add to that order', () => {
-  const a = alert([dip('DEMA', { on_orders: true })]);
-  assert.equal((a.full || '').split('\n')[1], "It's also on today's orders: consider adding $250–$500 (12–25 shares) to that order.");
-  assert.equal(a.short && a.short.body, 'Good price: DEMA down 13.0% in a month. Extra $250–$500 at $20.00. General information, not financial advice.');
+  assert.equal(alert([dip('DEMA', { on_orders: true })]).short?.body, "Optional: add 12 to 25 shares to today's DEMA order, spare cash only.");
+  assert.equal(alert([dip('DEMA', { on_orders: true, shares_low: 1, shares: 1 })]).short?.body, "Optional: add 1 share to today's DEMA order, spare cash only.");
 });
 
-test('alert: amounts and prices use thousands separators and two decimals', () => {
-  const a = alert([dip('DEMA', { range_low: 1500, range_high: 2000, shares_low: 1, shares: 1, limit: 1234.5 })]);
-  assert.equal((a.full || '').split('\n')[1], `${USUAL} Optional extra: $1,500–$2,000 (1 share) at a limit price of $1,234.50, on top of your monthly buy.`);
+test('alert: prices use thousands separators and two decimals', () => {
+  assert.equal(alert([dip('DEMA', { range_low: 1500, range_high: 2000, shares_low: 1, shares: 1, limit: 1234.5 })]).short?.body, 'Optional extra buy: 1 share at $1,234.50 or less, spare cash only.');
 });
 
-test('alert: one share is singular, and equal share counts show once', () => {
-  /** @param {Partial<import('../types.js').Dip>} over */
-  const line = (over) => (alert([dip('DEMA', over)]).full || '').split('\n')[1];
-  assert.match(line({ range_low: 200, range_high: 200, shares_low: 1, shares: 1 }), /Optional extra: \$200 \(1 share\) at /);
-  assert.match(line({ range_low: 500, range_high: 750, shares_low: 2, shares: 2 }), /Optional extra: \$500–\$750 \(2 shares\) at /);
-  assert.match(line({ range_low: 150, range_high: 300, shares_low: 0, shares: 1 }), /Optional extra: \$150–\$300 \(0–1 shares\) at /);
-  assert.match(line({ on_orders: true, range_low: 250, range_high: 300, shares_low: 1, shares: 1 }), /adding \$250–\$300 \(1 share\) to that order\./);
-});
-
-test('alert: at most two funds, strongest first, and it says to pick one', () => {
+test('alert: at most two funds, strongest first, and the second is named as the other choice', () => {
   const dips = [dip('DEMA', { level: 3, level_name: 'Exceptional price', set_drop: 33 }), dip('DEMB', { level: 2, set_drop: 21 }), dip('DEMC')];
   const a = alert(dips);
   assert.deepEqual(a.funds.map((f) => f.ticker), ['DEMA', 'DEMB']);
-  const lines = (a.full || '').split('\n');
-  assert.equal(lines.length, 10);
-  assert.match(lines[0], /^EXCEPTIONAL PRICE: DEMA /);
-  assert.equal(lines[2], '');
-  assert.match(lines[3], /^VERY GOOD PRICE: DEMB /);
-  assert.equal(lines[6], `Pick one of the two, not both. ${CLOSING}`);
-  assert.deepEqual(lines.slice(7), ['', URL, 'General information, not financial advice.']);
-  assert.equal(a.short && a.short.body, 'Exceptional price: DEMA down 33.0% in a month. Extra $250–$500 at $20.00. Also very good: DEMB. General information, not financial advice.');
-  const also = (/** @type {number} */ level) => (alert([dip('DEMA', { level: 3 }), dip('DEMB', { level })]).short || { body: '' }).body;
-  assert.match(also(1), / Also good: DEMB\. /);
-  assert.match(also(3), / Also exceptional: DEMB\. /);
+  assert.deepEqual(a.short, {
+    title: 'DEMA dipped 33% in a month',
+    body: 'An exceptional price, rare for this fund. Optional extra buy: 12 to 25 shares at $20.00 or less, spare cash only. DEMB dipped too: buy one of the two at most.',
+  });
+  assert.deepEqual((a.full || '').split('\n'), [
+    'DEMA dipped 33% in a month. An exceptional price, rare for this fund. Optional extra buy: 12 to 25 shares at $20.00 or less, spare cash only.',
+    'DEMB dipped 21% in a month. A very good price. Optional extra buy: 12 to 25 shares at $20.00 or less, spare cash only.',
+    'Buy one of the two at most.', '', URL,
+  ]);
 });
 
 test('alert: a fund with no extra to suggest is skipped', () => {
@@ -153,20 +133,20 @@ test('no-repeat: funds held back by the two-fund limit are sent by the next aler
   assert.equal(alert(dips, second.state).send, false);
 });
 
-test('market line: added once when the market is in a dip or deep dip, and again only when it deepens', () => {
+test('market: the S&P 500 level is kept in the state once a month, and the text no longer names it (17 Dec 2026)', () => {
   /** @param {import('../types.js').MarketState | null} state @param {number | null} off @param {'dip' | 'deep' | null} [seen] */
-  const line = (state, off, seen = null) => {
+  const seen = (state, off, seen = null) => {
     const a = alert([dip('DEMA')], { month: '2027-03', levels: {}, market: seen }, { state, off });
-    const closing = (a.full || '').split('\n')[3];
-    return [a.market, closing.replace(CLOSING, '').trim()];
+    assert.ok(!/S&P/.test(String(a.full) + String(a.short?.body)), 'no market line');
+    return a.market;
   };
-  assert.deepEqual(line('normal', -4), [null, '']);
-  assert.deepEqual(line(null, null), [null, '']);
-  assert.deepEqual(line('dip', -12.04), ['dip', 'The S&P 500 is 12.0% below its record.']);
-  assert.deepEqual(line('dip', -12, 'dip'), [null, '']);
-  assert.deepEqual(line('dip', -12, 'deep'), [null, '']);
-  assert.deepEqual(line('deep', -23.46, 'dip'), ['deep', 'The S&P 500 is 23.5% below its record.']);
-  assert.deepEqual(line('deep', -23, 'deep'), [null, '']);
+  assert.equal(seen('normal', -4), null);
+  assert.equal(seen(null, null), null);
+  assert.equal(seen('dip', -12.04), 'dip');
+  assert.equal(seen('dip', -12, 'dip'), null);
+  assert.equal(seen('dip', -12, 'deep'), null);
+  assert.equal(seen('deep', -23.46, 'dip'), 'deep');
+  assert.equal(seen('deep', -23, 'deep'), null);
 });
 
 test('market line: context only, so it never sends an alert by itself', () => {
@@ -186,24 +166,19 @@ test('state after sending: every fund alerted this month at its highest level, a
 
 test('alert: built from a real engine result on the made-up portfolio', () => {
   // Golden case "later month, buy due, three dips". Portfolio $4,730.06.
-  // DEMC: very good on the one-month drop, on this month's orders; $500 to $750 is 2 to 3 shares at $212.40.
-  // DEME: very good on the three-month drop; its cap is (16% of $4,730.06 − $376) ÷ 0.84 = $453, or 48 shares at $9.40.
+  // DEMC: very good on the one-month drop of 15.5%, on this month's orders; $500 to $750 is 2 to 3 shares at $212.40.
+  // DEME: very good on the three-month drop of 31.0%; its cap is (16% of $4,730.06 − $376) ÷ 0.84 = $453, or 48 shares at $9.40.
   // DEMD (good price) is held back by the two-fund limit.
   const c = cases[1];
   const a = buildAlert(run(c.inputs, { now: c.now, params: c.params }), { state: null, appUrl: URL });
   assert.equal(a.full, [
-    'VERY GOOD PRICE: DEMC (Software) is down 15.5% in a month, an unusually big drop for a tech fund.',
-    "It's also on today's orders: consider adding $500–$750 (2–3 shares) to that order.",
-    '',
-    'VERY GOOD PRICE: DEME (Timber) is down 31.0% over 3 months, an unusually big drop for a theme fund.',
-    `${USUAL} Optional extra: $453 (48 shares) at a limit price of $9.40, on top of your monthly buy.`,
-    '',
-    `Pick one of the two, not both. ${CLOSING}`,
+    "DEMC dipped 16% in a month. A very good price. Optional: add 2 to 3 shares to today's DEMC order, spare cash only.",
+    'DEME dipped 31% in 3 months. A very good price. Optional extra buy: 48 shares at $9.40 or less, spare cash only.',
+    'Buy one of the two at most.',
     '',
     URL,
-    'General information, not financial advice.',
   ].join('\n'));
-  assert.deepEqual(a.short, { title: 'CapitalOS', body: 'Very good price: DEMC down 15.5% in a month. Extra $500–$750 at $212.40. Also very good: DEME. General information, not financial advice.' });
+  assert.deepEqual(a.short, { title: 'DEMC dipped 16% in a month', body: "A very good price. Optional: add 2 to 3 shares to today's DEMC order, spare cash only. DEME dipped too: buy one of the two at most." });
   assert.deepEqual(a.state, { month: '2027-03', levels: { DEMC: 2, DEME: 2 }, market: null, engineVersion: '2026-12-11' });
 });
 

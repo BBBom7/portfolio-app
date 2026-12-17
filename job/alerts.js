@@ -13,6 +13,10 @@
  */
 import { buildAlert, buildReminder, TITLE } from '../engine/index.js';
 import { declarativePayload, sendPush } from './webpush.js';
+import { muscatSession } from './calendar.js';
+
+/** Added to the app's address, a dip alert's tap opens Dips (the app reads it once, on opening). */
+export const DIP_TAP = '#dip-alert';
 
 /**
  * The stored alert state, as `data/alerts.json` holds it: the engine's fields, and the job's own flag for a
@@ -32,6 +36,7 @@ import { declarativePayload, sendPush } from './webpush.js';
  * @property {'dip' | 'deep' | null} market
  * @property {number | null} planned  the planned total of a reminder
  * @property {HeldBack[]} [heldBack]  funds in a dip that the alert did not name, with the reason (dip alerts only)
+ * @property {string} [opens]    what a tap opens within the app, added to its address: '#dip-alert' opens Dips
  */
 
 /**
@@ -85,11 +90,11 @@ export function planMorning({ result, blocked, alerts, appUrl, holidays }) {
       why: blocked.has(d.ticker) ? 'price stopped' : d.no_extra ? 'no extra' : d.level <= (Number(seen[d.ticker]) || 0) ? 'already alerted' : 'two-fund limit',
     }));
     messages.push({
-      kind: 'dip', title: dips.short.title, body: dips.short.body, full: dips.full, tag: 'dip',
+      kind: 'dip', title: dips.short.title, body: dips.short.body, full: dips.full, tag: 'dip', opens: DIP_TAP,
       patch: { month, levels, market, engineVersion }, funds: dips.funds, market: dips.market, planned: null, heldBack,
     });
   }
-  const reminder = buildReminder(result, { state: alerts, appUrl, holidays });
+  const reminder = buildReminder(result, { state: alerts, appUrl, holidays, session: muscatSession(result.action[0].today_iso) });
   if (reminder.send && reminder.short && reminder.full && reminder.state?.reminded) {
     messages.push({
       kind: 'reminder', title: reminder.short.title, body: reminder.short.body, full: reminder.full, tag: 'reminder',
@@ -119,7 +124,7 @@ export async function deliver(messages, { mode, subscription, vapid, appUrl, now
   let gone;
   for (const message of messages) {
     if (gone !== undefined) { out.push({ message, status: 'failed', consumed: false, gone }); continue; }
-    const text = declarativePayload({ title: message.title || TITLE, body: message.body, navigate: appUrl, tag: message.tag });
+    const text = declarativePayload({ title: message.title || TITLE, body: message.body, navigate: appUrl + (message.opens ?? ''), tag: message.tag });
     const answer = await send(subscription, text, { vapid, now });
     if (answer.gone) gone = answer.status;
     out.push(answer.ok ? { message, status: 'sent', consumed: true } : { message, status: 'failed', consumed: false, http: answer.status, ...(answer.gone ? { gone: answer.status } : {}) });
@@ -182,6 +187,6 @@ export function logEntries(outcomes, { result, now }) {
       ticker: f.ticker, level: f.level, setBy: f.set_by, drop: Number(f.set_drop.toFixed(1)), low: f.range_low, high: f.range_high,
       sharesLow: f.shares_low, shares: f.shares, limit: f.limit,
     })),
-    market: m.market, ...(m.planned != null ? { planned: m.planned } : {}), ...(m.heldBack?.length ? { heldBack: m.heldBack } : {}), text: m.body,
+    market: m.market, ...(m.planned != null ? { planned: m.planned } : {}), ...(m.heldBack?.length ? { heldBack: m.heldBack } : {}), text: `${m.title}\n${m.body}`,
   }));
 }
