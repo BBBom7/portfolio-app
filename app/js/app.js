@@ -7,7 +7,7 @@
  * @module app/app
  */
 import { h, fill } from './dom.js';
-import { RULES_VERSION, DISCLAIMER, valueSeries, moves } from '../../engine/index.js';
+import { RULES_VERSION, DISCLAIMER, moves } from '../../engine/index.js';
 import { COMMIT } from './build.js';
 import { readMeta, createVault, openVault, wipe, askToPersist } from './vault.js';
 import { memoryStore } from './store.js';
@@ -20,7 +20,7 @@ import { fetchLive } from './live.js';
 import { liveBlock } from './views/live.js';
 import { applyAppearance, asAppearance, rememberedAppearance, followSystem } from './appearance.js';
 import { applyOps, newId } from './merge.js';
-import { compute, canCompute, nextBuy, HOLIDAYS } from './model.js';
+import { compute, canCompute, nextBuy, liveFigures, HOLIDAYS } from './model.js';
 import { demoFiles } from './demo.js';
 import { versionWarnings, tokenStatus, pricesAge } from './checks.js';
 import { watchBackground } from './lock.js';
@@ -46,6 +46,7 @@ import { openSheet, closeSheets, sheets } from './views/sheet.js';
 /** @import { GitHub } from './github.js' */
 /** @import { Op, StoredBuy } from './merge.js' */
 /** @import { Result, Order } from '../../engine/types.js' */
+/** @import { LiveView } from '../../engine/live-value.js' */
 /** @import { Tab } from './views/tabbar.js' */
 
 const DEMO_FLAG = 'capitalos-demo';
@@ -62,6 +63,8 @@ const MOVED = /** @type {Record<string, string>} */ ({ holdings: 'portfolio', pu
 /** The end of a dip alert's address (job/alerts.js): a tap opens Dips. */
 const DIP_TAP = '#dip-alert';
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+/** No value line: before the data is read, or when it cannot be worked out. */
+const NO_SERIES = { points: [], purchases: [] };
 
 /**
  * What the app holds while it is open. All of it is dropped on lock.
@@ -75,7 +78,8 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
  * @property {Op[]} queue
  * @property {Result | null} result
  * @property {string | null} problem      why the figures could not be worked out
- * @property {ReturnType<typeof valueSeries>} series   the portfolio's value day by day, for the charts
+ * @property {LiveView | null} figures  the value, the gain overall and the moves, at the live prices that count and the
+ *   stored closes otherwise, with the value day by day for the charts (17 Dec 2026)
  * @property {{ ticker?: string, how?: string } | null} draft  what the next new purchase starts with
  * @property {'dark' | 'light' | 'auto'} appearance  the chosen appearance: the file's, or a choice still waiting to be sent
  * @property {{ busy: boolean, again: boolean, at: string | null, offline: boolean, error: string | null, problems: string[] }} sync
@@ -122,11 +126,11 @@ export function createApp(root) {
   function work(s) {
     s.result = null;
     s.problem = null;
-    s.series = { points: [], purchases: [] };
+    s.figures = null;
     if (!canCompute(s.files)) return;
     try {
       s.result = compute(s.files, buysOf(s), now()).result;
-      s.series = valueSeries({ plan: s.files.plan, prices: s.files.prices, holdings: s.files.holdings ?? [], buys: buysOf(s) });
+      s.figures = liveFigures(s.files, buysOf(s), s.live.prices);
     } catch (e) { s.problem = `The figures could not be worked out: ${e instanceof Error ? e.message : String(e)}`; }
   }
 
@@ -196,7 +200,7 @@ export function createApp(root) {
     const at = route(), asOf = s.files.prices?.asOf ?? null, pills = pillOf(s);
     if (at === 'portfolio') {
       const prices = s.files.prices ? { funds: s.files.prices.funds ?? {}, spx: s.files.prices.spx ?? null, live: s.live.prices, buys: buysOf(s), now: now().getTime(), holidays: HOLIDAYS } : null;
-      return portfolioView({ result: s.result, asOf, series: s.series, pill: pills, families: s.files.sleeves ?? null, prices });
+      return portfolioView({ result: s.result, asOf, series: s.figures?.series ?? NO_SERIES, pill: pills, families: s.files.sleeves ?? null, prices });
     }
     if (at === 'dips') {
       return dipsView({ result: s.result, asOf, status: s.files.status ?? null, pill: pills, onBought: (ticker) => { s.draft = { ticker, how: 'bonus' }; location.hash = '#purchase/new'; } });
@@ -235,7 +239,7 @@ export function createApp(root) {
     const live = liveUrl(s) ? liveBlock({ plan: s.files.plan ?? [], prices: s.live.prices, error: s.live.at ? s.live.error : null, close: lastClose, now: now(), pill: pills }) : null;
     const done = s.result?.action[0].state === 'done' ? s.result.action[0] : null;
     const next = done ? nextBuy(s.files, buysOf(s), now(), done.amount_usd) : null;
-    return todayView({ result: s.result, asOf, holidays: HOLIDAYS, now: now(), series: s.series, moves: moves(s.series), pill: pills, onSeeOrders: (opener) => seeOrders(s, opener), families: s.files.sleeves ?? null, live, next });
+    return todayView({ result: s.result, asOf, holidays: HOLIDAYS, now: now(), series: s.figures?.series ?? NO_SERIES, moves: moves(s.figures?.series ?? NO_SERIES), pill: pills, onSeeOrders: (opener) => seeOrders(s, opener), families: s.files.sleeves ?? null, live, next });
   }
 
   /** Draws the open app. A form in use is left alone unless `all` is set. @param {boolean} [all] */
@@ -279,7 +283,7 @@ export function createApp(root) {
       demo, store, stop, github: saved ? createGitHub({ token: saved.token, signal: stop.signal }) : null,
       token: saved ? { repo: saved.repo, savedAt: saved.savedAt } : null,
       files: await readFiles(store), queue: await readQueue(store), result: null, problem: null,
-      series: { points: [], purchases: [] }, draft: null, alertError: null, live: { prices: {}, error: null, at: 0, busy: false },
+      figures: null, draft: null, alertError: null, live: { prices: {}, error: null, at: 0, busy: false },
       appearance: rememberedAppearance(),
       sync: { busy: false, again: false, at: last?.at ?? null, offline: false, error: null, problems: [] },
     };
@@ -332,6 +336,10 @@ export function createApp(root) {
     }
     s.live.at = now().getTime();
     s.live.busy = false;
+    // the value, the gain and the moves follow the prices just read, or fall back to the closes when none could be
+    if (s.result) {
+      try { s.figures = liveFigures(s.files, buysOf(s), s.live.prices); } catch { /* the figures already shown stand */ }
+    }
     if (session === s && !gate) draw(false);
   }
   setInterval(() => { if (session && !gate && document.visibilityState === 'visible') void refreshLive(session); }, 60000);

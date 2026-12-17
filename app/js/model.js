@@ -4,13 +4,15 @@
  *
  * @module app/model
  */
-import { run } from '../../engine/index.js';
+import { run, liveView } from '../../engine/index.js';
 import { quotesFromPrices, marketFromPrices } from '../../job/quotes.js';
 import calendar from '../../job/holidays-london.json' with { type: 'json' };
 import { withAsks } from './ask.js';
 
 /** @import { Inputs, Result, Order, OrderTotal } from '../../engine/types.js' */
 /** @import { StoredBuy } from './merge.js' */
+/** @import { LivePrice } from './live.js' */
+/** @import { LiveView } from '../../engine/live-value.js' */
 
 /** London market holidays, from the list the jobs use. */
 export const HOLIDAYS = /** @type {string[]} */ (calendar.holidays);
@@ -67,6 +69,22 @@ export function nextBuy(files, buys, now, amount) {
   if (!(amount > 0)) return null;
   const r = run(buildInputs(files, buys), { now, params: { amt: amount } });
   return { orders: r.buy_plan, total: r.order_total[0] };
+}
+
+/**
+ * The value, the gain overall and the moves at the live prices (display only; B, 17 Dec 2026): the engine's live value
+ * on the stored files and the sheet's rows, each read with the date it traded on its exchange's clock. The engine
+ * decides which rows count; the S&P 500's row is not a plan fund and is not used. With no rows, these are the stored
+ * closes' own figures. No order, dip or alert reads them.
+ *
+ * @param {Files} files
+ * @param {StoredBuy[]} buys
+ * @param {Record<string, LivePrice>} livePrices
+ * @returns {LiveView}
+ */
+export function liveFigures(files, buys, livePrices) {
+  const live = Object.fromEntries(Object.entries(livePrices).map(([t, q]) => [t, { price: q.price, date: q.time.slice(0, 10) }]));
+  return liveView({ plan: files.plan, prices: files.prices, holdings: files.holdings ?? [], buys, live });
 }
 
 /**

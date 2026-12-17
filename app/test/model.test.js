@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { demoFiles, DEMO_TICKERS } from '../js/demo.js';
-import { compute, buildInputs, nextBuy } from '../js/model.js';
+import { compute, buildInputs, nextBuy, liveFigures } from '../js/model.js';
 import { SCHEMAS, checkFile } from '../js/schemas.js';
 import { memoryStore } from '../js/store.js';
 import { RULES_VERSION, isTradingDay, run } from '../../engine/index.js';
@@ -122,4 +122,20 @@ test('the in-memory store used by the demo keeps values apart from what was pass
   assert.equal(await store.get('missing'), undefined);
   await store.delete('k');
   assert.equal(await store.get('k'), undefined);
+});
+
+test('the live figures are the engine\'s live value on the stored files and the sheet\'s rows, the S&P 500 row aside', () => {
+  const files = demoFiles(NOW), owned = compute(files, files.buys, NOW).result.positions.filter((p) => p.shares > 0);
+  // the sheet as the app reads it: each fund a cent above its last close, traded 08:55 London on the day after it
+  const live = Object.fromEntries(files.plan.map((/** @type {any} */ p) => [p.ticker, { price: files.prices.funds[p.ticker].at(-1)[2] + 0.01, time: '2027-02-10T08:55:00', at: Date.parse('2027-02-10T08:55:00Z') }]));
+  live.SPX = { price: 6012.34, time: '2027-02-09T16:34:59', at: Date.parse('2027-02-09T21:34:59Z') };
+  const v = liveFigures(files, files.buys, live);
+  assert.equal(v.day, '2027-02-10');
+  assert.deepEqual(v.counted, owned.map((p) => p.ticker));
+  const want = owned.reduce((sum, p) => sum + p.shares * (/** @type {number} */ (p.price) + 0.01), 0);
+  assert.ok(Math.abs(v.value - want) < 1e-9, `${v.value} is not ${want}`);
+  // with no live prices, the figures are the stored closes': the engine's own total
+  const closes = liveFigures(files, files.buys, {});
+  assert.equal(closes.day, null);
+  assert.ok(Math.abs(closes.value - compute(files, files.buys, NOW).result.summary[0].total) < 1e-9);
 });
