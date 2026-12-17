@@ -63,8 +63,6 @@ const MOVED = /** @type {Record<string, string>} */ ({ holdings: 'portfolio', pu
 /** The end of a dip alert's address (job/alerts.js): a tap opens Dips. */
 const DIP_TAP = '#dip-alert';
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-/** No value line: before the data is read, or when it cannot be worked out. */
-const NO_SERIES = { points: [], purchases: [] };
 
 /**
  * What the app holds while it is open. All of it is dropped on lock.
@@ -200,7 +198,7 @@ export function createApp(root) {
     const at = route(), asOf = s.files.prices?.asOf ?? null, pills = pillOf(s);
     if (at === 'portfolio') {
       const prices = s.files.prices ? { funds: s.files.prices.funds ?? {}, spx: s.files.prices.spx ?? null, live: s.live.prices, buys: buysOf(s), now: now().getTime(), holidays: HOLIDAYS } : null;
-      return portfolioView({ result: s.result, asOf, series: s.figures?.series ?? NO_SERIES, pill: pills, families: s.files.sleeves ?? null, prices });
+      return portfolioView({ result: s.result, asOf, figures: s.figures, pill: pills, families: s.files.sleeves ?? null, prices });
     }
     if (at === 'dips') {
       return dipsView({ result: s.result, asOf, status: s.files.status ?? null, pill: pills, onBought: (ticker) => { s.draft = { ticker, how: 'bonus' }; location.hash = '#purchase/new'; } });

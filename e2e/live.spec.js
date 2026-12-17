@@ -4,7 +4,7 @@ import { test, expect, setUp, demo, VALUE } from './helpers.js';
 import { demoFiles } from '../app/js/demo.js';
 import { compute, liveFigures } from '../app/js/model.js';
 import { parseLive } from '../app/js/live.js';
-import { usd, percent } from '../app/js/format.js';
+import { usd, percent, weight } from '../app/js/format.js';
 
 /** @typedef {import('@playwright/test').Page} Page */
 const SHEET = 'https://docs.google.com/spreadsheets/d/e/2PACX-madeUpSheet_123/pub?gid=0&single=true&output=csv';
@@ -193,6 +193,33 @@ test.describe('live prices', () => {
       expect(fit.inside).toBe(true);
       expect(fit.right).toBeLessThanOrEqual(375 - 20 + 0.5);
     }
+  });
+
+  test('Portfolio\'s value, gain and fund cards follow the live prices; the weights stay on the closes (J1)', async ({ page, github }) => {
+    github.setFile('data/prefs.json', { monthly_usd: null, livePricesUrl: SHEET });
+    const text = sheet(demo);
+    await google(page, text);
+    await setUp(page, undefined, liveValue(demo, text));
+    const v = liveFigures(demo, demo.buys, parseLive(text).prices);
+    const closes = compute(demo, demo.buys, '2027-02-10T09:00:00Z').result.positions;
+    await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Portfolio' }).click();
+    const view = page.locator('[data-view="portfolio"]');
+    await expect(view.locator('[data-fact="value"]')).toHaveText(usd(v.value, 0));
+    await expect(view.locator('[data-stamp]')).toHaveText('Live at 12:55');
+    await expect(view.locator('[data-fact="gain"]')).toHaveText(`${signed(/** @type {number} */ (v.gain))} (${percent(v.gainPct)}) overall`);
+    for (const f of v.funds.filter((x) => x.shares > 0)) {
+      const card = view.locator(`[data-holding="${f.ticker}"]`);
+      await expect(card.locator('[data-value]')).toHaveText(usd(f.value));
+      const p = /** @type {any} */ (closes.find((x) => x.ticker === f.ticker));
+      // a fund alone in its family shows its weight on the family's band instead of its own card
+      if (await card.locator('.fund-weight strong').count()) await expect(card.locator('.fund-weight strong')).toHaveText(weight(p.weight));
+    }
+    // a fund's sheet: the live price and when it traded, beside the stored close
+    const first = /** @type {any} */ (v.funds.find((x) => x.shares > 0));
+    await view.locator(`[data-holding="${first.ticker}"] .fund-button`).click();
+    const facts = page.getByRole('dialog').locator('.fact');
+    await expect(facts.filter({ has: page.locator('dt', { hasText: /^Live at 12:55$/ }) }).locator('dd')).toHaveText(usd(first.price));
+    await expect(facts.filter({ has: page.locator('dt', { hasText: /^Value$/ }) }).locator('dd')).toHaveText(usd(first.value));
   });
 
 });

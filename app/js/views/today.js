@@ -19,6 +19,7 @@ import { dipCard } from './gauge.js';
 import { fundId } from './pill.js';
 import { familyRows, mixCard } from './families.js';
 import { liveTime } from '../live.js';
+import { priceStamp } from './stamp.js';
 import { isTradingDay } from '../../../engine/index.js';
 import { previousTradingDay } from '../../../job/calendar.js';
 
@@ -207,10 +208,9 @@ export function todayView({ result, asOf, holidays, now, figures, livePrices = {
 
   // The value at the prices now (B, 17 Dec 2026): live while London trades, and the stamp says which prices they are.
   const owned = figures.funds.filter((f) => f.shares > 0);
-  const latest = figures.counted.reduce((m, t) => Math.max(m, livePrices[t]?.at ?? -Infinity), -Infinity);
-  const stamp = figures.day && latest > -Infinity ? `Live at ${liveTime(latest, clock)}` : `Close on ${dayShort(figures.last ?? asOf)}`;
+  const { text: stamp, latest } = priceStamp(figures, livePrices, clock, asOf);
   /** @param {(typeof owned)[number]} f */
-  const source = (f) => (f.live ? `live ${liveTime(livePrices[f.ticker]?.at ?? latest, clock)}` : `close ${dayShort(f.date)}`);
+  const source = (f) => (f.live ? `live ${liveTime(livePrices[f.ticker]?.at ?? latest ?? 0, clock)}` : `close ${dayShort(f.date)}`);
   const hero = h('span', { class: d.buy ? 't-hero compact' : 't-hero' });
   roll(hero, usd(figures.value, 0), 'value');   // whole dollars; the sheet behind the figure has the cents
   const month = figures.month, monthOver = month ? moveOver('month', month.to, today) : '';
