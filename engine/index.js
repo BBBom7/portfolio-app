@@ -24,6 +24,7 @@ export { positions, summary, sleeves, temp, action, buyPlan, orderTotal, dips, p
 export { periodChange, isTradingDay } from './performance.js';
 export { buildAlert, buildReminder, DISCLAIMER } from './alert-text.js';
 export { valueSeries, moves, mondayOf } from './moves.js';
+export { liveView } from './live-value.js';
 export { buildWeekly } from './weekly.js';
 export { TITLE } from './alert-text.js';
 

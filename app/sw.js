@@ -4,7 +4,7 @@
 //
 // This worker holds the app only. It stores no data file, never touches a request to another site (the GitHub
 // API, logo images), and never sees the owner's data, which the page keeps encrypted.
-const VERSION = 'capitalos-d136eb741c00';
+const VERSION = 'capitalos-b75713598c06';
 const PRECACHE = [
   './',
   'index.html',
@@ -64,6 +64,7 @@ const PRECACHE = [
   'engine/alert-text.js',
   'engine/dips.js',
   'engine/index.js',
+  'engine/live-value.js',
   'engine/market.js',
   'engine/month.js',
   'engine/moves.js',
