@@ -7,7 +7,7 @@
  * @module app/app
  */
 import { h, fill } from './dom.js';
-import { RULES_VERSION, DISCLAIMER, moves } from '../../engine/index.js';
+import { RULES_VERSION, DISCLAIMER } from '../../engine/index.js';
 import { COMMIT } from './build.js';
 import { readMeta, createVault, openVault, wipe, askToPersist } from './vault.js';
 import { memoryStore } from './store.js';
@@ -239,7 +239,7 @@ export function createApp(root) {
     const live = liveUrl(s) ? liveBlock({ plan: s.files.plan ?? [], prices: s.live.prices, error: s.live.at ? s.live.error : null, close: lastClose, now: now(), pill: pills }) : null;
     const done = s.result?.action[0].state === 'done' ? s.result.action[0] : null;
     const next = done ? nextBuy(s.files, buysOf(s), now(), done.amount_usd) : null;
-    return todayView({ result: s.result, asOf, holidays: HOLIDAYS, now: now(), series: s.figures?.series ?? NO_SERIES, moves: moves(s.figures?.series ?? NO_SERIES), pill: pills, onSeeOrders: (opener) => seeOrders(s, opener), families: s.files.sleeves ?? null, live, next });
+    return todayView({ result: s.result, asOf, holidays: HOLIDAYS, now: now(), figures: s.figures, livePrices: s.live.prices, pill: pills, onSeeOrders: (opener) => seeOrders(s, opener), families: s.files.sleeves ?? null, live, next });
   }
 
   /** Draws the open app. A form in use is left alone unless `all` is set. @param {boolean} [all] */

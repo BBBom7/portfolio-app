@@ -1,14 +1,21 @@
 // Live prices (B, 16 Dec 2026) from the owner's published Google Sheet. A stand-in answers for Google, so no request
 // leaves the test. Made-up funds and prices.
-import { test, expect, setUp, demo } from './helpers.js';
+import { test, expect, setUp, demo, VALUE } from './helpers.js';
 import { demoFiles } from '../app/js/demo.js';
-import { compute } from '../app/js/model.js';
+import { compute, liveFigures } from '../app/js/model.js';
+import { parseLive } from '../app/js/live.js';
+import { usd, percent } from '../app/js/format.js';
 
 /** @typedef {import('@playwright/test').Page} Page */
 const SHEET = 'https://docs.google.com/spreadsheets/d/e/2PACX-madeUpSheet_123/pub?gid=0&single=true&output=csv';
 const BUY_DAY = '2027-02-02T09:00:00Z';
 /** The last stored close of a demo fund. @param {Record<string, any>} files @param {string} t @returns {number} */
 const close = (files, t) => files.prices.funds[t].at(-1)[2];
+/**
+ * The value Today shows once a sheet is read: the engine's live value, which is the closes' own when no row counts.
+ * @param {Record<string, any>} files @param {string} text the sheet
+ */
+const liveValue = (files, text) => usd(liveFigures(files, files.buys, parseLive(text).prices).value, 0);
 
 /**
  * Google, as the app sees it. The real address answers with a redirect to googleusercontent.com, which the page's policy
@@ -44,7 +51,7 @@ test.describe('live prices', () => {
   test('Today lists each fund\'s live price beside its last close, with the time it traded, once the sheet is set', async ({ page, github }) => {
     github.setFile('data/prefs.json', { monthly_usd: null, livePricesUrl: SHEET });
     const asked = await google(page, sheet(demo));
-    await setUp(page);
+    await setUp(page, undefined, liveValue(demo, sheet(demo)));
     const block = page.locator('[data-live="today"]');
     await expect(block).toBeVisible();
     await expect(block.locator('h3')).toHaveText('Live prices');
@@ -64,7 +71,7 @@ test.describe('live prices', () => {
     for (const [name, path] of [['prices', 'data/prices.json'], ['status', 'data/status.json'], ['buys', 'data/buys.json']]) github.setFile(path, files[name]);
     github.setFile('data/prefs.json', { monthly_usd: null, livePricesUrl: SHEET });
     await google(page, sheet(files, '2/2/2027'));
-    await setUp(page);
+    await setUp(page, undefined, liveValue(files, sheet(files, '2/2/2027')));
     const order = compute(files, files.buys, BUY_DAY).result.buy_plan[0];
     await expect(page.locator('[data-live="today"]')).toBeVisible();
     await page.getByRole('button', { name: 'See Orders' }).click();
@@ -104,4 +111,88 @@ test.describe('live prices', () => {
     await expect(page.locator('[data-live]')).toHaveCount(0);
     expect([...seen.hosts]).not.toContain('docs.google.com');
   });
+  // Live value (B, 17 Dec 2026, option C): the value, today's move and the gain overall follow the live prices that
+  // traded after the last close, and the stamp says which prices they are.
+  /** An amount as a tile writes it. @param {number} n */
+  const signed = (n) => `${n >= 0 ? '+' : '\u2212'}${usd(Math.abs(n))}`;
+
+  test('with the sheet a cent above every close, the value, both tiles and the stamp are the engine\'s live value', async ({ page, github }) => {
+    github.setFile('data/prefs.json', { monthly_usd: null, livePricesUrl: SHEET });
+    const text = sheet(demo);
+    await google(page, text);
+    await setUp(page, undefined, liveValue(demo, text));
+    const v = liveFigures(demo, demo.buys, parseLive(text).prices);
+    expect(v.day).toBe('2027-02-10');
+    const move = /** @type {NonNullable<typeof v.move>} */ (v.move);
+    await expect(page.locator('[data-stamp]')).toHaveText('Live at 12:55');
+    await expect(page.locator('[data-fact="value"]')).toHaveText(usd(v.value, 0));
+    const today = page.locator('[data-tile="today"]'), overall = page.locator('[data-tile="overall"]');
+    await expect(today.locator('[data-tile-name]')).toHaveText('Today');
+    await expect(today.locator('[data-tile-amount]')).toHaveText(signed(move.usd));
+    await expect(today.locator('[data-tile-pct]')).toHaveText(percent(move.usd / move.fromValue * 100));
+    await expect(overall.locator('[data-tile-name]')).toHaveText('Overall');
+    await expect(overall.locator('[data-tile-amount]')).toHaveText(signed(/** @type {number} */ (v.gain)));
+    await expect(overall.locator('[data-tile-pct]')).toHaveText(percent(v.gainPct));
+    // behind Today: each owned fund's part, adding up to the move
+    await today.click();
+    const sheetDialog = page.getByRole('dialog');
+    await expect(sheetDialog).toHaveAccessibleName('Move today');
+    for (const f of v.funds.filter((x) => x.shares > 0)) await expect(sheetDialog.locator('.fact', { has: page.locator('dt', { hasText: new RegExp(`^${f.ticker}$`) }) }).locator('dd')).toHaveText(signed(f.move));
+  });
+
+  test('before the open, a sheet dated the last close changes nothing: the closes, and the stamp says so', async ({ page, github }) => {
+    github.setFile('data/prefs.json', { monthly_usd: null, livePricesUrl: SHEET });
+    await google(page, sheet(demo, '2/9/2027'));
+    await setUp(page);
+    await expect(page.locator('[data-live="today"] .live-row').first()).toBeVisible();
+    await expect(page.locator('[data-stamp]')).toHaveText('Close on 09 Feb');
+    await expect(page.locator('[data-tile="today"] [data-tile-name]')).toHaveText('On 09 Feb');
+    await expect(page.locator('[data-fact="value"]')).toHaveText(VALUE);
+  });
+
+  test('an unreadable sheet falls back to the closes', async ({ page, github }) => {
+    github.setFile('data/prefs.json', { monthly_usd: null, livePricesUrl: SHEET });
+    await google(page, () => ({ status: 500, body: '' }));
+    await setUp(page);
+    await expect(page.locator('[data-live="today"]')).toContainText('Live prices could not be read just now.');
+    await expect(page.locator('[data-stamp]')).toHaveText('Close on 09 Feb');
+    await expect(page.locator('[data-fact="value"]')).toHaveText(VALUE);
+  });
+
+  test('a done month puts the value above the live card; a buying day keeps the live card beside the orders', async ({ page, github }) => {
+    await page.clock.setSystemTime(new Date(BUY_DAY));
+    const files = demoFiles(BUY_DAY);
+    for (const [name, path] of [['prices', 'data/prices.json'], ['status', 'data/status.json'], ['buys', 'data/buys.json']]) github.setFile(path, files[name]);
+    github.setFile('data/prefs.json', { monthly_usd: null, livePricesUrl: SHEET });
+    await google(page, sheet(files, '2/2/2027'));
+    await setUp(page, undefined, liveValue(files, sheet(files, '2/2/2027')));
+    await expect(page.locator('[data-stamp]')).toHaveText('Live at 12:55');
+    const order = () => page.locator('[data-view="today"] > section').evaluateAll((els) => els.map((el) => (el.classList.contains('live-block') ? 'live' : el.classList.contains('orders-card') ? 'orders' : el.classList[0])));
+    expect((await order()).slice(0, 3)).toEqual(['orders', 'live', 'value-block']);
+    await page.getByRole('button', { name: 'See Orders' }).click();
+    await page.getByRole('button', { name: 'All Filled' }).click();
+    await page.getByRole('button', { name: 'Close' }).click();
+    await expect(page.locator('[data-fact="state"]')).toHaveText('Buy on 01 Mar');
+    expect((await order()).slice(0, 2)).toEqual(['value-block', 'live']);
+  });
+
+  test('the tiles fit a 375 px phone with five-digit amounts', async ({ page, github }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    // starting holdings carry no cost, so 40 shares a fund make the gain overall five digits; the sheet is up 2%
+    github.setFile('data/holdings.json', demo.plan.map((/** @type {any} */ p) => ({ ticker: p.ticker, shares: 40 })));
+    github.setFile('data/prefs.json', { monthly_usd: null, livePricesUrl: SHEET });
+    const up = ['Ticker,Price,Currency,Updated', ...demo.plan.map((/** @type {any} */ p) => `${p.ticker},${(close(demo, p.ticker) * 1.02).toFixed(2)},USD,2/10/2027 8:55:00`)].join('\n');
+    await google(page, up);
+    await setUp(page, undefined, liveValue({ ...demo, holdings: demo.plan.map((/** @type {any} */ p) => ({ ticker: p.ticker, shares: 40 })) }, up));
+    await expect(page.locator('[data-tile="overall"] [data-tile-amount]')).toHaveText(/^\+\$\d{2},\d{3}\.\d{2}$/);
+    for (const el of await page.locator('[data-tile]').all()) {
+      const fit = await el.evaluate((t) => {
+        const amount = /** @type {HTMLElement} */ (t.querySelector('[data-tile-amount]'));
+        return { inside: amount.scrollWidth <= amount.clientWidth + 0.5, right: t.getBoundingClientRect().right };
+      });
+      expect(fit.inside).toBe(true);
+      expect(fit.right).toBeLessThanOrEqual(375 - 20 + 0.5);
+    }
+  });
+
 });

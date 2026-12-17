@@ -100,13 +100,14 @@ export async function enterToken(page, token) {
  * First run with a passphrase, up to the open app with its data.
  * @param {import('@playwright/test').Page} page
  * @param {string} [token]
+ * @param {string} [value]  the value the open app shows: the demo's at its closes, unless live prices change it (17 Dec 2026)
  * @returns {Promise<string>} the five words
  */
-export async function setUp(page, token = TOKEN) {
+export async function setUp(page, token = TOKEN, value = VALUE) {
   await page.goto('./');
   const words = await choosePassphrase(page);
   await enterToken(page, token);
-  await expect(page.locator('[data-fact="value"]')).toHaveText(VALUE);
+  await expect(page.locator('[data-fact="value"]')).toHaveText(value);
   return words;
 }
 

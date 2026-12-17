@@ -1,8 +1,9 @@
 /**
  * Today: the decision in a few words with the buying window under it. When a buy is due, the orders with
  * their total and one button. Once the month is done, the next buy: its day and the orders it would place at today's
- * prices (B, 16 Dec 2026). Always: the portfolio's value with the day's and the month's move, its mix by family
- * against the targets, and the open dips: on a buying day the mix first, in a done month the dips' cards first.
+ * prices (B, 16 Dec 2026). Always: the portfolio's value with today's move and the gain overall as two tiles, at the
+ * live prices while they count (B, 17 Dec 2026), its mix by family against the targets, and the open dips: on a buying
+ * day the mix first, in a done month the dips' cards first.
  *
  * @module app/views/today
  */
@@ -17,10 +18,14 @@ import { sparkline, chartSpan, VALUE_LINE_DAYS } from './charts.js';
 import { dipCard } from './gauge.js';
 import { fundId } from './pill.js';
 import { familyRows, mixCard } from './families.js';
+import { liveTime } from '../live.js';
 import { isTradingDay } from '../../../engine/index.js';
+import { previousTradingDay } from '../../../job/calendar.js';
 
 /** @import { Result, Action, Order, OrderTotal, SleeveLabel } from '../../../engine/types.js' */
-/** @import { Move, valueSeries } from '../../../engine/moves.js' */
+/** @import { LiveView } from '../../../engine/live-value.js' */
+/** @import { LivePrice } from '../live.js' */
+/** @import { Behind } from './figure.js' */
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -133,23 +138,46 @@ export function moveOver(span, to, today) {
 }
 
 /**
- * A move in value, with its sign, an arrow and its color: never color alone.
- * @param {Move} move
- * @param {string} over  from `moveOver`; the sheet's title says the same words
- * @param {string} id
+ * The Today tile's title (B, 17 Dec 2026). With live prices that count, the move is over the live day's session:
+ * "Today" while that day is the engine's today (Muscat), its date otherwise, and the close it is told against when that
+ * close is older than the London session before it (a missed run). With no live day, rule 12's words for the last two
+ * closes. Nothing to say without a move.
+ * @param {{ day: string | null, move: { from: string, to: string } | null }} figures
+ * @param {string} today      YYYY-MM-DD, the date the engine calls today
+ * @param {string[]} holidays London market holidays
+ * @returns {string}
  */
-function moveFigure(move, over, id) {
-  const up = move.usd >= 0;
-  return figure([arrow(up ? 'up' : 'down'), `${up ? '+' : MINUS}${usd(Math.abs(move.usd))} ${over}`], () => ({
-    title: `Move ${over}`,
-    inputs: [
-      [`Value on ${day(move.to)}`, usd(move.toValue)], [`Value on ${day(move.from)}`, usd(move.fromValue)],
-      ['Paid in since then', usd(move.paidIn)],
-      ['Move', `${up ? '+' : MINUS}${usd(Math.abs(move.usd))}`],
-    ],
-    note: 'The change in value between the two closes, less what was paid in for purchases since the first of them.',
-    rule: 'moves',
-  }), { id, class: up ? 'move gain' : 'move loss' });
+export function dayTitle(figures, today, holidays) {
+  const move = figures.move;
+  if (!move) return '';
+  if (figures.day) {
+    if (move.from !== previousTradingDay(figures.day, holidays)) return `Since the ${dayShort(move.from)} close`;
+    return figures.day === today ? 'Today' : `On ${dayShort(figures.day)}`;
+  }
+  const over = moveOver('day', move.to, today);
+  return over[0].toUpperCase() + over.slice(1);
+}
+
+/** An amount with its sign. @param {number} n */
+const signedUsd = (n) => `${n >= 0 ? '+' : MINUS}${usd(Math.abs(n))}`;
+/** A gain with its percent, when there is something invested to take a percent of. @param {number | null} gain @param {number | null} pct */
+const gainText = (gain, pct) => (gain == null ? usd(gain) : pct == null ? signedUsd(gain) : `${signedUsd(gain)} (${percent(pct)})`);
+/** @param {string} s */
+const lower = (s) => s[0].toLowerCase() + s.slice(1);
+
+/**
+ * One of the value's two tiles (B, 17 Dec 2026, option C): what it is over, the amount with its arrow and sign in the
+ * gain or loss color, and its percent under it. A tile opens what is behind it.
+ * @param {{ key: string, id: string, name: string, amount: number, pct: number | null, behind: () => Behind }} t
+ */
+function tile({ key, id, name, amount, pct, behind }) {
+  const up = amount >= 0;
+  return h('li', { 'data-tile': key },
+    figure([
+      h('span', { class: 'tile-name', 'data-tile-name': '', text: name }),
+      h('strong', { class: `tile-amount ${up ? 'gain' : 'loss'}`, 'data-tile-amount': '' }, arrow(up ? 'up' : 'down'), signedUsd(amount)),
+      pct != null && h('span', { class: 'tile-pct', 'data-tile-pct': '', text: percent(pct) }),
+    ], behind, { id, class: 'result-tile', label: `${name}: ${signedUsd(amount)}${pct != null ? `, ${percent(pct)}` : ''}` }));
 }
 
 /**
@@ -157,9 +185,9 @@ function moveFigure(move, over, id) {
  * @param {Result | null} o.result
  * @param {string | null} o.asOf  the close date of the prices
  * @param {string[]} o.holidays   London market holidays
- * @param {Date | string | number} o.now  the moment, for today's buying session
- * @param {ReturnType<typeof valueSeries>} o.series  the portfolio's value day by day
- * @param {{ day: Move | null, month: Move | null }} o.moves  the engine's moves; the week's is for the weekly summary
+ * @param {Date | string | number} o.now  the moment, for today's buying session and the live prices' times
+ * @param {LiveView | null} o.figures  the value, the gain overall and the moves, at the live prices that count
+ * @param {Record<string, LivePrice>} [o.livePrices]  the sheet's rows, for each live price's time
  * @param {(ticker: string) => Node | null} o.pill
  * @param {(opener: HTMLElement) => void} o.onSeeOrders
  * @param {SleeveLabel[] | null} [o.families]  the sleeves' keys and labels, in the order the result gives them
@@ -168,17 +196,61 @@ function moveFigure(move, over, id) {
  *   prices: the orders rule 6 places for next month's amount on today's holdings
  * @returns {HTMLElement}
  */
-export function todayView({ result, asOf, holidays, now, series, moves, pill, onSeeOrders, families, live = null, next = null }) {
-  if (!result) return h('section', { 'data-view': 'today' }, h('h2', { class: 'screen-title', text: 'Today' }), h('p', { text: 'The data has not been loaded on this phone yet.' }));
+export function todayView({ result, asOf, holidays, now, figures, livePrices = {}, pill, onSeeOrders, families, live = null, next = null }) {
+  if (!result || !figures) return h('section', { 'data-view': 'today' }, h('h2', { class: 'screen-title', text: 'Today' }), h('p', { text: 'The data has not been loaded on this phone yet.' }));
   const action = result.action[0], summary = result.summary[0], total = result.order_total[0], orders = result.buy_plan;
   const d = decide(action, orders, total, holidays, next);
   const ahead = !d.buy && next && next.orders.length > 0 && next.total
     ? [orderRows(next.orders, pill, asOf, { note: NEXT_NOTE, next: true }), ordersFoot(next.total, { title: 'Next buy total', id: 'next-total', note: NEXT_NOTE })]
     : null;
+  const today = action.today_iso, clock = new Date(now);
 
+  // The value at the prices now (B, 17 Dec 2026): live while London trades, and the stamp says which prices they are.
+  const owned = figures.funds.filter((f) => f.shares > 0);
+  const latest = figures.counted.reduce((m, t) => Math.max(m, livePrices[t]?.at ?? -Infinity), -Infinity);
+  const stamp = figures.day && latest > -Infinity ? `Live at ${liveTime(latest, clock)}` : `Close on ${dayShort(figures.last ?? asOf)}`;
+  /** @param {(typeof owned)[number]} f */
+  const source = (f) => (f.live ? `live ${liveTime(livePrices[f.ticker]?.at ?? latest, clock)}` : `close ${dayShort(f.date)}`);
   const hero = h('span', { class: d.buy ? 't-hero compact' : 't-hero' });
-  roll(hero, usd(summary.total, 0), 'value');   // whole dollars; the sheet behind the figure has the cents
-  const last = series.points.slice(-30), mix = summary.total > 0 ? familyRows(result, families) : null;
+  roll(hero, usd(figures.value, 0), 'value');   // whole dollars; the sheet behind the figure has the cents
+  const month = figures.month, monthOver = month ? moveOver('month', month.to, today) : '';
+  const valueFigure = figure(hero, () => ({
+    title: 'Portfolio value',
+    inputs: [
+      ...owned.map((f) => /** @type {[string, string]} */ ([`${f.ticker}: ${shares(f.shares)} \u00d7 ${usd(f.price, f.live ? 2 : 4)}, ${source(f)}`, usd(f.value)])),
+      ['Total', usd(figures.value)], ['Invested', usd(figures.invested)],
+      figures.gain != null && ['Gain overall', gainText(figures.gain, figures.gainPct)],
+      month && [monthOver[0].toUpperCase() + monthOver.slice(1), signedUsd(month.usd)],
+      month && month.paidIn > 0 && [`Purchases ${monthOver}`, usd(month.paidIn)],
+      ['Prices', stamp],
+    ],
+    rule: 'totals',
+  }), { class: 'hero-button', label: `Portfolio value, ${usd(figures.value, 0)}` });
+
+  const move = owned.length > 0 ? figures.move : null, title = move ? dayTitle(figures, today, holidays) : '';
+  const tiles = [
+    move && tile({ key: 'today', id: 'move-day', name: title, amount: move.usd, pct: move.fromValue > 0 ? move.usd / move.fromValue * 100 : null, behind: () => ({
+      title: `Move ${lower(title)}`,
+      inputs: [
+        ...owned.map((f) => /** @type {[string, string]} */ ([f.ticker, signedUsd(f.move)])),
+        [figures.day ? 'Value now' : `Value on ${day(move.to)}`, usd(move.toValue)], [`Value on ${day(move.from)}`, usd(move.fromValue)],
+        ['Paid in since then', usd(move.paidIn)], ['Move', signedUsd(move.usd)],
+      ],
+      note: figures.day
+        ? `The change in value since the ${dayShort(move.from)} close, at the live prices, less what was paid in for purchases since then.`
+        : 'The change in value between the two closes, less what was paid in for purchases since the first of them.',
+      rule: 'moves',
+    }) }),
+    owned.length > 0 && figures.gain != null && tile({ key: 'overall', id: 'gain-overall', name: 'Overall', amount: figures.gain, pct: figures.gainPct, behind: () => ({
+      title: 'Gain overall',
+      inputs: [
+        ...owned.filter((f) => f.gain != null).map((f) => /** @type {[string, string]} */ ([f.ticker, gainText(f.gain, f.gainPct)])),
+        ['Value', usd(figures.value)], ['Invested, fees included', usd(figures.invested)], ['Gain overall', gainText(figures.gain, figures.gainPct)],
+      ],
+      rule: 'totals',
+    }) }),
+  ].filter(Boolean);
+  const points = figures.series.points.slice(-30), mix = summary.total > 0 ? familyRows(result, families) : null;
 
   // The mix (B, 13 Dec 2026): once something is bought, where the money is against where it is meant to be.
   const mixBlock = mix && h('section', { class: 'mix-block' },
@@ -192,34 +264,27 @@ export function todayView({ result, asOf, holidays, now, series, moves, pill, on
       h('a', { class: 'pill', href: '#dips', text: 'See Dips' })),
     !d.buy && h('div', { class: 'dip-cards' }, result.dips.slice(0, 2).map((dip) => dipCard(dip, { href: '#dips', pill: pill(dip.ticker) }))));
 
+  const valueBlock = h('section', { class: 'value-block' },
+    h('div', { class: 'value-head' },
+      h('p', { class: 'quiet label', text: 'Portfolio value' }),
+      owned.length > 0 && h('span', { class: 'value-stamp', 'data-stamp': '', text: stamp })),
+    h('div', { class: 'value-row' }, valueFigure),
+    tiles.length > 0 && h('ul', { class: 'result-tiles' }, tiles),
+    // the line waits for a week of prices, as Portfolio's does (B, 12 Dec 2026)
+    !d.buy && points.length >= VALUE_LINE_DAYS && sparkline(points.map((p) => p.value), `Portfolio value from ${day(points[0].date)} to ${figures.day ? 'now' : day(points[points.length - 1].date)}`),
+    !d.buy && points.length >= VALUE_LINE_DAYS && chartSpan(day(points[0].date), figures.day ? 'Now' : day(points[points.length - 1].date)));
+
   return h('section', { 'data-view': 'today' },
-    decisionHeader({ date: weekdayDate(action.today_iso), pricesFrom: asOf ? day(asOf) : '', decision: d.decision, detail: d.detail, today: action.today_iso, holidays, month: d.month, session: d.buy ? sessionNote(now, holidays) : null, ink: !d.buy, body: ahead }),
+    decisionHeader({ date: weekdayDate(today), pricesFrom: asOf ? day(asOf) : '', decision: d.decision, detail: d.detail, today, holidays, month: d.month, session: d.buy ? sessionNote(now, holidays) : null, ink: !d.buy, body: ahead }),
 
     d.buy && orders.length > 0 && h('section', { class: 'card orders-card', 'aria-label': 'Orders' },
       orderRows(orders, pill, asOf),
       total && ordersFoot(total, { title: 'Order total', id: 'orders-total' }),
       h('button', { type: 'button', class: 'primary', 'data-open': 'orders', text: 'See Orders', onclick: (/** @type {Event} */ e) => onSeeOrders(/** @type {HTMLElement} */ (e.currentTarget)) })),
 
-    // the day's prices beside the orders (B, 16 Dec 2026)
-    live,
-
-    h('section', { class: 'value-block' },
-      h('p', { class: 'quiet label', text: 'Portfolio value' }),
-      h('div', { class: 'value-row' },
-        figure(hero, () => ({
-          title: 'Portfolio value',
-          inputs: [
-            ...result.positions.filter((p) => p.shares > 0).map((p) => /** @type {[string, string]} */ ([`${p.ticker}: ${shares(p.shares)} \u00d7 ${usd(p.price, 4)}`, usd(p.value)])),
-            ['Total', usd(summary.total)], ['Invested', usd(summary.invested)], summary.gain_pct != null && ['Gain', `${usd(summary.gain)} (${percent(summary.gain_pct)})`], ['Prices from', day(asOf)],
-          ],
-          rule: 'totals',
-        }), { class: 'hero-button', label: `Portfolio value, ${usd(summary.total, 0)}` })),
-      (moves.day || moves.month) && h('p', { class: 'moves' },
-        moves.day && moveFigure(moves.day, moveOver('day', moves.day.to, action.today_iso), 'move-day'),
-        moves.month && moveFigure(moves.month, moveOver('month', moves.month.to, action.today_iso), 'move-month')),
-      // the line waits for a week of prices, as Portfolio's does (B, 12 Dec 2026)
-      !d.buy && last.length >= VALUE_LINE_DAYS && sparkline(last.map((p) => p.value), `Portfolio value from ${day(last[0].date)} to ${day(last[last.length - 1].date)}`),
-      !d.buy && last.length >= VALUE_LINE_DAYS && chartSpan(day(last[0].date), day(last[last.length - 1].date))),
+    // A buying day keeps the day's prices beside the orders (B, 16 Dec 2026); a done month shows how the portfolio is
+    // doing first, under the decision (B, 17 Dec 2026).
+    d.buy ? [live, valueBlock] : [valueBlock, live],
 
     // What can be acted on comes first (B, 13 Dec 2026): on a buying day the dips are one line, under the mix;
     // in a done month their cards are the day's only action, so they come before it.

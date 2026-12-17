@@ -21,7 +21,7 @@ export const RULES = {
   dips: { n: 7, name: 'Dip watch', text: 'A drop over one month, or 1.5 times as far over three, sets a dip\u2019s level. The extra it suggests is a share of the monthly amount, capped so the fund stays under twice its target.' },
   projection: { n: 8, name: 'Projection', text: 'An illustration, not a forecast: three paths at 4%, 7% and 10% a year, with the monthly amount added each month.' },
   performance: { n: 9, name: 'Performance math', text: 'A change over a period compares the latest close with the open of the trading day nearest the start of the period.' },
-  moves: { n: 12, name: 'Value moves', text: 'A move over a day, a week or a month is the change in value between two stored closes, less what was paid in for purchases since the first of them.' },
+  moves: { n: 12, name: 'Value moves', text: 'A move over a day, a week or a month is the change in value between two stored closes, or between the last close and the live prices, less what was paid in for purchases since the first of them.' },
   prices: { n: 11, name: 'Prices and validation', text: 'Prices are London closes stored by the price jobs. A fund whose price is stale, held or marked by the cross-check sends no alert.' },
 };
 

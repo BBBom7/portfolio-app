@@ -35,7 +35,7 @@ test('the worked example: live prices dated after the last close add one day, an
   assert.deepEqual([move.from, move.to, move.paidIn], ['2027-02-09', '2027-02-10', 0]);
   near(move.usd, 15);
   near(move.fromValue, 1250);
-  assert.deepEqual(v.funds.map((f) => [f.ticker, f.shares, f.price, f.live]), [['DEMA', 10, 102, true], ['DEMB', 5, 49, true]]);
+  assert.deepEqual(v.funds.map((f) => [f.ticker, f.shares, f.price, f.date, f.live]), [['DEMA', 10, 102, '2027-02-10', true], ['DEMB', 5, 49, '2027-02-10', true]]);
   near(v.funds[0].move, 20);
   near(v.funds[1].move, -5);
   near(/** @type {number} */ (v.funds[0].gain), 10 * 102 - 982);
@@ -65,7 +65,7 @@ test('a row dated the last close or before it, a price of zero and a missing row
     assert.equal(v.day, null);
     assert.deepEqual(v.counted, []);
     near(v.value, 1250);
-    assert.deepEqual(v.funds.map((f) => [f.price, f.live]), [[100, false], [50, false]]);
+    assert.deepEqual(v.funds.map((f) => [f.price, f.date, f.live]), [[100, '2027-02-09', false], [50, '2027-02-09', false]]);
     // with no live day the move is rule 12's day move between the last two stored closes
     const move = /** @type {NonNullable<typeof v.move>} */ (v.move);
     assert.deepEqual([move.from, move.to], ['2027-02-08', '2027-02-09']);
@@ -139,7 +139,7 @@ test('no stored prices at all: no last close, so no live price can count', () =>
   const v = liveView({ plan: PLAN, prices: { funds: {} }, holdings: [], buys: BUYS, live: LIVE });
   assert.equal(v.last, null);
   assert.equal(v.day, null);
-  assert.deepEqual(v.funds.map((f) => f.price), [null, null]);
+  assert.deepEqual(v.funds.map((f) => [f.price, f.date]), [[null, null], [null, null]]);
 });
 
 test('this month\'s move ends on the live day too, so the value\'s sheet and the tile agree', () => {

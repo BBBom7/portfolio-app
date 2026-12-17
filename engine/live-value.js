@@ -21,6 +21,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
  * @property {string} ticker
  * @property {number} shares
  * @property {number | null} price     the live price when it counts, otherwise the last close; null with neither
+ * @property {string | null} date      the price's date: the live day, or the date of the fund's last close
  * @property {boolean} live            whether the price is the live one
  * @property {number} value
  * @property {number} invested
@@ -81,7 +82,7 @@ export function liveView({ plan, prices, holdings, buys, live }) {
     gain: invested > 0 ? value - invested : null,
     gainPct: invested > 0 ? (value - invested) / invested * 100 : null,
     funds: now.map((p) => ({
-      ticker: p.ticker, shares: p.shares, price: p.price, live: counted.includes(p.ticker), value: p.value, invested: p.invested,
+      ticker: p.ticker, shares: p.shares, price: p.price, date: funds[p.ticker]?.at(-1)?.[0] ?? null, live: counted.includes(p.ticker), value: p.value, invested: p.invested,
       gain: p.gain, gainPct: p.gain_pct, move: move ? part(p.ticker, move, funds[p.ticker] ?? [], holdings, buys) : 0,
     })),
   };

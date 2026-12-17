@@ -8,7 +8,7 @@ import { FAMILY, familyName, familyVars, familyRows } from '../js/views/families
 import { extraLine, noExtraReason, stepsLine } from '../js/views/gauge.js';
 import { newOrderLine, noOrderLine, footerLine } from '../js/views/tickets.js';
 import { valueBox, VALUE_LINE_DAYS } from '../js/views/charts.js';
-import { moveOver } from '../js/views/today.js';
+import { moveOver, dayTitle } from '../js/views/today.js';
 import { linePath } from '../js/chart.js';
 import { moves } from '../../engine/index.js';
 
@@ -234,4 +234,30 @@ test('at year end the dates are compared with their year: the same day or month 
 test('every month is named in full', () => {
   const names = Array.from({ length: 12 }, (_, i) => moveOver('month', `2026-${String(i + 1).padStart(2, '0')}-15`, '2027-06-15'));
   assert.deepEqual(names, ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'].map((m) => `in ${m}`));
+});
+
+// The Today tile's title (17 Dec 2026, spec rule 6): with live prices that count, the move is over the live day's
+// session, named "Today" while that is the phone's today, by its day otherwise, and by the close it is told against
+// when that close is older than the session before. With no live day, rule 12's words.
+/**
+ * A live value with only what the title reads.
+ * @param {string | null} day  the live day
+ * @param {string} from        the close the move is told against
+ * @param {string} to          the move's last day
+ */
+const fig = (day, from, to) => /** @type {any} */ ({ day, move: { from, to } });
+const HOLIDAYS = ['2026-12-25', '2026-12-28', '2027-01-01'];
+
+test('the Today tile: "Today" on the live day, its date after midnight, and the close it is told against after a missed run', () => {
+  assert.equal(dayTitle(fig('2026-12-17', '2026-12-16', '2026-12-17'), '2026-12-17', HOLIDAYS), 'Today');
+  assert.equal(dayTitle(fig('2026-12-17', '2026-12-16', '2026-12-17'), '2026-12-18', HOLIDAYS), 'On 17 Dec');
+  assert.equal(dayTitle(fig('2026-12-17', '2026-12-15', '2026-12-17'), '2026-12-17', HOLIDAYS), 'Since the 15 Dec close');
+  // the session before Monday 04 Jan 2027 is Thursday 31 Dec: New Year's Day is a London holiday and then a weekend
+  assert.equal(dayTitle(fig('2027-01-04', '2026-12-31', '2027-01-04'), '2027-01-04', HOLIDAYS), 'Today');
+});
+
+test('the Today tile with no live day: rule 12\'s words for the last two closes, set as a title', () => {
+  assert.equal(dayTitle(fig(null, '2026-12-15', '2026-12-16'), '2026-12-17', HOLIDAYS), 'On 16 Dec');
+  assert.equal(dayTitle(fig(null, '2026-12-15', '2026-12-16'), '2026-12-16', HOLIDAYS), 'Today');
+  assert.equal(dayTitle(/** @type {any} */ ({ day: null, move: null }), '2026-12-16', HOLIDAYS), '');
 });

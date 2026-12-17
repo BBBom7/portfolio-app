@@ -47,7 +47,7 @@ test.describe('before there is much to show', () => {
     await expect(page.locator('[data-fact="state"]')).toHaveText('Buy now');
     await expect(page.locator('.decision-detail')).toContainText('First purchase.');
     await expect(page.locator('[data-fact="value"]')).toHaveText('$0');
-    await expect(page.locator('.moves')).toHaveCount(0);            // nothing has moved: nothing is said
+    await expect(page.locator('[data-tile]')).toHaveCount(0);       // nothing owned: no tile says a move or a gain
     await expect(page.locator('.mix-block')).toHaveCount(0);        // nothing bought: no mix to show
     await walk(page, 'empty');
     // a dip in an empty portfolio suggests nothing, and says why in true words

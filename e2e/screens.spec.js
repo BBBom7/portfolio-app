@@ -84,12 +84,20 @@ test.describe('lists, as a screen reader is given them', () => {
 });
 
 test.describe('the moves on Today', () => {
-  const MINUS = '−';
-  /** The figure as Today writes it. @param {{ usd: number }} m @param {string} over */
-  const said = (m, over) => `${m.usd >= 0 ? '+' : MINUS}${usd(Math.abs(m.usd))} ${over}`;
+  const MINUS = '\u2212';
+  /** An amount as a tile and a sheet write it. @param {number} n */
+  const signed = (n) => `${n >= 0 ? '+' : MINUS}${usd(Math.abs(n))}`;
+  /** @param {string} s */
+  const cap = (s) => s[0].toUpperCase() + s.slice(1);
+  /** A row of the open sheet, by its label. @param {Page} page @param {string} label */
+  const row = (page, label) => dialog(page).locator('.fact', { has: page.locator('dt', { hasText: new RegExp(`^${label}$`) }) }).locator('dd');
+  /** Opens the sheet behind the value. @param {Page} page */
+  const openValue = (page) => page.locator('.value-block .hero-button').click();
+  /** @param {Page} page */
+  const close = async (page) => { await dialog(page).getByRole('button', { name: 'Close' }).click(); await expect(dialog(page)).toHaveCount(0); };
 
   // At both moments the demo's last close is the day before, so the day's move is named by that close's date.
-  for (const { when, close } of [{ when: NOW, close: '09 Feb' }, { when: BUY_DAY, close: '01 Feb' }]) {
+  for (const { when, last } of [{ when: NOW, last: '09 Feb' }, { when: BUY_DAY, last: '01 Feb' }]) {
     test(`the day's move and the month's are the value's change less what was paid in, as worked out from the data (${when.slice(0, 10)})`, async ({ page }) => {
       await page.clock.setSystemTime(new Date(when));
       await page.goto('./?demo=1');
@@ -100,22 +108,24 @@ test.describe('the moves on Today', () => {
       const day = /** @type {NonNullable<typeof m.day>} */ (m.day), month = /** @type {NonNullable<typeof m.month>} */ (m.month);
       expect(day.usd).not.toBe(0);
       expect(month.usd).not.toBe(0);
-      await expect(fact(page, 'move-day')).toHaveText(said(day, `on ${close}`));
-      await expect(fact(page, 'move-month')).toHaveText(said(month, 'this month'));
-      await expect(fact(page, 'move-day')).toHaveClass(day.usd >= 0 ? /gain/ : /loss/);
-      await expect(fact(page, 'move-month')).toHaveClass(month.usd >= 0 ? /gain/ : /loss/);
-
-      // what is behind each: the two values, what was paid in between, and the move
-      for (const [id, mv, title] of /** @type {const} */ ([['move-day', day, `Move on ${close}`], ['move-month', month, 'Move this month']])) {
-        await fact(page, id).click();
-        const sheet = dialog(page);
-        await expect(sheet).toHaveAccessibleName(title);
-        await expect(sheet.locator('dt')).toHaveText([`Value on ${dayWords(mv.to)}`, `Value on ${dayWords(mv.from)}`, 'Paid in since then', 'Move']);
-        await expect(sheet.locator('dd')).toHaveText([usd(mv.toValue), usd(mv.fromValue), usd(mv.paidIn), `${mv.usd >= 0 ? '+' : MINUS}${usd(Math.abs(mv.usd))}`]);
-        await expect(sheet.locator('a.rule-link')).toHaveText('Rule 12: Value moves');   // the rule the weekly summary shares (Phase 5)
-        await sheet.getByRole('button', { name: 'Close' }).click();
-        await expect(sheet).toHaveCount(0);
-      }
+      // the day's move is the Today tile, named by its close (option C, 17 Dec 2026)
+      const tile = fact(page, 'move-day');
+      await expect(tile.locator('[data-tile-name]')).toHaveText(`On ${last}`);
+      await expect(tile.locator('[data-tile-amount]')).toHaveText(signed(day.usd));
+      await expect(tile.locator('[data-tile-amount]')).toHaveClass(day.usd >= 0 ? /gain/ : /loss/);
+      // behind it: the two values, what was paid in between, and the move, by the rule the weekly summary shares
+      await tile.click();
+      await expect(dialog(page)).toHaveAccessibleName(`Move on ${last}`);
+      await expect(row(page, `Value on ${dayWords(day.to)}`)).toHaveText(usd(day.toValue));
+      await expect(row(page, `Value on ${dayWords(day.from)}`)).toHaveText(usd(day.fromValue));
+      await expect(row(page, 'Paid in since then')).toHaveText(usd(day.paidIn));
+      await expect(row(page, 'Move')).toHaveText(signed(day.usd));
+      await expect(dialog(page).locator('a.rule-link')).toHaveText('Rule 12: Value moves');
+      await close(page);
+      // the month's move sits behind the value, one tap away (J2)
+      await openValue(page);
+      await expect(row(page, 'This month')).toHaveText(signed(month.usd));
+      await close(page);
     });
   }
 
@@ -131,13 +141,14 @@ test.describe('the moves on Today', () => {
     const day = /** @type {NonNullable<typeof m.day>} */ (m.day), month = /** @type {NonNullable<typeof m.month>} */ (m.month);
     expect(month.paidIn).toBeCloseTo(bought.shares * bought.price + bought.fee, 6);
     expect(day.paidIn).toBe(0);   // it landed on the close the day's move is told against, so it is in both of its values
-    await expect(fact(page, 'move-day')).toHaveText(said(day, 'on 09 Feb'));
-    await expect(fact(page, 'move-month')).toHaveText(said(month, 'this month'));
-    await fact(page, 'move-month').click();
-    await expect(dialog(page).locator('dd').nth(2)).toHaveText(usd(month.paidIn));
+    await expect(fact(page, 'move-day').locator('[data-tile-amount]')).toHaveText(signed(day.usd));
+    await openValue(page);
+    await expect(row(page, 'This month')).toHaveText(signed(month.usd));
+    await expect(row(page, 'Purchases this month')).toHaveText(usd(month.paidIn));
+    await close(page);
   });
 
-  // "today" and "this month" are said only while they are true. The date is the one Today shows, Muscat's; the demo's
+  // "Today" and "This month" are said only while they are true. The date is the one Today shows, Muscat's; the demo's
   // prices end at the last London close before the moment.
   for (const { moment, when, day, month } of [
     { moment: '2027-02-10T19:55:00Z', when: 'the evening its close arrives, before midnight in Muscat', day: 'today', month: 'this month' },
@@ -146,17 +157,16 @@ test.describe('the moves on Today', () => {
     { moment: '2027-01-02T05:00:00Z', when: 'the 2nd of January, before the year has a close', day: 'on 31 Dec', month: 'in December' },
     { moment: '2027-01-04T18:00:00Z', when: 'the evening of the year\'s first close', day: 'today', month: 'this month' },
   ]) {
-    test(`on ${when}: "${day}" and "${month}", on the figures and as their sheets' titles`, async ({ page }) => {
+    test(`on ${when}: "${cap(day)}" on the tile and "${cap(month)}" behind the value, and the sheets' titles say the same`, async ({ page }) => {
       await page.clock.setSystemTime(new Date(moment));
       await page.goto('./?demo=1');
-      for (const [id, over] of [['move-day', day], ['move-month', month]]) {
-        await expect(fact(page, id)).toHaveText(new RegExp(`^[+${MINUS}]\\$[\\d,.]+ ${over}$`));
-        await fact(page, id).click();
-        const sheet = dialog(page);
-        await expect(sheet).toHaveAccessibleName(`Move ${over}`);
-        await sheet.getByRole('button', { name: 'Close' }).click();
-        await expect(sheet).toHaveCount(0);
-      }
+      await expect(fact(page, 'move-day').locator('[data-tile-name]')).toHaveText(cap(day));
+      await fact(page, 'move-day').click();
+      await expect(dialog(page)).toHaveAccessibleName(`Move ${day}`);
+      await close(page);
+      await openValue(page);
+      await expect(row(page, cap(month))).toHaveText(new RegExp(`^[+${MINUS}]\\$[\\d,.]+$`));
+      await close(page);
     });
   }
 });
@@ -203,7 +213,8 @@ test.describe('figures', () => {
     await expect(sheet).toHaveAccessibleName('Portfolio value');
     for (const p of result.positions.filter((x) => x.shares > 0)) await expect(sheet.locator('.fact', { hasText: `${p.ticker}:` }).locator('dd')).toHaveText(usd(p.value));
     await expect(sheet.locator('.fact', { hasText: 'Total' }).locator('dd')).toHaveText(usd(result.summary[0].total));
-    await expect(sheet.locator('.fact', { hasText: 'Prices from' }).locator('dd')).toHaveText('01 Feb 2027');
+    // the sheet says which prices the value is at: the last close here, the live prices while they count (17 Dec 2026)
+    await expect(sheet.locator('.fact', { has: page.locator('dt', { hasText: /^Prices$/ }) }).locator('dd')).toHaveText('Close on 01 Feb');
     await page.keyboard.press('Escape');
 
     await tab(page, 'Activity').click();

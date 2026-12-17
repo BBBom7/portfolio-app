@@ -316,6 +316,23 @@ button.plain, .button.plain { border-color: var(--outline); }
 .orders-foot { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); margin: 14px 0; font-size: 14px; }
 .value-block { margin-top: var(--space-5); }
 .value-block .sparkline { margin-top: var(--space-2); }
+/* The value at the prices now (B, 17 Dec 2026, option C): the stamp beside the label, then two tiles, today's move and
+   the gain overall. A tile is a figure: it opens what is behind it. Gains and losses keep their sign and arrow. */
+.value-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); }
+.value-stamp { font-size: 13px; font-weight: 500; color: var(--text-2); white-space: nowrap; }
+.result-tiles { list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 10px 0 0; padding: 0; }
+.result-tiles > li { display: grid; min-width: 0; }
+.result-tile { display: grid; grid-template-columns: minmax(0, 1fr); justify-content: stretch; justify-items: start; align-content: start; gap: 2px; width: 100%; min-width: 0; min-height: 0; padding: 9px 12px 10px; border: 1px solid var(--hairline); border-radius: var(--r-mark); background: var(--surface); font: inherit; font-weight: 400; line-height: 1.25; color: var(--text); text-align: left; }
+.tile-name { font-size: 13px; font-weight: 500; color: var(--text-2); }
+.tile-amount { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; font-size: 20px; font-weight: 600; line-height: 1.15; letter-spacing: -0.02em; white-space: nowrap; }
+.tile-amount.gain { color: var(--gain); }
+.tile-amount.loss { color: var(--loss); }
+.tile-pct { font-size: 13px; color: var(--text-2); }
+/* On the narrowest phones a done month's small value line gives way, so the open dips still start on the first screen
+   (B, 13 Dec 2026); Portfolio keeps the full line. */
+@media (max-width: 380px) {
+  .value-block .sparkline, .value-block .chart-span { display: none; }
+}
 .dips-block .dip-cards { margin-top: var(--space-1); }
 
 /* Portfolio. */

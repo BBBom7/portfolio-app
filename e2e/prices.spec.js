@@ -3,6 +3,8 @@
 import { test, expect, setUp, demo, NOW } from './helpers.js';
 import { usd, percent, dayShort } from '../app/js/format.js';
 import { rangeRows, purchaseMarks } from '../app/js/prices.js';
+import { liveFigures } from '../app/js/model.js';
+import { parseLive } from '../app/js/live.js';
 
 /** @typedef {import('@playwright/test').Page} Page */
 const SHEET = 'https://docs.google.com/spreadsheets/d/e/2PACX-madeUpSheet_123/pub?gid=0&single=true&output=csv';
@@ -73,12 +75,13 @@ test.describe('prices on screen', () => {
   test('with live prices set, a fund card shows the live price and the time it traded', async ({ page, github }) => {
     github.setFile('data/prefs.json', { monthly_usd: null, livePricesUrl: SHEET });
     const first = demo.plan[0].ticker, close = funds[first].at(-1)[2];
+    const body = `Ticker,Price,Currency,Updated\n${first},${(close * 1.01).toFixed(2)},USD,2/10/2027 8:55:00`;
     await page.context().route('https://docs.google.com/**', (route) => route.fulfill({
-      status: 200, headers: { 'content-type': 'text/csv', 'access-control-allow-origin': '*' },
-      body: `Ticker,Price,Currency,Updated\n${first},${(close * 1.01).toFixed(2)},USD,2/10/2027 8:55:00`,
+      status: 200, headers: { 'content-type': 'text/csv', 'access-control-allow-origin': '*' }, body,
     }));
     await page.context().route('https://*.googleusercontent.com/**', (route) => route.abort());
-    await setUp(page);
+    // the live price counts once it is read, so the value is the live one (17 Dec 2026)
+    await setUp(page, undefined, usd(liveFigures(demo, demo.buys, parseLive(body).prices).value, 0));
     await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Portfolio' }).click();
     await expect(page.locator(`[data-holding="${first}"] [data-price]`)).toHaveText(`Live ${usd(Number((close * 1.01).toFixed(2)))} · ${percent((Number((close * 1.01).toFixed(2)) / close - 1) * 100)} today · 12:55`);   // 08:55 London on the phone's clock
     void NOW;
