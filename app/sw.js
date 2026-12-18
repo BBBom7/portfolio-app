@@ -4,7 +4,7 @@
 //
 // This worker holds the app only. It stores no data file, never touches a request to another site (the GitHub
 // API, logo images), and never sees the owner's data, which the page keeps encrypted.
-const VERSION = 'capitalos-8653a62ae297';
+const VERSION = 'capitalos-02c60ea40c32';
 const PRECACHE = [
   './',
   'index.html',
@@ -19,12 +19,14 @@ const PRECACHE = [
   'app/js/crypto.js',
   'app/js/demo.js',
   'app/js/dom.js',
+  'app/js/figures.js',
   'app/js/format.js',
   'app/js/github.js',
   'app/js/install.js',
   'app/js/live.js',
   'app/js/lock.js',
   'app/js/main.js',
+  'app/js/marks.js',
   'app/js/merge.js',
   'app/js/model.js',
   'app/js/passkey.js',
@@ -40,16 +42,17 @@ const PRECACHE = [
   'app/js/views/brand.js',
   'app/js/views/charts.js',
   'app/js/views/daymarks.js',
+  'app/js/views/details.js',
   'app/js/views/dips.js',
   'app/js/views/families.js',
   'app/js/views/figure.js',
+  'app/js/views/fund.js',
   'app/js/views/gate.js',
   'app/js/views/gauge.js',
   'app/js/views/icons.js',
   'app/js/views/info.js',
   'app/js/views/live.js',
   'app/js/views/orders.js',
-  'app/js/views/pill.js',
   'app/js/views/portfolio.js',
   'app/js/views/pricechart.js',
   'app/js/views/roll.js',
@@ -57,7 +60,9 @@ const PRECACHE = [
   'app/js/views/stamp.js',
   'app/js/views/tabbar.js',
   'app/js/views/tickets.js',
+  'app/js/views/tile.js',
   'app/js/views/today.js',
+  'app/js/views/topbar.js',
   'app/js/window.js',
   'app/js/words.js',
   'css/app.css',
