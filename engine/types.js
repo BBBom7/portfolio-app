@@ -97,6 +97,7 @@
  * @property {number | string | null} [proj_monthly]  monthly amount for the projection
  * @property {number | string | null} [proj_step]     yearly step-up in percent: 0, 3 or 5
  * @property {number | string | null} [proj_years]    10, 20 or 30
+ * @property {number | string | null} [proj_rate]     the middle yearly return in percent: 5, 7 or 10; the low and high paths are 3 points either side
  */
 
 /**

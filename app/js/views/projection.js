@@ -2,9 +2,10 @@
  * The projection (B, 18 Dec 2026: "improve and enhance the 20 year projection and let it have more functionalities
  * and options and possibilities"; draft G). A quiet card on Portfolio, and the sheet it opens: the middle outcome of
  * the year chosen as the headline, with the low and high outcomes and the money put in under it; the picture, where a
- * tap or a drag chooses a year; three options (the years, the monthly amount in $100 steps, the yearly raise); and
- * what the outcome means. Every figure is the engine's own `projection` and `projFacts`, run again with the options
- * chosen. The sheet opens on the plan's monthly amount, 20 years and no raise, and keeps nothing chosen.
+ * tap or a drag chooses a year; four options (the years, the middle return, the monthly amount in $100 steps, the
+ * yearly raise of that amount); and what the outcome means. Every figure is the engine's own `projection` and `projFacts`, run again with the options
+ * chosen. The sheet opens on the plan's monthly amount, 20 years and no raise, and keeps nothing chosen. The returns are said wherever an outcome is shown, so the raise of the monthly amount is not
+ * read as a return (B, 18 Dec 2026: "is it really only 3-5%").
  *
  * @module app/views/projection
  */
@@ -19,16 +20,19 @@ import { projection, projFacts } from '../../../engine/index.js';
 
 /** @import { Result, ProjectionRow } from '../../../engine/types.js' */
 
-/** The options the sheet offers, and the most and least a month (draft G). */
-export const YEARS = [10, 20, 30], RAISES = [0, 3, 5], MONTHLY_STEP = 100, MONTHLY_MIN = 100, MONTHLY_MAX = 10000;
+/** The options the sheet offers, and the most and least a month (draft G); the middle returns (B, 18 Dec 2026). */
+export const YEARS = [10, 20, 30], RAISES = [0, 3, 5], RETURNS = [5, 7, 10], MONTHLY_STEP = 100, MONTHLY_MIN = 100, MONTHLY_MAX = 10000;
+
+/** The three yearly returns in words, for a middle return. @param {number} middle */
+export const returnsText = (middle) => `${middle - 3}% (low), ${middle}% (middle) and ${middle + 3}% (high)`;
 
 /**
- * The sheet's options as it opens: the plan's monthly amount, 20 years and no raise.
+ * The sheet's options as it opens: the plan's monthly amount, 20 years, a 7% middle return and no raise.
  * @param {Result} result
- * @returns {{ years: number, monthly: number, step: number }}
+ * @returns {{ years: number, monthly: number, step: number, rate: number }}
  */
 export function openingChoice(result) {
-  return { years: 20, monthly: result.proj_facts[0]?.monthly ?? 0, step: 0 };
+  return { years: 20, monthly: result.proj_facts[0]?.monthly ?? 0, step: 0, rate: 7 };
 }
 
 /**
@@ -40,11 +44,11 @@ export const stepMonthly = (monthly, by) => Math.min(MONTHLY_MAX, Math.max(MONTH
 /**
  * The engine's projection for a choice of options.
  * @param {Result} result
- * @param {{ years: number, monthly: number, step: number }} c
+ * @param {{ years: number, monthly: number, step: number, rate: number }} c
  */
 export function projectFor(result, c) {
-  const rows = projection(result.summary, result.action, { proj_years: c.years, proj_monthly: c.monthly, proj_step: c.step });
-  return { rows, facts: projFacts(rows)[0] };
+  const rows = projection(result.summary, result.action, { proj_years: c.years, proj_monthly: c.monthly, proj_step: c.step, proj_rate: c.rate });
+  return { rows, facts: projFacts(rows, c.rate)[0] };
 }
 
 /** The year a projection starts in: the engine's today. @param {Result} result */
@@ -80,7 +84,7 @@ export function projectionCard(result) {
   h('span', { class: 'proj-head' }, h('b', { text: `${facts.years}-year projection` }), h('span', { class: 'go' }, icon('chevron', 18))),
   s('svg', { class: 'chart projection', viewBox: `0 0 ${W} 130`, 'aria-hidden': 'true', preserveAspectRatio: 'none' },
     s('path', { class: 'chart-band', d: b.band }), s('path', { class: 'chart-put-in', d: b.putIn }), s('path', { class: 'chart-line', d: b.mid })),
-  h('span', { class: 'proj-three' }, [['Low', facts.end_low], ['Middle', facts.end_mid], ['High', facts.end_high]].map(([name, v]) => h('span', { 'data-outcome': String(name).toLowerCase() }, h('small', { text: String(name) }), h('b', { text: dollars(Number(v)) })))),
+  h('span', { class: 'proj-three' }, [['Low', facts.end_low, 4], ['Middle', facts.end_mid, 7], ['High', facts.end_high, 10]].map(([name, v, rate]) => h('span', { 'data-outcome': String(name).toLowerCase() }, h('small', { text: `${name}, ${rate}% a year` }), h('b', { text: dollars(Number(v)) })))),
   h('span', { class: 'proj-note', text: `An illustration, not a forecast. The dashed line is the ${dollars(facts.put_in)} put in.` }));
   return h('section', { class: 'proj-block' }, card);
 }
@@ -104,11 +108,13 @@ export function openProjection(result, opener = null) {
   const means = h('h3', { class: 'pr-means' }), facts = h('dl', { class: 'kv pr-facts', 'data-proj-facts': '' });
   const monthly = h('b', { 'data-proj-monthly': '' });
 
-  /** @param {string} name @param {number[]} values @param {(v: number) => string} text @param {'years' | 'step'} key */
+  /** @param {string} name @param {number[]} values @param {(v: number) => string} text @param {'years' | 'step' | 'rate'} key */
   const pick = (name, values, text, key) => h('div', { class: 'pick', role: 'group', 'aria-label': name }, values.map((v) => h('button', {
     type: 'button', [`data-proj-${key}`]: String(v), text: text(v), onclick: () => { choice[key] = v; if (key === 'years') at = null; draw(); },
   })));
-  const years = pick('Years', YEARS, String, 'years'), raise = pick('Yearly raise', RAISES, (v) => `${v}%`, 'step');
+  const years = pick('Years', YEARS, String, 'years'), raise = pick('Yearly raise of the monthly amount', RAISES, (v) => `${v}%`, 'step');
+  const returns = pick('Middle return a year', RETURNS, (v) => `${v}%`, 'rate');
+  const line = h('p', { class: 'sheet-line', 'data-proj-line': '' });
   const less = h('button', { type: 'button', 'aria-label': 'Less each month', 'data-proj-less': '', text: '−', onclick: () => { choice.monthly = stepMonthly(choice.monthly, -1); draw(); } });
   const more = h('button', { type: 'button', 'aria-label': 'More each month', 'data-proj-more': '', text: '+', onclick: () => { choice.monthly = stepMonthly(choice.monthly, 1); draw(); } });
 
@@ -133,6 +139,8 @@ export function openProjection(result, opener = null) {
     more.toggleAttribute('disabled', choice.monthly >= MONTHLY_MAX);
     for (const btn of years.querySelectorAll('button')) btn.setAttribute('aria-pressed', String(Number(btn.dataset.projYears) === choice.years));
     for (const btn of raise.querySelectorAll('button')) btn.setAttribute('aria-pressed', String(Number(btn.dataset.projStep) === choice.step));
+    for (const btn of returns.querySelectorAll('button')) btn.setAttribute('aria-pressed', String(Number(btn.dataset.projRate) === choice.rate));
+    line.textContent = `An illustration, not a forecast. Steady yearly returns of ${returnsText(choice.rate)}.${pending > 0 ? ` It counts this month\u2019s ${dollars(pending)}, still to invest.` : ''}`;
     const end = base + f.years;
     means.textContent = `What it means by ${end}`;
     fill(facts, /** @type {Array<[string, string, string]>} */ ([
@@ -153,13 +161,14 @@ export function openProjection(result, opener = null) {
   readByTouch(plot, (x, width) => { const y = yearAt(x, width, choice.years); if (y !== at) { at = y; draw(); } }, () => {});
 
   const content = h('div', { class: 'proj-sheet', 'data-proj-sheet': '' },
-    h('p', { class: 'sheet-line', text: `An illustration, not a forecast. Steady yearly returns of 4% (low), 7% (middle) and 10% (high).${pending > 0 ? ` It counts this month’s ${dollars(pending)}, still to invest.` : ''}` }),
+    line,
     label, lead, range, plot,
     h('p', { class: 'pr-caption' }, from, h('span', { text: 'Dashed: money put in. Drag for a year.' }), to),
     h('div', { class: 'pr-controls' },
       h('div', { class: 'pr-row' }, h('span', { text: 'Years' }), years),
+      h('div', { class: 'pr-row' }, h('span', { text: 'Middle return a year' }), returns),
       h('div', { class: 'pr-row' }, h('span', { text: 'Each month' }), h('div', { class: 'stepper', role: 'group', 'aria-label': 'Each month' }, less, monthly, more)),
-      h('div', { class: 'pr-row' }, h('span', { text: 'Raise the amount yearly' }), raise)),
+      h('div', { class: 'pr-row' }, h('span', { text: 'Raise the monthly amount yearly' }), raise)),
     means, facts,
     h('p', { class: 'behind-rule', text: RULES.projection.text }), ruleLink('projection'));
   draw();

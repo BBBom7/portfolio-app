@@ -20,6 +20,8 @@ async function openSheet(page, at = NOW) {
   await page.locator('[data-proj-card]').click();
   const sheet = page.getByRole('dialog');
   await expect(sheet.locator('[data-proj-sheet]')).toBeVisible();
+  // the sheet has risen: a finger is put where the picture is, not where it was on the way up
+  await page.evaluate(() => Promise.all(document.getAnimations().map((x) => x.finished)));
   return sheet;
 }
 
@@ -30,12 +32,16 @@ test.describe('the projection', () => {
     await page.goto('./?demo=1#portfolio');
     const card = page.locator('[data-proj-card]');
     await expect(card.locator('[data-outcome] b')).toHaveText([usd(facts.end_low, 0), usd(facts.end_mid, 0), usd(facts.end_high, 0)]);
+    // each outcome says its return, so a raise of the monthly amount is never read as one (B, 18 Dec 2026)
+    await expect(card.locator('[data-outcome] small')).toHaveText(['Low, 4% a year', 'Middle, 7% a year', 'High, 10% a year']);
     await card.click();
     const sheet = page.getByRole('dialog');
     await expect(sheet.getByRole('heading', { name: '20-year projection' })).toBeVisible();
     await expect(sheet.locator('[data-proj-years="20"]')).toHaveAttribute('aria-pressed', 'true');
     await expect(sheet.locator('[data-proj-step="0"]')).toHaveAttribute('aria-pressed', 'true');
+    await expect(sheet.locator('[data-proj-rate="7"]')).toHaveAttribute('aria-pressed', 'true');
     await expect(sheet.locator('[data-proj-monthly]')).toHaveText(usd(facts.monthly, 0));
+    await expect(sheet.locator('[data-proj-line]')).toContainText('Steady yearly returns of 4% (low), 7% (middle) and 10% (high).');
     // the headline: the middle outcome in the last year; low, high and put in under it
     const rows = projection(result.summary, result.action, { proj_years: 20, proj_monthly: facts.monthly, proj_step: 0 }), end = rows[20];
     await expect(sheet.locator('[data-proj-label]')).toHaveText(`Middle outcome in ${base + 20}`);
@@ -79,6 +85,28 @@ test.describe('the projection', () => {
     await expect(sheet.locator('[data-proj-less]')).toBeDisabled();
   });
 
+  // B, 18 Dec 2026: "is it really only 3-5%? ... i expected more". The middle return can be 5%, 7% or 10% a year, the
+  // low and high paths 3 points either side; every figure follows it, "What it means" included.
+  test('the middle return runs the engine again at 5% or 10%, and every figure and the sentence follow it', async ({ page }) => {
+    const result = resultAt(NOW), monthly = result.proj_facts[0].monthly;
+    const sheet = await openSheet(page);
+    for (const rate of [10, 5, 7]) {
+      await sheet.locator(`[data-proj-rate="${rate}"]`).click();
+      await expect(sheet.locator(`[data-proj-rate="${rate}"]`)).toHaveAttribute('aria-pressed', 'true');
+      const rows = projection(result.summary, result.action, { proj_years: 20, proj_monthly: monthly, proj_step: 0, proj_rate: rate }), f = projFacts(rows, rate)[0];
+      await expect(sheet.locator('[data-proj-mid]')).toHaveText(usd(rows[20].mid, 0));
+      await expect(sheet.locator('[data-proj-range]')).toHaveText(`Low ${usd(rows[20].low, 0)} \u00b7 High ${usd(rows[20].high, 0)} \u00b7 Put in ${usd(rows[20].put_in, 0)}`);
+      await expect(sheet.locator('[data-proj-line]')).toContainText(`Steady yearly returns of ${rate - 3}% (low), ${rate}% (middle) and ${rate + 3}% (high).`);
+      await expect(sheet.locator('[data-proj-fact="growth"] dd')).toHaveText(`${usd(f.growth, 0)} (${Math.round(f.growth_share)}%)`);
+      await expect(sheet.locator('[data-proj-fact="extra"] dd')).toHaveText(usd(f.extra100, 0));
+      await expect(sheet.locator('[data-proj-fact="fees"] dd')).toHaveText(usd(f.fee_saved, 0));
+    }
+    // 10% a year ends higher than 7%, and 5% lower: the choice moves the outcome the way it says
+    const at = (/** @type {number} */ rate) => projection(result.summary, result.action, { proj_years: 20, proj_monthly: monthly, proj_step: 0, proj_rate: rate })[20].mid;
+    expect(at(10)).toBeGreaterThan(at(7));
+    expect(at(5)).toBeLessThan(at(7));
+  });
+
   test('a tap or a drag on the picture chooses a year, marked by a line and a dot; the headline follows it and stays when the finger lifts', async ({ page }) => {
     const result = resultAt(NOW), base = Number(result.action[0].today_iso.slice(0, 4)), monthly = result.proj_facts[0].monthly;
     const rows = projection(result.summary, result.action, { proj_years: 20, proj_monthly: monthly, proj_step: 0 });
@@ -112,6 +140,7 @@ test.describe('the projection', () => {
     await sheet.locator('[data-proj-years="30"]').click();
     await sheet.locator('[data-proj-more]').click();
     await sheet.locator('[data-proj-step="3"]').click();
+    await sheet.locator('[data-proj-rate="10"]').click();
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toHaveCount(0);
     expect(await page.evaluate(() => JSON.stringify(Object.keys(localStorage).sort()))).toBe(stored);
@@ -119,6 +148,7 @@ test.describe('the projection', () => {
     sheet = page.getByRole('dialog');
     await expect(sheet.locator('[data-proj-years="20"]')).toHaveAttribute('aria-pressed', 'true');
     await expect(sheet.locator('[data-proj-step="0"]')).toHaveAttribute('aria-pressed', 'true');
+    await expect(sheet.locator('[data-proj-rate="7"]')).toHaveAttribute('aria-pressed', 'true');
     await expect(sheet.locator('[data-proj-monthly]')).toHaveText(usd(monthly, 0));
     // the card on Portfolio has not changed either
     await page.keyboard.press('Escape');

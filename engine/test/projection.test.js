@@ -103,3 +103,32 @@ test('projection facts: an empty projection gives no facts, and a zero path has 
   const [f] = projFacts(projection([], [], null));
   assert.deepEqual([f.end_mid, f.growth, f.growth_share, f.m100k], [0, 0, 0, null]);
 });
+
+// The middle return (B, 18 Dec 2026): 5%, 7% or 10% a year, the low and high paths 3 points either side. Not given, or
+// anything else, it is 7%, so every result before this choice is unchanged.
+test('projection: a middle return of 5% or 10% moves all three paths, 3 points apart; anything else is 7%', () => {
+  const s = sum({ total: 10000, invested: 9000 }), a = act({ state: 'done', amount_usd: 500, monthly_usd: 500 });
+  const ten = projection(s, a, { proj_rate: 10 }), five = projection(s, a, { proj_rate: '5' });
+  for (const y of [1, 20]) {
+    assertClose(ten[y].low, closedForm(10000, 500, 0.07, y), `low at 10%, year ${y}`);
+    assertClose(ten[y].mid, closedForm(10000, 500, 0.10, y), `mid at 10%, year ${y}`);
+    assertClose(ten[y].high, closedForm(10000, 500, 0.13, y), `high at 10%, year ${y}`);
+    assertClose(five[y].low, closedForm(10000, 500, 0.02, y), `low at 5%, year ${y}`);
+    assertClose(five[y].mid, closedForm(10000, 500, 0.05, y), `mid at 5%, year ${y}`);
+    assertClose(five[y].high, closedForm(10000, 500, 0.08, y), `high at 5%, year ${y}`);
+  }
+  assertClose(ten[20].real, ten[20].mid / 1.025 ** 20, 'real follows the middle path');
+  for (const other of [undefined, null, 0, 8, 12, 'x']) assert.deepEqual(projection(s, a, { proj_rate: other }), base(), String(other));
+});
+
+test('projection facts follow the middle return they are given, and are the 7% facts without one', () => {
+  const s = sum({ total: 10000, invested: 9000 }), a = act({ state: 'done', amount_usd: 500, monthly_usd: 500 });
+  assert.deepEqual(projFacts(base(), 7), projFacts(base()));
+  assert.deepEqual(projFacts(base(), 9), projFacts(base()));   // not an allowed choice: 7%
+  const rows = projection(s, a, { proj_rate: 10 }), f = projFacts(rows, 10)[0];
+  assertClose(f.extra100, closedForm(0, 100, 0.10, 20), 'each extra $100 a month, at 10%');
+  assertClose(f.growth, rows[20].mid - rows[20].put_in, 'growth on the middle path');
+  // the fee drag compares 10% with 8.15%: the same plan at the lower return, from the same start
+  assertClose(f.fee_saved, closedForm(10000, 500, 0.10, 20) - closedForm(10000, 500, 0.10 - 0.0185, 20), 'fee drag at 10%');
+  assert.equal(f.m100k, rows.find((r) => r.mid >= 1e5)?.year ?? null);
+});

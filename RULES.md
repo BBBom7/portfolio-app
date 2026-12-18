@@ -208,23 +208,26 @@ An illustration of steady investing, not a forecast.
 - **Monthly amount** = a typed amount when above zero, otherwise the monthly amount from rule 5. A yearly step-up of 0%, 3% or 5% raises it at the start of each year after the first.
 - **Years** = 10, 20 or 30. Anything else means 20, and any other step-up means 0%.
 - Three paths grow at 4%, 7% and 10% a year, compounded monthly, with the monthly amount added at the end of each month.
+- **Middle return** (decided December 18, 2026) = 5%, 7% or 10% a year; the low and high paths are 3 points either side (2%, 5%, 8% or 7%, 10%, 13%). Anything else means 7%, so a run that gives none is the 4%, 7% and 10% above. Long-run evidence for the choice, checked on December 18, 2026: J.P. Morgan's 2026 assumptions put US large caps at 6.7% a year over 10 to 15 years; Vanguard's 2026 outlook puts US stocks at about 4% to 5% and stocks outside the US at about 5% to 7%; the S&P 500 returned about 10% a year from 1928 to 2025, dividends reinvested.
 - **Put in** = invested so far, plus the amount still to invest, plus every future monthly amount.
-- **Real** = the 7% path ÷ 1.025 for each year: its value in today's money at 2.5% inflation.
+- **Real** = the middle path ÷ 1.025 for each year: its value in today's money at 2.5% inflation.
 
 **Facts drawn from it:**
 
-- Growth = the 7% path's end value − put in, and its share of the end value.
+Each fact below is on the middle path, 7% unless another middle return was chosen.
+
+- Growth = the middle path's end value − put in, and its share of the end value.
 - Monthly income = 4% of the end value a year ÷ 12.
-- Milestones = the first year the 7% path reaches $100,000, $250,000, $500,000 and $1,000,000.
-- Crash check = the 7% path halfway through, and 35% lower.
-- Fee drag = the same plan at 7% against 7% − 1.85% a year.
-- An extra $100 a month = its value at 7% over the same years.
+- Milestones = the first year the middle path reaches $100,000, $250,000, $500,000 and $1,000,000.
+- Crash check = the middle path halfway through, and 35% lower.
+- Fee drag = the same plan at the middle return against that return − 1.85% a year.
+- An extra $100 a month = its value at the middle return over the same years.
 
 Example: $10,000 today and $500 a month for 20 years reaches about $300,900 on the 7% path. It passes $100,000 in year 10 and $250,000 in year 18.
 
-**On screen** (presentation only; decided December 18, 2026). Portfolio's projection card opens a sheet that runs this rule again with three options: 10, 20 or 30 years; the monthly amount in $100 steps, from $100 to $10,000; and a step-up of 0%, 3% or 5%. It opens on the monthly amount from rule 5, 20 years and no step-up, and stores nothing chosen. A tap or a drag on its picture chooses a year, and the headline shows that year's middle path with the low and high paths and the money put in. The year chosen and the picture's geometry are in [chart.js](app/js/chart.js) (`yearAt`, `bandPoint`; tests in [chart.test.js](app/test/chart.test.js)); the sheet is tested in [projection.spec.js](e2e/projection.spec.js): "each option runs the engine again".
+**On screen** (presentation only; decided December 18, 2026). Portfolio's projection card opens a sheet that runs this rule again with four options: 10, 20 or 30 years; the middle return, 5%, 7% or 10%; the monthly amount in $100 steps, from $100 to $10,000; and a step-up of the monthly amount of 0%, 3% or 5%. It opens on the monthly amount from rule 5, 20 years, 7% and no step-up, and stores nothing chosen. The card and the sheet say each path's return, so the step-up is not read as one. A tap or a drag on its picture chooses a year, and the headline shows that year's middle path with the low and high paths and the money put in. The year chosen and the picture's geometry are in [chart.js](app/js/chart.js) (`yearAt`, `bandPoint`; tests in [chart.test.js](app/test/chart.test.js)); the sheet is tested in [projection.spec.js](e2e/projection.spec.js): "each option runs the engine again".
 
-Tests: "twenty years by default"; "grows at 4%, 7% and 10% a year, compounded monthly"; "put in adds twelve monthly amounts a year; real removes 2.5% inflation a year"; "money still to invest this month is counted from the start, unless the month is done"; "the yearly step-up raises the monthly amount each year"; "only 10, 20 or 30 years and step-ups of 0, 3 or 5% are accepted"; "growth, income, milestones, crash check, fee drag and the value of an extra $100 a month".
+Tests: "twenty years by default"; "grows at 4%, 7% and 10% a year, compounded monthly"; "put in adds twelve monthly amounts a year; real removes 2.5% inflation a year"; "money still to invest this month is counted from the start, unless the month is done"; "the yearly step-up raises the monthly amount each year"; "only 10, 20 or 30 years and step-ups of 0, 3 or 5% are accepted"; "growth, income, milestones, crash check, fee drag and the value of an extra $100 a month"; "a middle return of 5% or 10% moves all three paths, 3 points apart; anything else is 7%"; "projection facts follow the middle return they are given, and are the 7% facts without one".
 
 ## 9. Performance math
 
@@ -385,6 +388,7 @@ Rule changes since the carry-over, each with the date it was decided.
 
 | Decided | Rule | Change |
 | --- | --- | --- |
+| December 18, 2026 | 8. Projection | **Middle return** (B: "is it really only 3-5%? ... i expected more"). The projection sheet may run the middle path at 5%, 7% or 10% a year, with the low and high paths 3 points either side, and every fact follows it. Before: always 4%, 7% and 10%. With no middle return given it is unchanged, so the app's card, the jobs and the oracle parity are the same. The sheet now says each path's return, because the 0%, 3% and 5% step-up of the monthly amount was read as the return. |
 | December 17, 2026 | Display only; 12. Value moves | **Live value** (B). Today and Portfolio show the value, today's move and the gain overall at the owner's live prices that traded after the latest stored close, and say which prices: "Live at 19:13" or "Close on 16 Dec". Today shows the two as tiles; the month's move is behind the value. Live times are on the phone's clock. Before: every figure was at the last stored close, the gain overall was one tap away on Today, and live times were the exchange's clock. No order, dip, alert or summary changes. |
 | December 11, 2026 | 7. Dip watch | **Extra-buy cap.** The suggested extra can no longer take a fund past twice its target weight, and no extra is suggested under $150. Before: no cap. |
 | December 11, 2026 | 7. Dip watch | **Merge with this month's orders.** A fund on this month's order list is no longer hidden; its dip is marked as on the orders. Before: hidden on the screen, shown in the alert. |
