@@ -3,6 +3,17 @@
   "properties": {
     "monthly_usd": { "type": ["number", "string", "null"] },
     "appearance": { "enum": ["dark", "light", "auto"] },
-    "livePricesUrl": { "type": "string", "pattern": "^https://docs\\.google\\.com/spreadsheets/d/e/[A-Za-z0-9_-]+/pub\\?" }
+    "livePricesUrl": { "type": "string", "pattern": "^https://docs\\.google\\.com/spreadsheets/d/e/[A-Za-z0-9_-]+/pub\\?" },
+    "fundDetails": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[A-Z0-9.]{1,12}$" },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "mark": { "type": "string", "pattern": "^[a-z]{2,16}$" },
+          "cost": { "type": "number", "minimum": 0 }
+        }
+      }
+    }
   }
 }

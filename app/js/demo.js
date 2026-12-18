@@ -12,6 +12,8 @@ import { COMMIT } from './build.js';
 
 const HOLIDAYS = /** @type {string[]} */ (calendar.holidays);
 const DAYS = 150;
+/** Trading days of prices before those: with them the record is longer than a year, as the real one is. */
+const EARLIER = 115;
 
 /**
  * The made-up funds: ticker, name, sleeve, target, label, starting price, daily drift, and the fall over the
@@ -69,6 +71,27 @@ function series(dates, start, drift, fall, seed) {
 }
 
 /**
+ * The days before a series, walked back from its first open, so that the series itself stays as it was.
+ * @param {string[]} dates  oldest first
+ * @param {number} end      the open of the day after the last of them
+ * @param {number} drift    average daily change
+ * @param {number} seed
+ * @returns {Array<[string, number, number, string]>} date, open, close, source
+ */
+function before(dates, end, drift, seed) {
+  const random = repeatable(seed);
+  /** @type {Array<[string, number, number, string]>} */
+  const rows = [];
+  let close = end;
+  for (let i = dates.length - 1; i >= 0; i--) {
+    const open = close / (1 + drift + (random() - 0.5) * 0.012);
+    rows.unshift([dates[i], cents(open), cents(close), 'demo']);
+    close = open;
+  }
+  return rows;
+}
+
+/**
  * @param {Date | string | number} now
  * @returns {Record<string, any>} the demo's data files by name, in the same shape as the real ones
  */
@@ -77,14 +100,17 @@ export function demoFiles(now) {
   /** @type {string[]} */
   const dates = [];
   for (let d = asOf; dates.length < DAYS; d = addDays(d, -1)) if (isTradingDay(d, HOLIDAYS)) dates.unshift(d);
+  /** @type {string[]} */
+  const past = [];
+  for (let d = addDays(dates[0], -1); past.length < EARLIER; d = addDays(d, -1)) if (isTradingDay(d, HOLIDAYS)) past.unshift(d);
 
   /** @type {Record<string, Array<[string, number, number, string]>>} */
   const funds = {};
-  FUNDS.forEach(([ticker, , , , , start, drift, fall], i) => { funds[ticker] = series(dates, start, drift, fall, 101 + i); });
-  const spx = series(dates, 5950, 0.0003, 0, 7);
+  FUNDS.forEach(([ticker, , , , , start, drift, fall], i) => { funds[ticker] = [...before(past, start, drift, 301 + i), ...series(dates, start, drift, fall, 101 + i)]; });
+  const spx = [...before(past, 5950, 0.0003, 207), ...series(dates, 5950, 0.0003, 0, 7)];
 
   /** @param {string} ticker @param {number} back trading days before the last close */
-  const closeOn = (ticker, back) => funds[ticker][DAYS - 1 - back];
+  const closeOn = (ticker, back) => funds[ticker][funds[ticker].length - 1 - back];
   /** @type {Array<[string, number, number, string]>} ticker, trading days back, shares, how */
   const bought = [
     ['DEMA', 60, 22, 'filled'], ['DEMB', 60, 25, 'filled'], ['DEMC', 60, 3, 'filled'], ['DEMD', 59, 28, 'manual'], ['DEME', 59, 40, 'filled'],
@@ -102,12 +128,16 @@ export function demoFiles(now) {
     settings: { first_buy_usd: 5000, monthly_usd: 1000, min_order_usd: 200, fee_per_order_usd: 2, buffer_pct: 0.5 },
     holdings: FUNDS.map(([ticker]) => ({ ticker, shares: 0 })),
     buys,
-    prefs: { monthly_usd: null },
+    // each fund's mark and its yearly cost, as made up as the funds are; the last has no cost entered
+    prefs: { monthly_usd: null, fundDetails: {
+      DEMA: { mark: 'globe', cost: 0.12 }, DEMB: { mark: 'house', cost: 0.2 }, DEMC: { mark: 'code', cost: 0.15 },
+      DEMD: { mark: 'drop', cost: 0.35 }, DEME: { mark: 'tree', cost: 0.4 }, DEMF: { mark: 'robot' },
+    } },
     sleeves: [{ key: 'Core', label: 'Wide and home' }, { key: 'Growth', label: 'Software' }, { key: 'Theme', label: 'Ideas' }],
     // alerts are never sent from the demo: the job's state is empty and no phone is subscribed
     alerts: { month: asOf.slice(0, 7), levels: {}, market: null, engineVersion: RULES_VERSION },
     push: { subscription: null, savedAt: ranAt },
-    // each fund's pill color
+    // each fund's color
     badges: { funds: { DEMA: { color: 'blue' }, DEMB: { color: 'indigo' }, DEMC: { color: 'teal' }, DEMD: { color: 'cyan' }, DEME: { color: 'green' }, DEMF: { color: 'violet' } } },
     prices: { asOf, currency: 'USD', funds, spx: { series: spx, record: 6400 }, crossCheck: {} },
     status: {

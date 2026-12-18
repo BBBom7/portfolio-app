@@ -168,21 +168,47 @@ export async function push({ github, repo, store }) {
 }
 
 /**
+ * The settings the phone itself sets: the appearance, and each fund's details (the mark its tile wears and its
+ * yearly cost; B, 18 Dec 2026).
+ * @typedef {{ appearance?: 'dark' | 'light' | 'auto', fundDetails?: Record<string, { mark?: string, cost?: number }> }} PhonePrefs
+ */
+
+/**
  * @param {Store} store
- * @returns {Promise<{ appearance?: string } | null>} the settings chosen on this phone and not yet stored on GitHub
+ * @returns {Promise<PhonePrefs | null>} the settings chosen on this phone and not yet stored on GitHub
  */
 export const readPendingPrefs = async (store) => (await store.get(PENDING_PREFS)) ?? null;
 
 /**
- * A setting chosen on the phone. It waits here until it is written; a later choice replaces an earlier one.
- * Only the appearance is set this way.
- * @param {Store} store
- * @param {{ appearance: 'dark' | 'light' | 'auto' }} change
+ * Settings with a change laid over them. The appearance is replaced. Fund details are merged fund by fund: a fund
+ * the change names takes the change's details whole, and every other fund keeps its own.
+ * @param {Record<string, any>} base
+ * @param {PhonePrefs} change
+ * @returns {Record<string, any>}
  */
-export async function queuePrefs(store, change) {
-  if (Object.keys(change).some((k) => k !== 'appearance') || !('appearance' in change)) throw new Error('prefs: only the appearance is set from the phone');
-  checkFile('prefs', change, 'prefs');
-  await store.set(PENDING_PREFS, { ...(await readPendingPrefs(store)), ...change });
+export function mergePrefs(base, change) {
+  const out = { ...base, ...change };
+  if (change.fundDetails) out.fundDetails = { ...(base.fundDetails ?? {}), ...change.fundDetails };
+  return out;
+}
+
+/** Settings changes run one after another, so two of them can never read the same waiting settings and lose one. */
+let prefsTurn = Promise.resolve();
+
+/**
+ * A setting chosen on the phone. It waits here until it is written; a later choice replaces an earlier one, and a
+ * fund's details replace that fund's earlier ones. Only the appearance and the fund details are set this way.
+ * @param {Store} store
+ * @param {PhonePrefs} change
+ * @returns {Promise<void>}
+ */
+export function queuePrefs(store, change) {
+  const keys = Object.keys(change);
+  if (keys.length === 0 || keys.some((k) => k !== 'appearance' && k !== 'fundDetails')) return Promise.reject(new Error('prefs: only the appearance and the fund details are set from the phone'));
+  try { checkFile('prefs', change, 'prefs'); } catch (e) { return Promise.reject(e); }
+  const run = prefsTurn.then(async () => { await store.set(PENDING_PREFS, mergePrefs((await readPendingPrefs(store)) ?? {}, change)); });
+  prefsTurn = run.catch(() => {});
+  return run;
 }
 
 /**
@@ -209,7 +235,7 @@ export async function pushPrefs({ github, repo, store }) {
 
   let base = /** @type {StoredFile | null} */ ((await store.get('file:prefs')) ?? await fresh());
   for (let attempt = 0; ; attempt++) {
-    const merged = checkFile('prefs', { ...(base?.value ?? {}), ...change }, PREFS);
+    const merged = checkFile('prefs', mergePrefs(base?.value ?? {}, change), PREFS);
     try {
       const { sha } = await github.writeFile(repo, PREFS, formatFile(merged), base?.sha ?? null, 'app: settings');
       await store.set('file:prefs', { etag: null, sha, value: merged });
