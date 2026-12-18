@@ -8,6 +8,13 @@
 import { h } from '../dom.js';
 
 const DIGIT = /\d/;
+/**
+ * A zero-width space, written after each digit that stands alone in its cell. WebKit gives a lone digit its
+ * proportional width and shape, and its tabular ones only when another character follows it in the same text (measured
+ * 18 Dec 2026: "1" alone 25.1 px at 64 px, "1" with this after it 37.7 px, as wide as every other digit). Without it
+ * the iPhone drew each rolling figure looser than the same figure as plain text.
+ */
+const JOIN = '\u200b';
 /** The shape of the figure last drawn in an element: its digits as "d", everything else as itself. */
 const shapes = new WeakMap();
 
@@ -34,8 +41,8 @@ export function roll(el, text, id) {
     digitsEl.replaceChildren(...chars.map((c) => {
       if (!DIGIT.test(c)) return h('span', { text: c });
       return h('span', { class: 'roll-digit' },
-        h('span', { class: 'roll-space', text: '0' }),
-        h('span', { class: 'roll-strip' }, ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => h('span', { text: d }))));
+        h('span', { class: 'roll-space', text: `0${JOIN}` }),
+        h('span', { class: 'roll-strip' }, ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => h('span', { text: `${d}${JOIN}` }))));
     }));
     el.getBoundingClientRect();   // settle the starting place, so the first change slides
   }
