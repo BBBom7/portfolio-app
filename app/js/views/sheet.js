@@ -27,6 +27,17 @@ let serial = 0;
 export const sheets = { host: /** @type {Element | null} */ (null), behind: /** @type {Element | null} */ (null) };
 /** The open sheets' own "close at once" functions. */
 const open = new Set();
+/** The open sheets, the lowest first: each one's layer and what it covers. A figure on a sheet opens a second sheet over it. */
+const stack = /** @type {Array<{ layer: HTMLElement, behind: Element | null }>} */ ([]);
+
+/** Takes a sheet off the stack: the sheet under it, and the page once nothing covers it, can be reached again. @param {HTMLElement} layer */
+function uncover(layer) {
+  const at = stack.findIndex((x) => x.layer === layer);
+  if (at < 0) return;
+  const [gone] = stack.splice(at, 1);
+  stack.at(-1)?.layer.removeAttribute('inert');
+  if (!stack.some((x) => x.behind === gone.behind)) gone.behind?.removeAttribute('inert');
+}
 
 /** Closes every open sheet at once, with no slide: used when the app locks, or leaves the screen under them. */
 export function closeSheets() {
@@ -62,20 +73,20 @@ export function openSheet({ title, content, behind = sheets.behind, host = sheet
   let gone = false;
   const done = () => { if (gone) return; gone = true; open.delete(shut); layer.remove(); if (opener?.isConnected) opener.focus(); onClose?.(); };
   /** At once, with no slide. */
-  const shut = () => { closed = true; document.removeEventListener('keydown', onKey); behind?.removeAttribute('inert'); done(); };
+  const shut = () => { closed = true; document.removeEventListener('keydown', onKey); uncover(layer); done(); };
 
   function close() {
     if (closed) return;
     closed = true;
     document.removeEventListener('keydown', onKey);
-    behind?.removeAttribute('inert');
+    uncover(layer);
     layer.classList.add('closing');
     // With motion switched off there is no slide to wait for.
     if (getComputedStyle(sheet).transitionDuration === '0s') done();
     else { sheet.addEventListener('transitionend', done, { once: true }); setTimeout(done, 400); }
   }
   /** @param {KeyboardEvent} e */
-  function onKey(e) { if (e.key === 'Escape') close(); }
+  function onKey(e) { if (e.key === 'Escape' && stack.at(-1)?.layer === layer) close(); }   // Escape closes the sheet on top
 
   // Pulled by its top, the sheet follows the finger.
   /** @type {{ id: number, y: number, last: number, at: number, vy: number } | null} */
@@ -110,6 +121,8 @@ export function openSheet({ title, content, behind = sheets.behind, host = sheet
 
   document.addEventListener('keydown', onKey);
   behind?.setAttribute('inert', '');
+  stack.at(-1)?.layer.setAttribute('inert', '');
+  stack.push({ layer, behind });
   open.add(shut);
   (host ?? document.body).append(layer);
   layer.getBoundingClientRect();   // settle the starting place below the screen, so the sheet rises
