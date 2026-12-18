@@ -188,3 +188,55 @@ export function columns(rows, { room = 96, label = 22 } = {}) {
     cols: ranked.map((r) => ({ ...r, way: /** @type {'up' | 'down'} */ (r.amount < 0 ? 'down' : 'up'), height: tenth((Math.abs(r.amount) / span) * room) })),
   };
 }
+
+/**
+ * Which point of a line is under a finger: the nearest of `count` points spread evenly from the left edge to
+ * `right` pixels short of the right one, as `gainLine` and `priceLine` place them. A finger off either end reads the
+ * end; `first` is the first point that can be read (the gain line's whole record starts on a point that is no day).
+ *
+ * @param {number} x      the finger's place, in pixels from the line's left edge
+ * @param {number} count  the points on the line
+ * @param {{ width: number, right?: number, first?: number }} box
+ * @returns {number} a place from `first` to `count - 1`; -1 when there is nothing to read
+ */
+export function pointAt(x, count, { width, right = 18, first = 0 }) {
+  if (count < 1 || first > count - 1) return -1;
+  const span = width - right;
+  if (count === 1 || !(span > 0)) return count - 1;
+  return clamp(Math.round(clamp(x / span, 0, 1) * (count - 1)), first, count - 1);
+}
+
+/**
+ * A fund's price line (B, 18 Dec 2026, draft H): its closes over a range, with the dot at its end `right` pixels
+ * short of the right edge, room kept above and below for the "High" and "Low" plates, and the average cost as a level
+ * line when it falls inside the picture (within 3% of the range's own low and high). The average cost's plate is
+ * `plate` wide and is put at the left, the middle or the right, wherever the line stays furthest from it. A range
+ * that ends at or above where it began rises.
+ *
+ * @param {number[]} closes  oldest first
+ * @param {{ width: number, height: number, top?: number, bottom?: number, right?: number, average?: number | null, plate?: number }} box
+ * @returns {{ points: Array<{ x: number, y: number }>, line: string, area: string, end: { x: number, y: number }, rises: boolean, high: number, low: number, average: { y: number, x: number } | null } | null}
+ *   `area`: the line closed along the bottom edge; `average`: the level line's height and its plate's left edge
+ */
+export function priceLine(closes, { width, height, top = 34, bottom = 34, right = 18, average = null, plate = 156 }) {
+  if (closes.length === 0) return null;
+  const low = Math.min(...closes), high = Math.max(...closes);
+  const near = average != null && average > low * 0.97 && average < high * 1.03;
+  const lo = near ? Math.min(low, /** @type {number} */ (average)) : low, hi = near ? Math.max(high, /** @type {number} */ (average)) : high;
+  /** @param {number} v */
+  const yOf = (v) => hundredth(hi === lo ? height / 2 : height - bottom - ((v - lo) / (hi - lo)) * (height - top - bottom));
+  const points = closes.map((v, i) => ({ x: hundredth(closes.length === 1 ? (width - right) : (i / (closes.length - 1)) * (width - right)), y: yOf(v) }));
+  const line = smoothPath(points), end = points[points.length - 1];
+  let level = null;
+  if (near) {
+    const y = yOf(/** @type {number} */ (average));
+    /** How far the line stays from the level line over a plate put at x. @param {number} x0 */
+    const clear = (x0) => Math.min(Infinity, ...points.filter((p) => p.x >= x0 - 8 && p.x <= x0 + plate + 8).map((p) => Math.abs(p.y - y)));
+    const spots = [12, hundredth((width - plate) / 2), hundredth(width - plate - 30)].filter((x) => x >= 0);
+    level = { y, x: spots.reduce((best, x) => (clear(x) > clear(best) ? x : best), spots[0] ?? 0) };
+  }
+  return {
+    points, line, area: `${line}L${end.x} ${height}L${points[0].x} ${height}Z`, end,
+    rises: closes[closes.length - 1] >= closes[0], high, low, average: level,
+  };
+}

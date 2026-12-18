@@ -2,7 +2,7 @@
 // portfolio's value day by day. Made-up figures throughout.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { gauge, targetBar, linePath, bandPaths } from '../js/chart.js';
+import { gauge, targetBar, linePath, bandPaths, pointAt, priceLine } from '../js/chart.js';
 
 const dip = (/** @type {object} */ o) => /** @type {any} */ ({ t1: 12, t2: 20, t3: 30, set_by: '1m', set_drop: 15, level: 1, ...o });
 
@@ -185,4 +185,102 @@ test('with no loss there is nothing under the line; with no gain the line is at 
   const none = columns([{ key: 'A', amount: 0 }]);
   assert.deepEqual([none.up, none.down, none.cols[0].height], [22, 0, 0]);
   assert.deepEqual(columns([]).cols, []);
+});
+
+// ---------- lines read by touch, and a fund's price line (B, 18 Dec 2026, draft H) ----------
+
+test('the day under a finger is the nearest point of the line, which ends 18 pixels short of the right edge', () => {
+  // five points across 418 pixels: at 0, 100, 200, 300 and 400
+  const box = { width: 418 };
+  assert.equal(pointAt(0, 5, box), 0);
+  assert.equal(pointAt(49, 5, box), 0);
+  assert.equal(pointAt(51, 5, box), 1);
+  assert.equal(pointAt(200, 5, box), 2);
+  assert.equal(pointAt(349, 5, box), 3);
+  assert.equal(pointAt(351, 5, box), 4);
+  assert.equal(pointAt(400, 5, box), 4);
+  // a finger past either end reads the end
+  assert.equal(pointAt(-30, 5, box), 0);
+  assert.equal(pointAt(418, 5, box), 4);
+  assert.equal(pointAt(9999, 5, box), 4);
+  // it is the same place gainLine puts the point
+  const series = [1, 2, 3, 4, 5].map((v) => ({ value: 100 + v, putIn: 100 }));
+  const g = gainLine(series, 3, { width: 418, height: 100 });
+  assert.ok(g);
+  g.points.forEach((p, i) => assert.equal(pointAt(p.x, g.points.length, box), i));
+});
+
+test('the whole record\'s first point is no day: a finger there reads the first real day', () => {
+  const box = { width: 418, first: 1 };
+  assert.equal(pointAt(0, 5, box), 1);
+  assert.equal(pointAt(-50, 5, box), 1);
+  assert.equal(pointAt(120, 5, box), 1);
+  assert.equal(pointAt(260, 5, box), 3);
+  assert.equal(pointAt(0, 1, { width: 418, first: 1 }), -1, 'nothing but the point that is no day');
+});
+
+test('one point reads as itself, and no points or no width read as nothing or the end', () => {
+  assert.equal(pointAt(40, 1, { width: 418 }), 0);
+  assert.equal(pointAt(40, 0, { width: 418 }), -1);
+  assert.equal(pointAt(40, 5, { width: 18 }), 4, 'no room: the end');
+  assert.equal(pointAt(40, 5, { width: 100, right: 0 }), 2);
+});
+
+test('a price line runs from its first close to its last, with room for the plates above and below', () => {
+  const g = priceLine([10, 12, 11, 14], { width: 318, height: 196 });
+  assert.ok(g);
+  assert.deepEqual(g.points.map((p) => p.x), [0, 100, 200, 300]);
+  // the low sits 34 pixels above the bottom edge and the high 34 pixels below the top one
+  assert.equal(Math.max(...g.points.map((p) => p.y)), 196 - 34);
+  assert.equal(Math.min(...g.points.map((p) => p.y)), 34);
+  assert.deepEqual(g.end, g.points[3]);
+  assert.deepEqual([g.low, g.high, g.rises], [10, 14, true]);
+  assert.ok(g.line.startsWith('M0 162C'));
+  assert.ok(g.area.endsWith('L300 196L0 196Z'), 'the area is closed along the bottom edge');
+  assert.equal(g.average, null, 'no average cost given');
+});
+
+test('a range that ends below where it began falls; one that ends level rises', () => {
+  assert.equal(priceLine([10, 12, 9], { width: 318, height: 196 })?.rises, false);
+  assert.equal(priceLine([10, 12, 10], { width: 318, height: 196 })?.rises, true);
+  assert.equal(priceLine([10], { width: 318, height: 196 })?.rises, true);
+});
+
+test('the average cost is a level line when it falls inside the picture, on the picture\'s own scale', () => {
+  const inside = priceLine([100, 110, 120], { width: 318, height: 196, average: 105 });
+  assert.equal(inside?.average?.y, 196 - 34 - (5 / 20) * (196 - 68));
+  // just under the low, or just over the high: within 3%, the scale widens to hold it
+  const under = priceLine([100, 110, 120], { width: 318, height: 196, average: 98 });
+  assert.equal(under?.average?.y, 196 - 34, 'the average cost is now the lowest thing drawn');
+  assert.equal(under?.points[0].y, Math.round((196 - 34 - (2 / 22) * (196 - 68)) * 100) / 100);
+  const over = priceLine([100, 110, 120], { width: 318, height: 196, average: 123 });
+  assert.equal(over?.average?.y, 34);
+  // further off it is left out, and the line keeps the whole picture
+  for (const far of [96, 124, 50, 500]) {
+    const g = priceLine([100, 110, 120], { width: 318, height: 196, average: far });
+    assert.equal(g?.average, null, String(far));
+    assert.equal(g?.points[0].y, 196 - 34);
+  }
+});
+
+test('the average cost\'s plate is put where the line stays furthest from it: left, middle or right', () => {
+  const box = { width: 393, height: 196, plate: 150 }, spots = [12, (393 - 150) / 2, 393 - 150 - 30];
+  // the line crosses the average cost on the left and ends far above it: the plate goes right
+  const closes = Array.from({ length: 40 }, (_, i) => 100 + i);
+  assert.equal(priceLine(closes, { ...box, average: 102 })?.average?.x, spots[2]);
+  // it starts far above the average cost and comes down to it: the plate goes left
+  assert.equal(priceLine([...closes].reverse(), { ...box, average: 102 })?.average?.x, spots[0]);
+  // far from it at both ends and near it in the middle: an end, never the middle
+  const dip = Array.from({ length: 41 }, (_, i) => 100 + Math.abs(i - 20));
+  assert.notEqual(priceLine(dip, { ...box, average: 100.5 })?.average?.x, spots[1]);
+  // near it at both ends and far in the middle: the middle
+  const peak = Array.from({ length: 41 }, (_, i) => 120 - Math.abs(i - 20));
+  assert.equal(priceLine(peak, { ...box, average: 100.5 })?.average?.x, spots[1]);
+});
+
+test('one close is a dot at the line\'s end, a flat record a level line, and no closes draw nothing', () => {
+  const one = priceLine([42], { width: 318, height: 196 });
+  assert.deepEqual(one?.points, [{ x: 300, y: 98 }]);
+  assert.deepEqual(priceLine([42, 42, 42], { width: 318, height: 196 })?.points.map((p) => p.y), [98, 98, 98]);
+  assert.equal(priceLine([], { width: 318, height: 196 }), null);
 });

@@ -27,8 +27,22 @@ export const RANGES = /** @type {Array<[string, number, number]>} */ ([['1M', 31
  * @returns {number | null}      in percent; null when that day has no stored open
  */
 export function rangeChange(rows, days, holidays) {
+  return rangeReading(rows, days, holidays)?.change ?? null;
+}
+
+/**
+ * What a range's change by rule 9 is measured between: the latest close, and the open of the trading day nearest
+ * `days` calendar days back, with that day's date. A fund's page shows these behind each period's change.
+ * @param {PriceRow[]} rows      every stored close, oldest first
+ * @param {number} days
+ * @param {string[]} holidays    the weekdays with no session
+ * @returns {{ from: string, open: number, to: string, close: number, change: number } | null}  null when that day has no stored open
+ */
+export function rangeReading(rows, days, holidays) {
   const bars = rows.map(([date, open, close]) => ({ date, open, close }));
-  return periodChange(bars, { days, holidays }).nearest?.change ?? null;
+  const p = periodChange(bars, { days, holidays }), near = p.nearest;
+  if (!near || near.open == null || near.change == null || p.latest_date == null || p.latest_close == null) return null;
+  return { from: near.date, open: near.open, to: p.latest_date, close: p.latest_close, change: near.change };
 }
 
 /**
