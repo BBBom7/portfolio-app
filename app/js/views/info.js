@@ -104,7 +104,7 @@ export function infoView(f, actions) {
       !f.standalone && navRow('Add to Home Screen', () => actions.showInstall(), { id: 'install' })),
     (f.monthly != null || f.token) && h('dl', { class: 'fact-group', 'data-group': 'monthly' },
       f.monthly != null && fact('Monthly amount', usd(f.monthly, 0), 'monthly'),
-      f.token && fact('Token age', `${f.token.ageDays} days. Expires about ${day(f.token.expiresOn)}.`, 'token-age')),
+      f.token && fact('Token age', `${f.token.ageDays} days. Expires about ${day(f.token.expiresOn).replace(/ /g, '\u00a0')}.`, 'token-age')),
 
     h('h3', { text: 'Alerts' }),
     h('ul', { class: 'row-group' },

@@ -821,7 +821,7 @@ button.card-action { border-color: var(--card-action); border-radius: var(--r-bu
 .shell [data-view="info"] .nav-row { min-height: 48px; font-size: 15px; font-weight: 500; }
 .shell [data-view="info"] .nav-row .row-value { font-size: 14px; font-weight: 400; }
 .shell [data-view="info"] .fact-group { padding: 10px 18px; }
-.shell [data-view="info"] .fact-group .fact { min-height: 0; padding: 8px 0; font-size: 14px; }
+.shell [data-view="info"] .fact-group .fact { align-items: baseline; min-height: 0; padding: 8px 0; font-size: 14px; }
 .shell [data-view="info"] .fact-group .fact + .fact { border-top: 0; }
 .shell [data-view="info"] .fact-group dt { color: var(--text-2); }
 .shell [data-view="info"] .fact-group dd { font-weight: 500; color: var(--text); }
@@ -836,3 +836,7 @@ button.card-action { border-color: var(--card-action); border-radius: var(--r-bu
 /* A dip's head on one line, as drawn: the tile, the ticker, the fund's name, and its level at the right. */
 .dip-full > .fund-id .fund-names { display: flex; align-items: baseline; gap: var(--space-2); }
 .dip-full > .fund-id .fund-label { font-size: 15px; }
+/* On the narrowest phones six amounts with cents share the line over the columns: a size smaller, so they keep apart. */
+@media (max-width: 380px) {
+  .col-amount { font-size: 12px; }
+}
