@@ -87,3 +87,104 @@ export function bandPaths(rows, { width, height, pad = 2 }) {
   const back = [...low.points].reverse().map((p) => `L${p.x} ${p.y}`).join('');
   return { max, band: `${high.line}${back}Z`, mid: linePath(rows.map((r) => r.mid), box).line, putIn: linePath(rows.map((r) => r.put_in), box).line };
 }
+
+/**
+ * A smooth line through points that never overshoots a step between two of them (a monotone cubic), so a flat
+ * stretch stays flat and a peak is never drawn higher than its own close.
+ *
+ * @param {Array<{ x: number, y: number }>} p  left to right
+ * @returns {string} the path
+ */
+export function smoothPath(p) {
+  const n = p.length;
+  if (n < 3) return p.map((q, i) => `${i ? 'L' : 'M'}${q.x} ${q.y}`).join('');
+  /** @type {number[]} */
+  const dx = [], slope = [];
+  for (let i = 0; i < n - 1; i++) { dx.push(p[i + 1].x - p[i].x); slope.push((p[i + 1].y - p[i].y) / dx[i]); }
+  const t = [slope[0]];
+  for (let i = 1; i < n - 1; i++) t.push(slope[i - 1] * slope[i] <= 0 ? 0 : (slope[i - 1] + slope[i]) / 2);
+  t.push(slope[n - 2]);
+  for (let i = 0; i < n - 1; i++) {
+    if (slope[i] === 0) { t[i] = 0; t[i + 1] = 0; continue; }
+    const a = t[i] / slope[i], b = t[i + 1] / slope[i], sum = a * a + b * b;
+    if (sum > 9) { const k = 3 / Math.sqrt(sum); t[i] = k * a * slope[i]; t[i + 1] = k * b * slope[i]; }
+  }
+  let d = `M${p[0].x} ${p[0].y}`;
+  for (let i = 0; i < n - 1; i++) {
+    const third = dx[i] / 3;
+    d += `C${hundredth(p[i].x + third)} ${hundredth(p[i].y + t[i] * third)} ${hundredth(p[i + 1].x - third)} ${hundredth(p[i + 1].y - t[i + 1] * third)} ${p[i + 1].x} ${p[i + 1].y}`;
+  }
+  return d;
+}
+
+/** The gain line's ranges: how many closes each counts back from the last one. The last is the whole record. */
+export const GAIN_RANGES = /** @type {Array<[string, number]>} */ ([['1W', 5], ['1M', 22], ['3M', 66], ['All', Infinity]]);
+
+/**
+ * The ranges to offer for a record of `days` closes. A range as long as the record, or longer, is not offered: "All"
+ * is that range. One range left is no choice, so then none is offered.
+ *
+ * @param {number} days
+ * @returns {string[]}
+ */
+export function gainRanges(days) {
+  const fit = GAIN_RANGES.filter(([, back]) => back === Infinity || back < days - 1).map(([name]) => name);
+  return fit.length > 1 ? fit : [];
+}
+
+/**
+ * The gain line (B, 18 Dec 2026): the value less the money put in, close by close, against a level line at nothing
+ * gained. Above that line is a gain, below it a loss. The whole record starts from nothing held, so its move is the
+ * overall gain; a shorter range starts on the close `back` closes before the last, and its move is rule 12's own: the
+ * change in value less what was paid in since that close. Nothing here is a new figure: each is a difference of two
+ * the engine's value series already holds.
+ *
+ * @param {Array<{ value: number, putIn: number }>} series  the engine's value series, oldest first
+ * @param {number} back  closes to count back from the last; Infinity for the whole record
+ * @param {{ width: number, height: number, top?: number, bottom?: number, right?: number }} box  `right` is kept
+ *   clear for the dot at the line's end
+ * @returns {{ whole: boolean, first: number, move: number, points: Array<{ x: number, y: number }>, line: string, shape: string, zero: number, end: { x: number, y: number }, ends: 'gain' | 'loss', label: { x: number, y: number } } | null}
+ *   `first`: the place in the series of the close the range starts on; `shape`: the line closed along the level
+ *   line; `zero`: the level line's height; `label`: where the level line is named, on its empty side
+ */
+export function gainLine(series, back, { width, height, top = 18, bottom = 18, right = 18 }) {
+  if (series.length === 0) return null;
+  const whole = !(back + 1 < series.length);
+  const rows = whole ? [{ value: 0, putIn: 0 }, ...series] : series.slice(-(back + 1));
+  const start = rows[0], last = rows[rows.length - 1];
+  const gains = rows.map((r) => r.value - r.putIn);
+  const lo = Math.min(0, ...gains), hi = Math.max(0, ...gains);
+  /** @param {number} v */
+  const yOf = (v) => hundredth(hi === lo ? height / 2 : height - bottom - ((v - lo) / (hi - lo)) * (height - top - bottom));
+  const points = gains.map((v, i) => ({ x: hundredth((i / (rows.length - 1)) * (width - right)), y: yOf(v) }));
+  const line = smoothPath(points), end = points[points.length - 1], zero = yOf(0);
+  const far = gains.reduce((best, v, i) => (Math.abs(v) > Math.abs(gains[best]) ? i : best), 0);
+  return {
+    whole, first: whole ? 0 : series.length - rows.length,
+    move: (last.value - start.value) - (last.putIn - start.putIn),
+    points, line, shape: `${line}L${end.x} ${zero}L0 ${zero}Z`, zero, end,
+    ends: gains[gains.length - 1] < 0 ? 'loss' : 'gain',
+    label: { x: clamp(points[far].x, 38, width - 38), y: gains[far] > 0 ? zero + 17 : zero - 8 },
+  };
+}
+
+/**
+ * "Gain by fund" as columns (B, 18 Dec 2026): one for each fund, up for a gain and down for a loss, from the best to
+ * the worst. The tallest gain and the deepest loss share `room`, so every column is to one scale; `label` is the
+ * room kept at a column's free end for its amount. Funds with the same amount keep the order they came in.
+ *
+ * @template {{ amount: number }} T
+ * @param {T[]} rows
+ * @param {{ room?: number, label?: number }} [o]
+ * @returns {{ up: number, down: number, top: number, deep: number, cols: Array<T & { way: 'up' | 'down', height: number }> }}
+ *   `up` and `down`: the height above and below the line the columns stand on, labels included; `top` and `deep`:
+ *   the largest gain and the largest loss
+ */
+export function columns(rows, { room = 96, label = 22 } = {}) {
+  const ranked = [...rows].sort((a, b) => b.amount - a.amount);
+  const top = Math.max(0, ...ranked.map((r) => r.amount)), deep = Math.max(0, ...ranked.map((r) => -r.amount)), span = top + deep || 1;
+  return {
+    up: tenth((top / span) * room + label), down: deep > 0 ? tenth((deep / span) * room + label) : 0, top, deep,
+    cols: ranked.map((r) => ({ ...r, way: /** @type {'up' | 'down'} */ (r.amount < 0 ? 'down' : 'up'), height: tenth((Math.abs(r.amount) / span) * room) })),
+  };
+}

@@ -73,3 +73,116 @@ test('the projection band: low to high as one closed shape, the middle and the m
   assert.equal(b.band, 'M0 100L100 0L100 75L0 100Z');
   assert.deepEqual(bandPaths([], { width: 100, height: 100, pad: 0 }), { max: 0, band: '', mid: '', putIn: '' });
 });
+
+// The gain line and the columns (B, 18 Dec 2026). Made-up figures.
+const { smoothPath, gainRanges, gainLine, columns, GAIN_RANGES } = await import('../js/chart.js');
+
+test('a smooth line passes through every point, keeps a flat stretch flat, and two points are a straight line', () => {
+  assert.equal(smoothPath([{ x: 0, y: 5 }, { x: 10, y: 9 }]), 'M0 5L10 9');
+  assert.equal(smoothPath([]), '');
+  const d = smoothPath([{ x: 0, y: 10 }, { x: 10, y: 10 }, { x: 20, y: 0 }, { x: 30, y: 4 }]);
+  assert.match(d, /^M0 10C/);
+  for (const at of ['10 10', '20 0', '30 4']) assert.ok(d.includes(` ${at}`), `the line misses ${at}`);
+  // the flat first step: both handles stay on its own height, so nothing dips below or rises above it
+  assert.ok(d.startsWith('M0 10C3.33 10 6.67 10 10 10'), d);
+  // a peak is a turning point: the handles on both sides of it are level with it
+  const peak = smoothPath([{ x: 0, y: 10 }, { x: 10, y: 2 }, { x: 20, y: 10 }]);
+  assert.ok(peak.includes('6.67 2 10 2C13.33 2'), peak);
+});
+
+test('a range as long as the record is not offered, and one range alone is no choice', () => {
+  assert.deepEqual(GAIN_RANGES.map((r) => r[0]), ['1W', '1M', '3M', 'All']);
+  assert.deepEqual(gainRanges(150), ['1W', '1M', '3M', 'All']);
+  assert.deepEqual(gainRanges(68), ['1W', '1M', '3M', 'All']);
+  assert.deepEqual(gainRanges(67), ['1W', '1M', 'All']);   // 66 closes back would be the whole record
+  assert.deepEqual(gainRanges(23), ['1W', 'All']);
+  assert.deepEqual(gainRanges(7), ['1W', 'All']);
+  assert.deepEqual(gainRanges(6), []);                     // the first week: "All" alone is not a choice
+  assert.deepEqual(gainRanges(1), []);
+});
+
+const SERIES = [
+  { value: 1000, putIn: 1000 }, { value: 1010, putIn: 1000 }, { value: 990, putIn: 1000 }, { value: 2020, putIn: 2000 },
+  { value: 2050, putIn: 2000 }, { value: 2030, putIn: 2000 }, { value: 2985, putIn: 3000 }, { value: 2990, putIn: 3000 },
+];
+
+test('the whole record starts from nothing held, so its move is the overall gain', () => {
+  const g = gainLine(SERIES, Infinity, { width: 318, height: 112 });
+  assert.ok(g);
+  assert.equal(g.whole, true);
+  assert.equal(g.first, 0);
+  assert.equal(g.move, 2990 - 3000);
+  assert.equal(g.points.length, SERIES.length + 1);
+  assert.deepEqual(g.points[0], { x: 0, y: g.zero });           // nothing held: on the level line
+  assert.equal(g.end.x, 300);                                    // 18 kept clear for the end dot
+  assert.equal(g.ends, 'loss');
+  // the highest gain (+50) is on the top edge, the deepest loss (−15) on the bottom one
+  assert.equal(Math.min(...g.points.map((p) => p.y)), 18);
+  assert.equal(Math.max(...g.points.map((p) => p.y)), 112 - 18);
+  assert.equal(g.points[5].y, 18);
+  assert.equal(g.points[7].y, 94);
+  assert.ok(g.zero > 18 && g.zero < 94);
+  assert.ok(g.shape.startsWith(g.line) && g.shape.endsWith(`L300 ${g.zero}L0 ${g.zero}Z`));
+});
+
+test('a shorter range starts on the close that many closes back; its move is the change in value less what was paid in since', () => {
+  const g = gainLine(SERIES, 5, { width: 318, height: 112 });
+  assert.ok(g);
+  assert.equal(g.whole, false);
+  assert.equal(g.first, 2);
+  assert.equal(g.points.length, 6);
+  // 2,990 − 990 in value, of which 2,000 was paid in: +0
+  assert.equal(g.move, (2990 - 990) - (3000 - 1000));
+  // the same figure as the gain at the end less the gain at the start
+  assert.equal(g.move, (2990 - 3000) - (990 - 1000));
+  // a range as long as the record is the whole record
+  assert.equal(gainLine(SERIES, 7, { width: 318, height: 112 })?.whole, true);
+  assert.equal(gainLine(SERIES, 6, { width: 318, height: 112 })?.whole, false);
+});
+
+test('the level line is named on its empty side, where the line is farthest from it, and kept inside the plot', () => {
+  const up = gainLine([{ value: 100, putIn: 100 }, { value: 140, putIn: 100 }, { value: 120, putIn: 100 }], Infinity, { width: 318, height: 112 });
+  assert.ok(up);
+  assert.equal(up.ends, 'gain');
+  assert.equal(up.zero, 94);                       // never below the level line: it is the bottom edge
+  assert.deepEqual(up.label, { x: 200, y: 94 + 17 });   // farthest at the second close; the name goes under the line
+  const down = gainLine([{ value: 60, putIn: 100 }, { value: 90, putIn: 100 }], Infinity, { width: 318, height: 112 });
+  assert.ok(down);
+  assert.equal(down.zero, 18);
+  assert.deepEqual(down.label, { x: 150, y: 18 - 8 });  // over the line, above the deepest loss
+  const edge = gainLine([{ value: 100, putIn: 100 }, { value: 101, putIn: 100 }, { value: 190, putIn: 100 }], Infinity, { width: 318, height: 112 });
+  assert.equal(edge?.label.x, 318 - 38);
+});
+
+test('a record with nothing gained or lost is a level line through the middle; an empty one draws nothing', () => {
+  const flat = gainLine([{ value: 100, putIn: 100 }, { value: 100, putIn: 100 }], Infinity, { width: 100, height: 60 });
+  assert.equal(flat?.zero, 30);
+  assert.deepEqual(flat?.points.map((p) => p.y), [30, 30, 30]);
+  assert.equal(flat?.move, 0);
+  assert.equal(gainLine([], Infinity, { width: 100, height: 60 }), null);
+});
+
+test('columns run from the best fund to the worst, to one scale: the tallest gain and the deepest loss share the room', () => {
+  const c = columns([{ key: 'A', amount: -20 }, { key: 'B', amount: 60 }, { key: 'C', amount: 0 }, { key: 'D', amount: 30 }]);
+  assert.deepEqual(c.cols.map((x) => x.key), ['B', 'D', 'C', 'A']);
+  assert.deepEqual(c.cols.map((x) => x.way), ['up', 'up', 'up', 'down']);
+  assert.deepEqual(c.cols.map((x) => x.height), [72, 36, 0, 24]);   // 96 shared by 60 up and 20 down
+  assert.equal(c.up, 72 + 22);
+  assert.equal(c.down, 24 + 22);
+  assert.equal(c.top, 60);
+  assert.equal(c.deep, 20);
+});
+
+test('with no loss there is nothing under the line; with no gain the line is at the top; equal funds keep their order', () => {
+  const gains = columns([{ key: 'A', amount: 5 }, { key: 'B', amount: 10 }]);
+  assert.equal(gains.down, 0);
+  assert.equal(gains.up, 96 + 22);
+  const losses = columns([{ key: 'A', amount: -5 }, { key: 'B', amount: -10 }], { room: 50, label: 20 });
+  assert.equal(losses.up, 20);
+  assert.equal(losses.down, 70);
+  assert.deepEqual(losses.cols.map((x) => x.height), [25, 50]);
+  assert.deepEqual(columns([{ key: 'A', amount: 1 }, { key: 'B', amount: 1 }, { key: 'C', amount: 1 }]).cols.map((x) => x.key), ['A', 'B', 'C']);
+  const none = columns([{ key: 'A', amount: 0 }]);
+  assert.deepEqual([none.up, none.down, none.cols[0].height], [22, 0, 0]);
+  assert.deepEqual(columns([]).cols, []);
+});
