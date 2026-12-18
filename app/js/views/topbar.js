@@ -1,7 +1,7 @@
 /**
  * The top bar (B, 18 Dec 2026, draft H): the controls that float over the page as it scrolls, each a pane of frosted
  * glass. On Today the buying notice sits at the right, and once the headline has passed out of sight the overall gain
- * takes the left, where the name was. On a fund's page a back button sits at the left, joined by the fund's tile,
+ * takes the left, where the name was; on Portfolio the value does the same. On a fund's page a back button sits at the left, joined by the fund's tile,
  * ticker and price once its own headline has gone, and "Add Purchase" sits at the right, folding to its plus. The
  * name itself is part of the page and leaves with it, so no lettering ever crosses the page's own.
  *
@@ -43,6 +43,17 @@ export function noticePill(notice, onOpen) {
 export function gainCapsule(gain, onOpen) {
   return glass('button', { type: 'button', class: 'bar-pin', 'data-pin': 'gain', 'aria-haspopup': 'dialog', 'aria-label': `Overall: ${gain.text}`, tabindex: '-1', onclick: (/** @type {Event} */ e) => onOpen(/** @type {HTMLElement} */ (e.currentTarget)) },
     h('span', null, h('b', { class: gain.tone, 'data-pin-figure': '', text: gain.text }), h('small', { text: 'Overall' })));
+}
+
+/**
+ * The portfolio's value, pinned at the left of Portfolio's bar once the value has passed out of sight. It opens what
+ * the value opens.
+ * @param {string} value  whole dollars
+ * @param {(opener: HTMLElement) => void} onOpen
+ */
+export function valueCapsule(value, onOpen) {
+  return glass('button', { type: 'button', class: 'bar-pin', 'data-pin': 'value', 'aria-haspopup': 'dialog', 'aria-label': `Portfolio value: ${value}`, tabindex: '-1', onclick: (/** @type {Event} */ e) => onOpen(/** @type {HTMLElement} */ (e.currentTarget)) },
+    h('span', null, h('b', { 'data-pin-figure': '', text: value }), h('small', { text: 'Portfolio value' })));
 }
 
 /** The back button of a fund's page. @param {() => void} onBack */

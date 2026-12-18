@@ -14,7 +14,7 @@ import { figure } from './figure.js';
 import { roll } from './roll.js';
 import { arrow, icon } from './icons.js';
 import { gainChart, VALUE_LINE_DAYS } from './charts.js';
-import { familyRows, familyName, familyVars } from './families.js';
+import { familyRows, familyName, familyVars, mixParts, mixLines } from './families.js';
 import { gapText, gapSide } from './bars.js';
 import { columns } from '../chart.js';
 import { priceNow } from '../prices.js';
@@ -289,7 +289,7 @@ export function todayView({ result, asOf, holidays, now, figures, livePrices = {
   function show(held) {
     const fig = /** @type {LiveView} */ (figures);
     const g = held ? held.gain : gain, pct = held ? held.gainPct : fig.gainPct;
-    label.textContent = owned.length === 0 ? 'Portfolio value' : held ? `Overall, at the ${dayShort(held.date)} close` : `${gain == null ? 'Portfolio value' : 'Overall'}, ${at}`;
+    label.textContent = owned.length === 0 ? 'First buy' : held ? `Overall, at the ${dayShort(held.date)} close` : `${gain == null ? 'Portfolio value' : 'Overall'}, ${at}`;
     roll(value, usd(held ? held.value : fig.value, 0), 'value');   // whole dollars; the sheet behind the figure has the cents
     if (g != null) {
       const words = moneyWords(g);
@@ -313,10 +313,13 @@ export function todayView({ result, asOf, holidays, now, figures, livePrices = {
     view.toggleAttribute('data-touch', held !== null);
   }
 
-  const hero = h('div', { class: 'hero ink-card', 'data-hero': '' },
+  // Nothing bought yet (Q5, B, 18 Dec 2026: draft G's "First buy"): buying is the one thing to say, so the headline is
+  // the first month's amount, with its orders, the target mix, and the one button that opens them.
+  const first = owned.length === 0 ? firstBuy(result, families, holidays, onOrders) : null;
+  const hero = h('div', { class: 'hero ink-card', 'data-hero': '', 'data-first-buy': first ? '' : null },
     h('span', { class: 'aura', 'aria-hidden': 'true' }),
     label,
-    gain == null ? valueFigure : h('div', { class: 'lead-slot', 'data-pin-after': '' }, leadFigure),
+    first ?? (gain == null ? valueFigure : h('div', { class: 'lead-slot', 'data-pin-after': '' }, leadFigure)),
     gain != null && h('p', { class: 'lead-line', 'data-lead-line': '' }, leadPct, leadRest),
     (gain != null || moveFigure) && h('dl', { class: 'pair' },
       gain != null && h('div', null, h('dt', { text: 'Portfolio value' }), h('dd', null, valueFigure)),
@@ -329,7 +332,8 @@ export function todayView({ result, asOf, holidays, now, figures, livePrices = {
     }));
   show(null);
 
-  // Gain by fund: one column a fund, overall in dollars or the move on the last close in percent.
+  // Gain by fund: one column a fund, overall in dollars or the move on the last close in percent. Every amount stands on
+  // one line over the columns (B, 18 Dec 2026: at a column's free end they sat at six heights).
   const funds = owned.map((f) => {
     const p = result.positions.find((x) => x.ticker === f.ticker);
     return { f, p, overall: f.gain, day: priceNow({ rows: prices?.funds[f.ticker] ?? [], live: prices?.live[f.ticker], after: asOf })?.change ?? null };
@@ -361,8 +365,9 @@ export function todayView({ result, asOf, holidays, now, figures, livePrices = {
           type: 'button', class: 'col', 'aria-label': `${r.p?.label ?? r.f.ticker}, ${words(r.amount)}`, vars: { '--up': `${c.up}px`, '--down': `${c.down}px` },
           onclick: () => onFund(r.f.ticker),
         },
-        h('span', { class: 'col-up' }, r.way === 'up' && [amount, bar]),
-        h('span', { class: 'col-down' }, r.way === 'down' && [bar, amount]),
+        amount,
+        h('span', { class: 'col-up' }, r.way === 'up' && bar),
+        h('span', { class: 'col-down' }, r.way === 'down' && bar),
         tile(r.f.ticker, 36),
         h('small', { class: 'col-ticker', 'data-ticker': r.f.ticker, text: r.f.ticker })));
     }));
@@ -379,11 +384,7 @@ export function todayView({ result, asOf, holidays, now, figures, livePrices = {
   const go = () => h('span', { class: 'go' }, icon('chevron', 20));
   const mix = summary.total > 0 ? familyRows(result, families, asOf).rows : [];
   const furthest = mix.reduce((best, r) => (r.gapUsd != null && (best == null || r.gapUsd > /** @type {number} */ (best.gapUsd)) ? r : best), /** @type {(typeof mix)[number] | null} */ (null));
-  const d = owned.length === 0 ? decide(action, result.buy_plan, result.order_total[0], holidays) : null;
   const rows = [
-    // nothing owned yet: the first purchase is the one thing to do, so it is a row of its own (the first-run screen is a later phase's)
-    d?.buy && h('button', { type: 'button', class: 'row', 'data-row': 'orders', 'aria-haspopup': 'dialog', onclick: (/** @type {Event} */ e) => onOrders(/** @type {HTMLElement} */ (e.currentTarget)) },
-      h('span', null, h('b', { text: d.decision }), h('small', { text: d.detail })), go()),
     // with nothing owned a dip suggests no extra, so its row would be one more thing beside the first purchase
     owned.length > 0 && result.dips.length > 0 && h('a', { class: 'row', href: '#dips', 'data-row': 'dips' },
       h('span', null, h('b', { text: `${result.dips.length} ${result.dips.length === 1 ? 'dip' : 'dips'} open` }), h('small', { text: list(result.dips.map((x) => x.ticker)) })),
@@ -395,4 +396,34 @@ export function todayView({ result, asOf, holidays, now, figures, livePrices = {
 
   view.append(...[hero, byFund, live, rows.length > 0 && h('section', { class: 'go-rows' }, rows)].filter((n) => n instanceof Node));
   return view;
+}
+
+/**
+ * The first buy, on Today while nothing is bought (Q5, B, 18 Dec 2026; draft G): the month's amount as the headline,
+ * which opens its orders; how many orders the plan's targets set; the target mix; and "See Orders", brass while the
+ * buying window is open, as brass marks only that.
+ * @param {Result} result
+ * @param {SleeveLabel[] | null | undefined} families
+ * @param {string[]} holidays
+ * @param {(opener: HTMLElement) => void} onOrders
+ * @returns {Node[]}
+ */
+function firstBuy(result, families, holidays, onOrders) {
+  const action = result.action[0], orders = result.buy_plan, total = result.order_total[0];
+  const amount = Number(action.amount_usd) || Number(total?.amount) || 0, open = buyNotice(action, holidays).open;
+  const lead = figure(h('span', { class: 'lead-figure', 'data-first-amount': '', vars: { '--chars': String(usd(amount, 0).length) }, text: usd(amount, 0) }), () => ({
+    title: 'First buy',
+    inputs: [
+      ...orders.map((o) => /** @type {[string, string]} */ ([`${o.ticker}: ${shares(o.shares)} \u00d7 ${usd(o.limit)}`, usd(o.cost)])),
+      total && ['Orders', usd(total.spend)], total && ['Fees', usd(total.fees)], total && ['Left over', usd(total.left)], ['This month', usd(amount)],
+    ],
+    note: 'Each order goes to a fund by the plan\u2019s targets, at a limit from the latest close.',
+    rule: 'orders',
+  }), { id: 'first-buy', class: 'lead-button', label: `First buy: ${usd(amount, 0)}` });
+  return [
+    h('div', { class: 'lead-slot' }, lead),
+    h('p', { class: 'lead-line', 'data-lead-line': '', text: orders.length > 0 ? `${orders.length} ${orders.length === 1 ? 'order' : 'orders'}, set by the plan\u2019s targets` : NO_ORDER }),
+    h('div', { class: 'mix' }, mixLines(mixParts(result, families), false)),
+    h('button', { type: 'button', class: open ? 'primary first-orders' : 'quiet-button first-orders', 'data-row': 'orders', 'aria-haspopup': 'dialog', text: 'See Orders', onclick: (/** @type {Event} */ e) => onOrders(/** @type {HTMLElement} */ (e.currentTarget)) }),
+  ];
 }

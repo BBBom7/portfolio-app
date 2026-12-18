@@ -4,12 +4,13 @@ import { h } from '/portfolio-app/app/js/dom.js';
 import { demoFiles } from '/portfolio-app/app/js/demo.js';
 import { compute, HOLIDAYS } from '/portfolio-app/app/js/model.js';
 import { valueSeries } from '/portfolio-app/engine/moves.js';
-import { usd, day } from '/portfolio-app/app/js/format.js';
+import { usd } from '/portfolio-app/app/js/format.js';
 import { dayMarks } from '/portfolio-app/app/js/views/daymarks.js';
 import { dipSteps, stepsLine } from '/portfolio-app/app/js/views/gauge.js';
 import { barScale } from '/portfolio-app/app/js/views/bars.js';
 import { fundCard } from '/portfolio-app/app/js/views/families.js';
-import { gainChart, valueLine, projectionBand, chartSpan } from '/portfolio-app/app/js/views/charts.js';
+import { gainChart } from '/portfolio-app/app/js/views/charts.js';
+import { projectionCard } from '/portfolio-app/app/js/views/projection.js';
 import { roll } from '/portfolio-app/app/js/views/roll.js';
 import { tabBar } from '/portfolio-app/app/js/views/tabbar.js';
 import { openSheet } from '/portfolio-app/app/js/views/sheet.js';
@@ -95,8 +96,7 @@ document.getElementById('cases')?.append(
   kase('gain-line-short', gainChart({ points: series.points.slice(0, 6) })),
   kase('steps', ...result.dips.map((d) => h('div', { class: 'card', 'data-steps-for': d.ticker }, dipSteps(d), h('p', { class: 'steps-line', text: stepsLine(d) })))),
   kase('targets', h('ul', { class: 'fund-list' }, result.positions.map((p) => fundCard({ p, tile: tileOf(p.ticker, 40), scale, onOpen: () => { opened.push(p.ticker); } })))),
-  kase('value-line', valueLine(series, 'Portfolio value since the first purchase, with a mark on each purchase'), chartSpan(day(series.points[0]?.date), day(series.points.at(-1)?.date))),
-  kase('projection', projectionBand(result.projection, 'Projected value over 20 years: a band from the low to the high outcome around the middle one')),
+  kase('projection', projectionCard(result)),
   // every tile the demo has, one for a fund the data gives no color and no mark, the same tiles as they sit on an ink
   // card, each size a tile is drawn at, and every mark of the set
   kase('tiles', h('div', { class: 'tile-sheet' }, [...Object.keys(files.badges.funds), 'NEWF'].map((t) => fundId(tileOf(t), t, files.plan.find((/** @type {{ ticker: string }} */ p) => p.ticker === t)?.label))),

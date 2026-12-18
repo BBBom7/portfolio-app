@@ -129,8 +129,14 @@ test.describe('the top bar', () => {
     /** Every element on the page that is drawn and blurs what is behind it. */
     const glassy = () => page.evaluate(() => [...document.querySelectorAll('*')].filter((n) => { const s = getComputedStyle(n), b = s.backdropFilter || /** @type {any} */ (s).webkitBackdropFilter; return b && b !== 'none' && n.getClientRects().length > 0; }).map((n) => String(n.className)).sort());
     expect(await glassy()).toEqual(['glass bar-pill', 'glass bar-pin', 'tab-pill glass']);
-    // the other four screens: the name only, with nothing floating over the page but the tab bar
-    for (const name of ['Portfolio', 'Dips', 'Activity', 'Info']) {
+    // Portfolio: the value, pinned once it has gone (12c); the other three screens: the name only, with nothing floating
+    // over the page but the tab bar
+    await tab(page, 'Portfolio').click();
+    await expect(page.locator('[data-view="portfolio"]')).toBeVisible();
+    await expect(page.locator('.topbar button')).toHaveCount(1);
+    await expect(page.locator('.topbar [data-pin="value"]')).toHaveCount(1);
+    expect(await glassy()).toEqual(['glass bar-pin', 'tab-pill glass']);
+    for (const name of ['Dips', 'Activity', 'Info']) {
       await tab(page, name).click();
       await expect(page.locator(`[data-view="${name.toLowerCase()}"]`)).toBeVisible();
       await expect(page.locator('.topbar button, .topbar [data-pin]')).toHaveCount(0);
@@ -262,12 +268,13 @@ test.describe('Today\'s line, read by touch', () => {
     await expect(page.locator('[data-cols-line]')).toHaveText('Since first bought');
   });
 
-  test('each column stands on a soft light in the dark scheme only', async ({ page }) => {
+  // B, 18 Dec 2026: the soft light under each column smudged under the line they stand on. It is gone in both schemes.
+  test('no column throws a light under it, in either scheme', async ({ page }) => {
     await open(page);
-    const glow = () => page.locator('.col-bar').first().evaluate((el) => { const s = getComputedStyle(el, '::after'); return [s.content, s.filter]; });
-    expect(await glow()).toEqual(['""', 'blur(9px)']);
+    const glow = () => page.locator('.col-bar').evaluateAll((all) => all.map((el) => getComputedStyle(el, '::after').content));
+    for (const content of await glow()) expect(content).toBe('none');
     await page.evaluate(() => document.documentElement.setAttribute('data-scheme', 'light'));
-    expect((await glow())[0]).toBe('none');
+    for (const content of await glow()) expect(content).toBe('none');
   });
 
   for (const scheme of /** @type {const} */ (['dark', 'light'])) {

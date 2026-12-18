@@ -2,6 +2,8 @@
 // (the first weeks: one purchase). Every screen must still say something true, with no broken figure, at the
 // narrowest phone width.
 import { test, expect, app, openOrders, choosePassphrase, enterToken, demo, TOKEN } from './helpers.js';
+import { compute } from '../app/js/model.js';
+import { usd } from '../app/js/format.js';
 
 /** @typedef {import('@playwright/test').Page} Page */
 
@@ -55,7 +57,7 @@ async function openApp(page) {
   await choosePassphrase(page);
   await enterToken(page, TOKEN);
   await expect(app(page)).toBeVisible();
-  await expect(page.locator('[data-fact="value"]')).toBeVisible();
+  await expect(page.locator('[data-view="today"] [data-hero]')).toBeVisible();
 }
 
 test.describe('before there is much to show', () => {
@@ -63,17 +65,25 @@ test.describe('before there is much to show', () => {
     github.setFile('data/holdings.json', demo.plan.map((/** @type {any} */ p) => ({ ticker: p.ticker, shares: 0 })));
     github.setFile('data/buys.json', []);
     await openApp(page);
-    // The first-run screen of the redesign is a later phase's (Q5). Until then Today says what is true with nothing owned:
-    // the value, and one row for the first purchase, which opens the orders as the notice does.
+    // The first buy (Q5, B, 18 Dec 2026: draft G's screen): with nothing owned, buying is the one thing to say. The month's
+    // amount is the headline and opens its orders; how many orders the targets set; the target mix; and "See Orders".
+    const first = compute(demo, [], '2027-02-10T09:00:00Z').result;
     await expect(page.locator('[data-fact="state"]')).toHaveText('Buy now');   // the 10th: the window has closed
-    await expect(page.locator('[data-stamp]')).toHaveText('Portfolio value');
-    await expect(page.locator('[data-fact="value"]')).toHaveText('$0');
-    await expect(page.locator('[data-row="orders"] b')).toHaveText('Buy now');
-    await expect(page.locator('[data-row="orders"] small')).toHaveText(/^First purchase\. \d+ orders, \$[\d,]+ with fees\.$/);
-    // nothing owned: no gain, no move, no line, no column, and no mix to show
-    await expect(page.locator('[data-fact="gain"], [data-fact="move-day"], [data-gain-chart], [data-col], [data-row="mix"], .pair')).toHaveCount(0);
+    await expect(page.locator('[data-stamp]')).toHaveText('First buy');
+    await expect(page.locator('[data-first-amount]')).toHaveText(usd(first.action[0].amount_usd, 0));
+    await expect(page.locator('[data-first-buy] [data-lead-line]')).toHaveText(`${first.buy_plan.length} orders, set by the plan\u2019s targets`);
+    await expect(page.locator('[data-first-buy] .mix-line')).toHaveCount(1);   // the target alone: nothing is held yet
+    await page.locator('[data-fact="first-buy"]').click();
+    await expect(page.getByRole('dialog', { name: 'First buy' }).locator('.fact')).toHaveCount(first.buy_plan.length + 4);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    // brass marks only the open buying window: on the 10th "See Orders" is the quiet button
+    await expect(page.locator('[data-row="orders"]')).toHaveText('See Orders');
+    await expect(page.locator('[data-row="orders"]')).not.toHaveClass(/primary/);
+    // nothing owned: no gain, no move, no line, no column, no value, and no mix row to show
+    await expect(page.locator('[data-fact="gain"], [data-fact="move-day"], [data-gain-chart], [data-col], [data-row="mix"], .pair, [data-fact="value"]')).toHaveCount(0);
     // one thing to do: the first purchase. The open dips suggest no extra while nothing is owned, so Today leaves them to their tab
-    await expect(page.locator('.go-rows .row')).toHaveCount(1);
+    await expect(page.locator('.go-rows')).toHaveCount(0);
     await expect(page.locator('[data-row="dips"]')).toHaveCount(0);
     await expect(page.locator('.tab-dot')).toHaveCount(1);
     await page.locator('[data-row="orders"]').click();
@@ -87,7 +97,7 @@ test.describe('before there is much to show', () => {
     await expect(page.locator('[data-dip] [data-extra]').first()).toHaveText('None: nothing is owned yet');
     await expect(page.locator('[data-dip]').first()).not.toContainText('$0');
     await tab(page, 'Portfolio').click();
-    await expect(page.locator('.value-line')).toHaveCount(0);       // no line without a purchase
+    await expect(page.locator('[data-mix="weight"], [data-fact="gain"]')).toHaveCount(0);   // nothing held: no mix now, no money put in
     await expect(page.locator('[data-holding]')).toHaveCount(demo.plan.length);
     await expect(page.locator('[data-holding]').first()).toContainText('Not bought yet');
     await tab(page, 'Activity').click();
@@ -120,20 +130,20 @@ test.describe('before there is much to show', () => {
     await tab(page, 'Activity').click();
     await expect(page.locator('[data-purchase]')).toHaveCount(1);
     await expect(page.locator('[data-fact="month-2027-02"]')).toHaveText('$281.30');
-    // five days with a price since the purchase (3 to 9 Feb): the value line is drawn
+    // Portfolio: the value and the money put in since the purchase, and the mix now against the target
     await tab(page, 'Portfolio').click();
-    await expect(page.locator('.value-line')).toHaveCount(1);
+    await expect(page.locator('[data-fact="gain"]')).toHaveText('$281 put in since 03 Feb 2027');
+    await expect(page.locator('[data-mix="weight"] i')).toHaveCount(1);
   });
 
-  test('the first days: with fewer than five days of prices since the first purchase, the value line waits', async ({ page, github }) => {
+  test('the first days: with fewer than five days of prices since the first purchase, Portfolio still shows the value and the money put in', async ({ page, github }) => {
     github.setFile('data/holdings.json', demo.plan.map((/** @type {any} */ p) => ({ ticker: p.ticker, shares: 0 })));
     github.setFile('data/buys.json', [{ id: 'firstdayspurchase001', date: '2027-02-08', ticker: 'DEMA', shares: 30, price: 95.5, fee: 2, how: 'filled' }]);
     await openApp(page);
     await walk(page, 'first days');
     await tab(page, 'Portfolio').click();
-    await expect(page.locator('.value-card [data-fact="gain"]')).toBeVisible();
-    await expect(page.locator('.value-line')).toHaveCount(0);
-    await expect(page.locator('.value-card')).not.toContainText('Value since the first purchase');
+    await expect(page.locator('.value-card [data-fact="gain"]')).toHaveText('$2,867 put in since 08 Feb 2027');
+    await expect(page.locator('.value-card')).not.toContainText('Value since the first purchase');   // Portfolio's value line left with draft G
   });
 
   test('the first days on Today: the gain line waits for five days of prices too, while a buy is due and once the month is done', async ({ page, github }) => {

@@ -1,5 +1,7 @@
 /**
- * Activity: the purchases as a timeline with monthly totals, and the form that adds or edits one.
+ * Activity: the purchases as a timeline with monthly totals, and the form that adds or edits one. In the look of
+ * 18 Dec 2026 (draft G): "Add Purchase" a quiet button beside the title, each month a heading with its total, and one
+ * card a purchase (B, 13 Dec 2026), which opens it.
  *
  * @module app/views/activity
  */
@@ -7,7 +9,6 @@ import { h } from '../dom.js';
 import { usd, shares, day, dayShort } from '../format.js';
 import { newId, purchaseProblem } from '../merge.js';
 import { figure } from './figure.js';
-import { icon } from './icons.js';
 
 /** @import { StoredBuy } from '../merge.js' */
 
@@ -62,10 +63,11 @@ export function byMonth(buys) {
  */
 export function activityView({ buys, waiting, ready, tile }) {
   return h('section', { 'data-view': 'activity' },
-    h('h2', { class: 'screen-title', text: 'Activity' }),
-    ready && h('a', { class: 'button primary', href: '#purchase/new', text: 'Add Purchase' }),
+    h('div', { class: 'title-row' },
+      h('h2', { class: 'screen-title', text: 'Activity' }),
+      ready && h('a', { class: 'button quiet-button', href: '#purchase/new', 'data-add': '', text: 'Add Purchase' })),
     byMonth(buys).map((g) => h('section', { class: 'month', 'data-month': g.ym },
-      h('div', { class: 'block-head' },
+      h('div', { class: 'month-head' },
         h('h3', { text: g.title }),
         figure(usd(g.total), () => ({
           title: g.title,
@@ -83,7 +85,6 @@ export function activityView({ buys, waiting, ready, tile }) {
           h('span', { class: 'purchase-side' },
             h('strong', { text: usd(cost(b)) }),
             b.id && waiting.has(b.id) && h('span', { class: 'mark', text: 'Waiting to sync' })),
-          b.id && icon('chevron', 18),
         ];
         // The whole row opens the purchase. One read from an old file with no id cannot be opened, and is only shown.
         return h('li', { 'data-purchase': b.id ?? '' }, b.id ? h('a', { class: 'purchase-row', href: `#purchase/${b.id}` }, inside) : h('div', { class: 'purchase-row' }, inside));

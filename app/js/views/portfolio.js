@@ -1,27 +1,29 @@
 /**
- * Portfolio: the value since the first purchase, with a mark on every purchase; the mix by sleeve against its
- * targets; each fund's weight against its target, with its gain, on a card that opens the fund's own page; and the
- * projection as a band of outcomes.
+ * Portfolio (B, 18 Dec 2026, draft G in draft H's look): what is held, against the target. The value and the money
+ * put in, with the mix now against the target as two bars of the families' colors; each family as a heading with its
+ * share, target and gap, over one card for each of its funds; the S&P 500 as one row; and the projection as a card that
+ * opens its own sheet. In the light scheme the value and the mix are the screen's one ink card.
  *
  * @module app/views/portfolio
  */
 import { h } from '../dom.js';
-import { usd, percent, day } from '../format.js';
+import { usd, percent, day, dayShort } from '../format.js';
 import { figure, explain } from './figure.js';
 import { roll } from './roll.js';
-import { arrow } from './icons.js';
-import { valueLine, projectionBand, chartSpan, VALUE_LINE_DAYS } from './charts.js';
-import { barScale } from './bars.js';
-import { familyHead, fundCard, familyRows } from './families.js';
-import { priceNow, priceText, seriesGaps } from '../prices.js';
-import { priceLead } from './pricechart.js';
+import { icon } from './icons.js';
+import { barScale, gapText } from './bars.js';
+import { familyHead, fundCard, familyRows, mixParts, mixLines } from './families.js';
+import { priceNow, seriesGaps } from '../prices.js';
+import { marketLead } from './pricechart.js';
 import { liveTime } from '../live.js';
 import { priceStamp } from './stamp.js';
+import { projectionCard } from './projection.js';
 
-/** @import { Result, Position, SleeveLabel } from '../../../engine/types.js' */
+/** @import { Result, SleeveLabel } from '../../../engine/types.js' */
 /** @import { LiveView } from '../../../engine/live-value.js' */
 /** @import { LivePrice } from '../live.js' */
 /** @import { PriceRow, PriceNow } from '../prices.js' */
+/** @import { Behind } from './figure.js' */
 
 /**
  * What the price lines and charts read (B, 16 Dec 2026).
@@ -37,12 +39,33 @@ import { priceStamp } from './stamp.js';
 /** When a price is from, in words. @param {PriceNow} now @param {number} clock */
 const whenText = (now, clock) => (now.source === 'live' ? `Live, ${liveTime(Number(now.at), clock)}, delayed up to 20 minutes` : `Close on ${day(now.date)}`);
 
-const MINUS = '\u2212';
+const MINUS = '−';
 
 /** @param {number | null} n a gain or a loss, with its sign */
 const signed = (n) => (n == null ? usd(n) : `${n >= 0 ? '+' : MINUS}${usd(Math.abs(n))}`);
 /** A gain with its percent, when there is something invested to take a percent of. @param {number | null} gain @param {number | null} pct */
 const gainText = (gain, pct) => (pct == null ? signed(gain) : `${signed(gain)} (${percent(pct)})`);
+
+/**
+ * What is behind the portfolio's value: the total, what was invested, the gain and the prices. The value opens it,
+ * and so does the value pinned in the top bar.
+ * @param {LiveView} figures
+ * @param {string} stamp  which prices the value is at
+ * @returns {Behind}
+ */
+export const valueBehind = (figures, stamp) => ({
+  title: 'Portfolio value',
+  inputs: [['Total', usd(figures.value)], ['Invested', usd(figures.invested)], figures.gain != null && ['Gain', gainText(figures.gain, figures.gainPct)], ['Funds owned', String(figures.funds.filter((f) => f.shares > 0).length)], ['Prices', stamp]],
+  rule: 'totals',
+});
+
+/**
+ * The portfolio's value as the top bar pins it on Portfolio, once the value has passed out of sight. Nothing while
+ * nothing is owned.
+ * @param {LiveView | null} figures
+ * @returns {string | null}
+ */
+export const pinnedValue = (figures) => (figures && figures.funds.some((f) => f.shares > 0) ? usd(figures.value, 0) : null);
 
 /**
  * @param {object} o
@@ -52,92 +75,76 @@ const gainText = (gain, pct) => (pct == null ? signed(gain) : `${signed(gain)} (
  * @param {(ticker: string, size?: number) => Node | null} o.tile
  * @param {(ticker: string) => void} o.onFund  opens a fund's own page
  * @param {SleeveLabel[] | null} [o.families]  the sleeves' keys and labels, in the order the result gives them
- * @param {PriceData | null} [o.prices]  for the price lines, the charts and the S&P 500 card
+ * @param {PriceData | null} [o.prices]  for each fund's price now, and the S&P 500's row and sheet
  * @returns {HTMLElement}
  */
 export function portfolioView({ result, asOf, figures, tile, onFund, families, prices = null }) {
   if (!result || !figures) return h('section', { 'data-view': 'portfolio' }, h('h2', { class: 'screen-title', text: 'Portfolio' }), h('p', { text: 'The data has not been loaded on this phone yet.' }));
-  const summary = result.summary[0], facts = result.proj_facts[0], series = figures.series;
-  const gain = figures.gain ?? 0, up = gain >= 0, owned = figures.funds.some((f) => f.shares > 0);
-  const stamp = priceStamp(figures, prices?.live ?? {}, prices?.now ?? Date.now(), asOf).text;
+  const series = figures.series, owned = figures.funds.some((f) => f.shares > 0);
+  const clock = prices?.now ?? Date.now();
+  const { text: stamp, latest } = priceStamp(figures, prices?.live ?? {}, clock, asOf);
+  const at = latest !== null ? `live at ${liveTime(latest, clock)}` : `at the ${dayShort(figures.last ?? asOf)} close`;
   /** @param {string} t */
   const fundNow = (t) => figures.funds.find((f) => f.ticker === t);
-  const hero = h('span', { class: 't-hero' });
-  roll(hero, usd(figures.value, 0), 'value');   // whole dollars; the sheet behind the figure has the cents
-  const scale = barScale(result.positions), sleeveScale = barScale(result.sleeves);
-  const first = series.points[0], lastPoint = series.points[series.points.length - 1];
   const { rows } = familyRows(result, families, asOf);
-  /** @param {Position} p @param {string} [alone] the family's name, when this is its one fund */
-  const card = (p, alone) => {
+
+  // The value, the money put in, and the mix: the screen's ink card in the light scheme.
+  const hero = h('span', { class: 'lead-figure value-figure' });
+  roll(hero, usd(figures.value, 0), 'value');   // whole dollars; the sheet behind the figure has the cents
+  const first = series.points[0];
+  const putIn = figures.invested > 0 && figure(`${usd(figures.invested, 0)} put in${first ? ` since ${day(first.date)}` : ''}`, () => ({
+    title: 'Gain',
+    inputs: [['Value', usd(figures.value)], ['Invested, fees included', usd(figures.invested)], ['Gain', gainText(figures.gain, figures.gainPct)], ['Prices', stamp]],
+    rule: 'totals',
+  }), { id: 'gain', class: 'lead-line' });
+  // The mix now against the target: the three families, then any fund in none of them, as one plain part.
+  const parts = mixParts(result, families), loose = result.positions.filter((p) => !rows.some((r) => r.key === p.sleeve));
+  const mix = h('button', {
+    type: 'button', class: 'mix', 'data-mix-open': '', 'aria-haspopup': 'dialog',
+    'aria-label': `Mix now against the target: ${parts.map((p) => `${p.label} ${p.weight.toFixed(1)}% now, ${p.target.toFixed(1)}% target`).join('; ')}`,
+    onclick: (/** @type {Event} */ e) => explain({
+      title: 'Portfolio mix',
+      inputs: parts.map((p) => /** @type {[string, string]} */ ([p.label, `${p.weight.toFixed(1)}% now, target ${p.target.toFixed(1)}%${p.gap != null ? `, ${gapText(p.gap).toLowerCase()}` : ''}`])),
+      note: asOf ? `Shares of the value at the ${day(asOf)} close, as the orders use them.` : undefined,
+      rule: 'sleeves',
+    }, /** @type {HTMLElement} */ (e.currentTarget)),
+  },
+  mixLines(parts, owned));
+
+  const valueCard = h('section', { class: 'hero value-card ink-card', 'data-hero': '' },
+    h('p', { class: 'lead-label', 'data-stamp': '', text: owned ? `Portfolio value, ${at}` : 'Portfolio value' }),
+    h('div', { class: 'lead-slot', 'data-pin-after': '' }, figure(hero, () => valueBehind(figures, stamp), { class: 'lead-button', label: `Portfolio value, ${usd(figures.value, 0)}` })),
+    putIn, mix);
+
+  // Each family: its heading, then one card for each of its funds, the largest first.
+  const scale = barScale(result.positions);
+  /** @param {typeof result.positions} list */
+  const cards = (list) => h('ul', { class: 'fund-list' }, [...list].sort((a, b) => b.value - a.value || b.target - a.target).map((p) => {
     const f = fundNow(p.ticker);
     return fundCard({
-    p: f ? { ...p, value: f.value, gain: f.gain, gain_pct: f.gainPct } : p, tile: tile(p.ticker, 40), scale, onOpen: () => onFund(p.ticker), alone,
-    price: prices ? priceText(priceNow({ rows: prices.funds[p.ticker] ?? [], live: prices.live[p.ticker], after: figures.last }), prices.now) : undefined,
+      p: f ? { ...p, value: f.value, gain: f.gain, gain_pct: f.gainPct } : p, tile: tile(p.ticker, 40), scale, onOpen: () => onFund(p.ticker),
+      now: prices ? priceNow({ rows: prices.funds[p.ticker] ?? [], live: prices.live[p.ticker], after: figures.last }) : null,
     });
-  };
-  const spxRows = prices?.spx?.series ?? [], spxNow = prices ? priceNow({ rows: spxRows, live: prices.live.SPX }) : null;
-  const record = prices?.spx?.record ?? null, below = spxNow && record ? (spxNow.price / record - 1) * 100 : null;
-  const spxCard = prices && spxNow && h('section', { class: 'card market-card', 'data-market': 'spx', 'aria-label': 'S&P 500' },
-    figure([h('span', { class: 'market-name', text: 'S&P 500' }), h('strong', { class: 'market-price', text: usd(spxNow.price) }),
-      h('span', { class: 'quiet small', text: [spxNow.change != null && `${percent(spxNow.change)} ${spxNow.source === 'live' ? 'today' : 'on the day'}`, below != null && below < 0 && `${Math.abs(below).toFixed(1)}% below its record`].filter(Boolean).join(' · ') })],
-    () => ({
-      title: 'S&P 500',
-      lead: priceLead({ name: 'S&P 500', rows: spxRows, now: spxNow, when: whenText(spxNow, prices.now), holidays: seriesGaps(spxRows) }),
-      inputs: [[spxNow.source === 'live' ? 'Live price' : `Close on ${day(spxNow.date)}`, usd(spxNow.price)], record != null && ['Record', usd(record)], below != null && ['Against its record', percent(below)]],
-      rule: 'mood',
-    }), { class: 'market-button', label: `S&P 500, ${usd(spxNow.price)}` }));
-  // The families (B, 13 Dec 2026): each sleeve a band in its own color, with its funds under it; a fund whose sleeve
-  // is none of the three comes after them.
-  const grouped = new Set(rows.map((r) => r.key)), loose = result.positions.filter((p) => !grouped.has(p.sleeve));
-  const lists = [
-    ...rows.map((r) => h('section', { class: 'family-block', 'aria-label': r.label, 'data-family-block': r.key }, familyHead(r, sleeveScale),
-      h('ul', { class: 'fund-list' }, result.positions.filter((p) => p.sleeve === r.key).map((p) => card(p, r.count === 1 ? r.label : undefined))))),
-    loose.length > 0 && h('section', { class: 'family-block', 'aria-label': 'Other funds' }, h('ul', { class: 'fund-list' }, loose.map((p) => card(p)))),
+  }));
+  const groups = [
+    ...rows.map((r) => h('section', { class: 'family-block', 'aria-label': r.label, 'data-family-block': r.key }, familyHead(r), cards(result.positions.filter((p) => p.sleeve === r.key)))),
+    loose.length > 0 && h('section', { class: 'family-block', 'aria-label': 'Other funds' }, cards(loose)),
   ];
 
-  return h('section', { 'data-view': 'portfolio' },
-    h('h2', { class: 'screen-title', text: 'Portfolio' }),
-    // The value and its line are the screen's card: ink in the light scheme, the one dark object on the page.
-    h('section', { class: 'card value-card ink-card' },
-      h('div', { class: 'value-head' },
-        h('p', { class: 'quiet label', text: 'Portfolio value' }),
-        owned && h('span', { class: 'value-stamp', 'data-stamp': '', text: stamp })),
-      figure(hero, () => ({
-        title: 'Portfolio value',
-        inputs: [['Total', usd(figures.value)], ['Invested', usd(figures.invested)], figures.gain != null && ['Gain', gainText(figures.gain, figures.gainPct)], ['Funds owned', String(summary.owned)], owned && ['Prices', stamp]],
-        rule: 'totals',
-      }), { class: 'hero-button', label: `Portfolio value, ${usd(figures.value, 0)}` }),
-      figures.invested > 0 && h('p', { class: 'moves' }, figure([arrow(up ? 'up' : 'down'), `${gainText(figures.gain, figures.gainPct)} overall`], () => ({
-        title: 'Gain',
-        inputs: [['Value', usd(figures.value)], ['Invested, fees included', usd(figures.invested)], ['Gain', gainText(figures.gain, figures.gainPct)], ['Prices', stamp]],
-        rule: 'totals',
-      }), { id: 'gain', class: up ? 'move gain' : 'move loss' })),
+  // The S&P 500 as one row (draft G), which opens its price sheet.
+  const spxRows = prices?.spx?.series ?? [], spxNow = prices ? priceNow({ rows: spxRows, live: prices.live.SPX }) : null;
+  const record = prices?.spx?.record ?? null, below = spxNow && record ? (spxNow.price / record - 1) * 100 : null;
+  const spx = prices && spxNow && h('section', { class: 'market-block', 'data-market': 'spx', 'aria-label': 'S&P 500' },
+    figure([
+      h('span', { class: 'market-top' }, h('b', { class: 'market-name', text: 'S&P 500' }), h('b', { class: 'market-price', text: usd(spxNow.price) })),
+      h('small', { text: [spxNow.change != null && `${percent(spxNow.change)} ${spxNow.source === 'live' ? 'today' : 'on the day'}`, below != null && below < 0 && `${Math.abs(below).toFixed(1)}% below its record`].filter(Boolean).join(' · ') }),
+      h('span', { class: 'go' }, icon('chevron', 18))],
+    () => ({
+      title: 'S&P 500',
+      lead: marketLead({ name: 'S&P 500', rows: spxRows, now: spxNow, when: whenText(spxNow, prices.now), holidays: seriesGaps(spxRows) }),
+      inputs: [[spxNow.source === 'live' ? 'Live price' : `Close on ${day(spxNow.date)}`, usd(spxNow.price)], record != null && ['Record', usd(record)], below != null && ['Against its record', percent(below)]],
+      rule: 'mood',
+    }), { class: 'row market-row', label: `S&P 500, ${usd(spxNow.price)}` }));
 
-    series.points.length >= VALUE_LINE_DAYS && h('div', { class: 'chart-block' },
-      h('p', { class: 'quiet label chart-title', text: 'Value since the first purchase' }),
-      h('button', { type: 'button', class: 'chart-button', 'aria-haspopup': 'dialog', 'aria-label': 'Value since the first purchase. Show the purchases.', onclick: (/** @type {Event} */ e) => explain({
-        title: 'Purchases on the line',
-        inputs: [...series.purchases.map((b) => /** @type {[string, string]} */ ([day(b.date), usd(b.usd)])), ['Put in', usd(lastPoint.putIn)], ['Value', usd(lastPoint.value)], ['Prices', stamp]],
-        note: 'Each mark on the line is a day with a purchase, at its cost with fees. The dashed line adds them up.',
-        rule: 'totals',
-      }, /** @type {HTMLElement} */ (e.currentTarget)) }, valueLine(series, `Portfolio value from ${day(first.date)} to ${day(lastPoint.date)}, now ${usd(lastPoint.value)} against ${usd(lastPoint.putIn)} put in, with a mark on each of ${series.purchases.length} purchase days`)),
-      chartSpan(day(first.date), figures.day ? 'Now' : day(lastPoint.date)),
-      h('p', { class: 'quiet small', text: `A mark for each purchase. The dashed line is the ${usd(lastPoint.putIn, 0)} put in.` }))),
-
-    lists,
-
-    spxCard,
-
-    result.projection.length > 1 && facts && h('section', { class: 'card chart-block' },
-      h('h3', { text: `${facts.years}-year projection` }),
-      projectionBand(result.projection, `Projected value over ${facts.years} years: from ${usd(facts.end_low, 0)} to ${usd(facts.end_high, 0)}, around ${usd(facts.end_mid, 0)}`),
-      h('dl', { class: 'trio' }, [['Low', facts.end_low, '4% a year'], ['Middle', facts.end_mid, '7% a year'], ['High', facts.end_high, '10% a year']].map(([label, value, rate]) => h('div', null,
-        h('dt', { text: String(label) }),
-        h('dd', null, figure(usd(Number(value), 0), () => ({
-          title: `${label} outcome`,
-          inputs: [['Growth', String(rate)], ['Years', String(facts.years)], ['Monthly amount', usd(facts.monthly, 0)], ['Put in', usd(facts.put_in, 0)], ['Value at the end', usd(Number(value), 0)]],
-          note: 'An illustration of steady investing, not a forecast.',
-          rule: 'projection',
-        }), { id: `projection-${String(label).toLowerCase()}`, class: 'strong' }))))),
-      h('p', { class: 'quiet small', text: `An illustration, not a forecast. The dashed line is the ${usd(facts.put_in, 0)} put in.` })));
+  return h('section', { 'data-view': 'portfolio' }, valueCard, groups, spx, projectionCard(result));
 }

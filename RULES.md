@@ -222,6 +222,8 @@ An illustration of steady investing, not a forecast.
 
 Example: $10,000 today and $500 a month for 20 years reaches about $300,900 on the 7% path. It passes $100,000 in year 10 and $250,000 in year 18.
 
+**On screen** (presentation only; decided December 18, 2026). Portfolio's projection card opens a sheet that runs this rule again with three options: 10, 20 or 30 years; the monthly amount in $100 steps, from $100 to $10,000; and a step-up of 0%, 3% or 5%. It opens on the monthly amount from rule 5, 20 years and no step-up, and stores nothing chosen. A tap or a drag on its picture chooses a year, and the headline shows that year's middle path with the low and high paths and the money put in. The year chosen and the picture's geometry are in [chart.js](app/js/chart.js) (`yearAt`, `bandPoint`; tests in [chart.test.js](app/test/chart.test.js)); the sheet is tested in [projection.spec.js](e2e/projection.spec.js): "each option runs the engine again".
+
 Tests: "twenty years by default"; "grows at 4%, 7% and 10% a year, compounded monthly"; "put in adds twelve monthly amounts a year; real removes 2.5% inflation a year"; "money still to invest this month is counted from the start, unless the month is done"; "the yearly step-up raises the monthly amount each year"; "only 10, 20 or 30 years and step-ups of 0, 3 or 5% are accepted"; "growth, income, milestones, crash check, fee drag and the value of an extra $100 a month".
 
 ## 9. Performance math

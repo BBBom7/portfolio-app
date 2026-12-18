@@ -113,30 +113,20 @@ test.describe('charts', () => {
     }
   });
 
-  test('the value line carries one mark for each day with a purchase, and the projection is a band around a line', async ({ page }) => {
+  // Portfolio's value line left with draft G (18 Dec 2026): Today's gain line tells the same story. The projection stays,
+  // as a card that opens its own sheet.
+  test('the projection card is a band around a line, with the money put in dashed and the three outcomes the engine\'s', async ({ page }) => {
     await open(page);
-    const series = valueSeries({ plan: files.plan, prices: files.prices, holdings: files.holdings ?? [], buys: files.buys });
-    expect(series.purchases.length).toBeGreaterThan(1);
-    const line = page.locator('[data-case="value-line"] svg');
-    await expect(line).toHaveAttribute('role', 'img');
-    await expect(line.locator('[data-purchase-dot]')).toHaveCount(series.purchases.length);
-    expect(await line.locator('.chart-line').getAttribute('d')).toMatch(/^M[\d.]+ [\d.]+(L[\d.]+ [\d.]+)+$/);
-    // every mark sits on the line, inside the drawing
-    const box = /** @type {{ x: number, y: number, width: number, height: number }} */ (await line.boundingBox());
-    for (const dot of await line.locator('[data-purchase-dot]').all()) {
-      const d = /** @type {{ x: number, y: number, width: number, height: number }} */ (await dot.boundingBox());
-      expect(d.x + d.width / 2).toBeGreaterThanOrEqual(box.x - 1);
-      expect(d.x + d.width / 2).toBeLessThanOrEqual(box.x + box.width + 1);
-    }
-    const band = page.locator('[data-case="projection"] svg');
+    const card = page.locator('[data-case="projection"] [data-proj-card]'), band = card.locator('svg.projection');
     expect(await band.locator('.chart-band').getAttribute('d')).toMatch(/Z$/);
     await expect(band.locator('.chart-line')).toHaveCount(1);
     await expect(band.locator('.chart-put-in')).toHaveCount(1);
-    // the value line carries a dashed line too: what was put in, which ends at the engine's "invested"
-    await expect(line.locator('.chart-put-in')).toHaveCount(1);
-    expect(Math.abs(/** @type {number} */ (series.points.at(-1)?.putIn) - result.summary[0].invested)).toBeLessThan(0.005);
-    // the charts are drawn in the neutral colors
-    expect(await line.locator('.chart-line').evaluate((el) => getComputedStyle(el).stroke)).toBe(await tokenColor(page, '--chart-line'));
+    const facts = result.proj_facts[0];
+    await expect(card.locator('[data-outcome="low"] b')).toHaveText(usd(facts.end_low, 0));
+    await expect(card.locator('[data-outcome="middle"] b')).toHaveText(usd(facts.end_mid, 0));
+    await expect(card.locator('[data-outcome="high"] b')).toHaveText(usd(facts.end_high, 0));
+    // the picture is drawn in the text colors: the middle line in the text color, the money put in in the quiet one
+    expect(await band.locator('.chart-line').evaluate((el) => getComputedStyle(el).stroke)).toBe(await tokenColor(page, '--text'));
   });
 
   // The gain line (B, 18 Dec 2026): the value less the money put in, against the dashed line of the money put in.

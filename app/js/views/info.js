@@ -1,6 +1,7 @@
 /**
  * Info: the settings, the data's status, the app's versions, and the rules and plain-word glossary one step
- * down.
+ * down. In the look of 18 Dec 2026 (draft G): grouped rows with a chevron and facts in cards under small group names,
+ * and quiet buttons, since brass is kept for the buying window.
  *
  * @module app/views/info
  */
@@ -94,7 +95,7 @@ export function infoView(f, actions) {
   return h('section', { 'data-view': 'info' },
     h('h2', { class: 'screen-title', text: 'Info' }),
 
-    !f.demo && h('button', { type: 'button', class: 'primary', disabled: f.busy, text: f.busy ? 'Syncing' : 'Sync Now', onclick: actions.sync }),
+    !f.demo && h('button', { type: 'button', class: 'quiet-button', 'data-sync': '', disabled: f.busy, text: f.busy ? 'Syncing' : 'Sync Now', onclick: actions.sync }),
 
     h('h3', { text: 'Settings' }),
     h('ul', { class: 'row-group' },
@@ -142,7 +143,7 @@ export function infoView(f, actions) {
       s?.appCommit && fact('Price job commit', s.appCommit.slice(0, 7), 'job-commit')),
 
     h('div', { class: 'stack' },
-      !f.demo && h('button', { type: 'button', class: 'plain', text: 'Lock', onclick: actions.lock }),
-      h('button', { type: 'button', class: 'plain', text: f.demo ? 'Leave the Demo' : 'Open the Demo', onclick: () => actions.setDemo(!f.demo) })),
+      !f.demo && h('button', { type: 'button', class: 'quiet-button', text: 'Lock', onclick: actions.lock }),
+      h('button', { type: 'button', class: 'quiet-button', text: f.demo ? 'Leave the Demo' : 'Open the Demo', onclick: () => actions.setDemo(!f.demo) })),
     h('p', { class: 'advice', text: f.advice }));
 }

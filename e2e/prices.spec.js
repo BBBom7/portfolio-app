@@ -1,8 +1,8 @@
 // Prices on screen (B, 16 Dec 2026): a price line on every fund card, a price chart on each fund's own page (18 Dec
 // 2026: a full page, in place of the sheet), and an S&P 500 card. The demo's made-up prices; the live price comes from a stand-in for Google.
 import { test, expect, setUp, demo, NOW } from './helpers.js';
-import { usd, percent, dayShort } from '../app/js/format.js';
-import { rangeRows, purchaseMarks } from '../app/js/prices.js';
+import { usd, percent, dayShort, shares } from '../app/js/format.js';
+import { rangeRows, purchaseMarks, seriesGaps as gaps } from '../app/js/prices.js';
 import { fundRanges, yearRange } from '../app/js/figures.js';
 import { liveFigures, compute, HOLIDAYS } from '../app/js/model.js';
 import { parseLive } from '../app/js/live.js';
@@ -15,12 +15,15 @@ test.describe('prices on screen', () => {
   // a live price's time is shown on the phone's own clock (17 Dec 2026): read as a phone in Muscat would
   test.use({ timezoneId: 'Asia/Muscat' });
 
-  test('every fund card on Portfolio shows its last close and its change from the close before', async ({ page }) => {
+  // Draft G (18 Dec 2026): the shares held at the last close, and the close's change from the one before
+  test('every fund card on Portfolio shows its shares at the last close, and its change from the close before', async ({ page }) => {
     await page.goto('./?demo=1#portfolio');
+    const positions = compute(demo, demo.buys, NOW).result.positions;
     for (const p of demo.plan) {
-      const rows = funds[p.ticker], last = rows.at(-1), prev = rows.at(-2);
-      const want = `${usd(last[2])} · ${percent((last[2] / prev[2] - 1) * 100)} on ${dayShort(last[0])}`;
-      await expect(page.locator(`[data-holding="${p.ticker}"] [data-price]`)).toHaveText(want);
+      const rows = funds[p.ticker], last = rows.at(-1), prev = rows.at(-2), held = /** @type {any} */ (positions.find((x) => x.ticker === p.ticker)).shares;
+      const card = page.locator(`[data-holding="${p.ticker}"]`), change = (last[2] / prev[2] - 1) * 100;
+      await expect(card.locator('[data-held]')).toHaveText(held > 0 ? `${shares(held)} ${held === 1 ? 'share' : 'shares'} at ${usd(last[2])}` : usd(last[2]));
+      await expect(card.locator('[data-move]')).toHaveText(`${Math.abs(change) < 0.05 ? '0.0%' : percent(change)} on ${dayShort(last[0])}`);
     }
   });
 
@@ -65,7 +68,8 @@ test.describe('prices on screen', () => {
     }
   });
 
-  test('the S&P 500 has a card on Portfolio, with how far it is below its record, and its own chart', async ({ page }) => {
+  // Its sheet in the look of a fund's page (B, 18 Dec 2026): the same line, chips and plates, and the range's figures under it.
+  test('the S&P 500 has a row on Portfolio, with how far it is below its record, and its own chart', async ({ page }) => {
     await page.goto('./?demo=1#portfolio');
     const card = page.locator('[data-market="spx"]');
     const series = demo.prices.spx.series, last = series.at(-1)[2];
@@ -73,24 +77,24 @@ test.describe('prices on screen', () => {
     await expect(card).toContainText(usd(last));
     await expect(card).toContainText(`${Math.abs((last / demo.prices.spx.record - 1) * 100).toFixed(1)}% below its record`);
     await card.getByRole('button').click();
-    const sheet = page.getByRole('dialog');
-    await expect(sheet.locator('[data-price-chart] svg path.chart-line')).toHaveCount(1);
-    // each range: the line keeps its own shape, and the dates, the range's figures and the rows under them stand one
-    // under the other (B, 18 Dec 2026: a rule for a fund's page had stretched the line over them)
-    for (const range of ['1M', '3M', '1Y']) {
-      await sheet.getByRole('button', { name: range, exact: true }).click();
-      const line = /** @type {{ y: number, width: number, height: number }} */ (await sheet.locator('[data-price-chart] svg').boundingBox());
-      expect(Math.abs(line.height - (line.width * 150) / 353), range).toBeLessThan(1);
-      const span = /** @type {{ y: number, height: number }} */ (await sheet.locator('.chart-span').boundingBox());
-      const trio = /** @type {{ y: number, height: number }} */ (await sheet.locator('.trio').boundingBox());
+    const sheet = page.getByRole('dialog'), chart = sheet.locator('[data-price-chart]');
+    await expect(chart.locator('svg path.price-stroke')).toHaveCount(1);
+    await expect(chart.locator('[data-plate="high"]')).toBeVisible();
+    // a chip for each range the record is long enough for, as on a fund's page; each range's change is rule 9's, and the
+    // line, the range's figures and the rows under them stand one under the other
+    const offered = fundRanges(series, gaps(series));
+    await expect(chart.getByRole('button')).toHaveText(offered.map((r) => r.name));
+    await expect(chart.getByRole('button', { name: '3M', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    for (const r of offered) {
+      await chart.getByRole('button', { name: r.name, exact: true }).click();
+      await expect(chart.locator('[data-range-change]')).toHaveText(percent(r.change));
+      await expect(chart.locator('.trio dt').first()).toHaveText(`${r.name} high`);
+      const plot = /** @type {{ y: number, height: number }} */ (await chart.locator('.price-plot').boundingBox());
+      const trio = /** @type {{ y: number, height: number }} */ (await chart.locator('.trio').boundingBox());
       const rows = /** @type {{ y: number }} */ (await sheet.locator('.fact').first().boundingBox());
-      expect(span.y, range).toBeGreaterThanOrEqual(line.y + line.height);
-      expect(trio.y, range).toBeGreaterThanOrEqual(span.y + span.height);
-      expect(rows.y, range).toBeGreaterThanOrEqual(trio.y + trio.height);
+      expect(trio.y, r.name).toBeGreaterThanOrEqual(plot.y + plot.height);
+      expect(rows.y, r.name).toBeGreaterThanOrEqual(trio.y + trio.height);
     }
-    // the year's span crosses a year, so both dates carry theirs
-    await expect(sheet.locator('.chart-span span').first()).toHaveText(/^\d\d [A-Z][a-z]{2} \d{4}$/);
-    await expect(sheet.locator('.chart-span span').last()).toHaveText(/^\d\d [A-Z][a-z]{2} \d{4}$/);
   });
 
   test('with live prices set, a fund card shows the live price and the time it traded', async ({ page, github }) => {
@@ -104,7 +108,11 @@ test.describe('prices on screen', () => {
     // the live price counts once it is read, so the value is the live one (17 Dec 2026)
     await setUp(page, undefined, usd(liveFigures(demo, demo.buys, parseLive(body).prices).value, 0));
     await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Portfolio' }).click();
-    await expect(page.locator(`[data-holding="${first}"] [data-price]`)).toHaveText(`Live ${usd(Number((close * 1.01).toFixed(2)))} · ${percent((Number((close * 1.01).toFixed(2)) / close - 1) * 100)} today · 12:55`);   // 08:55 London on the phone's clock
+    // the card's price is the live one, its move today's; when it traded is in the value's label (B, 18 Dec 2026, draft G)
+    const live = Number((close * 1.01).toFixed(2)), held = /** @type {any} */ (compute(demo, demo.buys, NOW).result.positions.find((x) => x.ticker === first)).shares;
+    await expect(page.locator(`[data-holding="${first}"] [data-held]`)).toHaveText(`${shares(held)} shares at ${usd(live)}`);
+    await expect(page.locator(`[data-holding="${first}"] [data-move]`)).toHaveText(`${percent((live / close - 1) * 100)} today`);
+    await expect(page.locator('[data-view="portfolio"] [data-stamp]')).toHaveText('Portfolio value, live at 12:55');   // 08:55 London on the phone's clock
     void NOW;
   });
 });

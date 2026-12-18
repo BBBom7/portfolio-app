@@ -32,7 +32,8 @@ import { todayView, decide, buyNotice, dueNote, pinnedGain, overallBehind, NO_OR
 import { dayMarks } from './views/daymarks.js';
 import { nextOrdersView } from './views/orders.js';
 import { wordmark } from './views/brand.js';
-import { portfolioView } from './views/portfolio.js';
+import { portfolioView, pinnedValue, valueBehind } from './views/portfolio.js';
+import { priceStamp } from './views/stamp.js';
 import { dipsView } from './views/dips.js';
 import { activityView, purchaseForm } from './views/activity.js';
 import { infoView } from './views/info.js';
@@ -40,7 +41,7 @@ import { ordersView } from './views/tickets.js';
 import { tile, hueFor } from './views/tile.js';
 import { fundView } from './views/fund.js';
 import { detailsForm } from './views/details.js';
-import { fillBar, watchBar, noticePill, gainCapsule, backButton, fundCapsule, addButton } from './views/topbar.js';
+import { fillBar, watchBar, noticePill, gainCapsule, valueCapsule, backButton, fundCapsule, addButton } from './views/topbar.js';
 import { explain } from './views/figure.js';
 import { detailsInUse } from './figures.js';
 import { markFor } from './marks.js';
@@ -358,6 +359,8 @@ export function createApp(root) {
     // Add Purchase, which opens the purchase form with this fund chosen.
     const action = s.result?.action[0], onToday = Boolean(main.querySelector(':scope > [data-view="today"]'));
     const notice = action && onToday ? buyNotice(action, HOLIDAYS) : null, pinned = onToday ? pinnedGain(s.figures) : null;
+    // On Portfolio the value is pinned once it has gone (the 12b prompt left a pinned figure for the other tabs to 12c).
+    const onPortfolio = Boolean(main.querySelector(':scope > [data-view="portfolio"]')), worth = onPortfolio ? pinnedValue(s.figures) : null;
     if (fund) {
       const price = priceNow({ rows: s.files.prices?.funds?.[fund] ?? [], live: s.live.prices[fund], after: s.figures?.last ?? s.files.prices?.asOf ?? null });
       fillBar(bar, {
@@ -366,7 +369,10 @@ export function createApp(root) {
       });
     } else {
       fillBar(bar, {
-        left: [pinned && s.figures && gainCapsule(pinned, (opener) => { if (s.figures) explain(overallBehind(s.figures), opener); })],
+        left: [
+          pinned && s.figures && gainCapsule(pinned, (opener) => { if (s.figures) explain(overallBehind(s.figures), opener); }),
+          onPortfolio && worth !== null && valueCapsule(worth, (opener) => { if (s.figures) explain(valueBehind(s.figures, priceStamp(s.figures, s.live.prices, now(), s.files.prices?.asOf ?? null).text), opener); }),
+        ],
         right: notice && noticePill(notice, (opener) => seeOrders(s, opener)),
       });
     }

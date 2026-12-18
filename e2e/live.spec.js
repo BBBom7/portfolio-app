@@ -290,14 +290,18 @@ test.describe('live prices', () => {
     await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Portfolio' }).click();
     const view = page.locator('[data-view="portfolio"]');
     await expect(view.locator('[data-fact="value"]')).toHaveText(usd(v.value, 0));
-    await expect(view.locator('[data-stamp]')).toHaveText('Live at 12:55');
-    await expect(view.locator('[data-fact="gain"]')).toHaveText(`${signed(/** @type {number} */ (v.gain))} (${percent(v.gainPct)}) overall`);
+    await expect(view.locator('[data-stamp]')).toHaveText('Portfolio value, live at 12:55');
+    // draft G: the money put in under the value; its sheet holds the gain at the live prices
+    await expect(view.locator('[data-fact="gain"]')).toContainText(`${usd(v.invested, 0)} put in since `);
+    await view.locator('[data-fact="gain"]').click();
+    await expect(page.getByRole('dialog').locator('.fact').filter({ hasText: /^Gain/ }).locator('dd')).toHaveText(`${signed(/** @type {number} */ (v.gain))} (${percent(v.gainPct)})`);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
     for (const f of v.funds.filter((x) => x.shares > 0)) {
       const card = view.locator(`[data-holding="${f.ticker}"]`);
       await expect(card.locator('[data-value]')).toHaveText(usd(f.value));
       const p = /** @type {any} */ (closes.find((x) => x.ticker === f.ticker));
-      // a fund alone in its family shows its weight on the family's band instead of its own card
-      if (await card.locator('.fund-weight strong').count()) await expect(card.locator('.fund-weight strong')).toHaveText(weight(p.weight));
+      await expect(card.locator('.fund-weight strong')).toHaveText(weight(p.weight));
     }
     // a fund's own page: the live price and when it traded, its value at that price, and the stored close it moved from
     const first = /** @type {any} */ (v.funds.find((x) => x.shares > 0));

@@ -47,6 +47,8 @@ const SHEET = 'https://docs.google.com/spreadsheets/d/e/2PACX-madeUpSheet_123/pu
 const openOrders = async (page) => { await page.locator('[data-open-orders]').click(); await page.getByRole('dialog').waitFor(); };
 /** Closes the sheet that is open. @param {Page} page */
 const closeSheet = async (page) => { await page.keyboard.press('Escape'); await page.getByRole('dialog').waitFor({ state: 'detached' }); };
+/** Opens a tab's screen by its address. @param {Page} page @param {string} view */
+const openView = async (page, view) => { await page.evaluate((v) => { location.hash = `#${v}`; }, view); await page.locator(`[data-view="${view}"]`).waitFor(); await page.waitForTimeout(350); };
 /** Opens a fund's own page. @param {Page} page @param {string} ticker */
 const openFund = async (page, ticker) => { await page.evaluate((t) => { location.hash = `#fund/${t}`; }, ticker); await page.locator(`[data-view="fund"][data-fund="${ticker}"]`).waitFor(); };
 /** Scrolls the page, and waits for the top bar to follow. @param {Page} page @param {number} y */
@@ -88,7 +90,22 @@ const DEMO = [
   { name: 'fund-day-held', view: 'fund', sheet: true, before: async (page) => { await scrollTo(page, 0); await hold(page, 'price', 0.33); } },
   { name: 'fund-details', view: 'fund', sheet: true, before: async (page) => { await hold(page, 'price', null); await page.locator('[data-row="details"]').click(); await page.getByRole('dialog').waitFor(); } },
   { name: 'fund-on-dips', hash: '#fund/DEMC', view: 'fund' },
+  // Portfolio (12c): its top, the value pinned in the bar after a scroll, and the projection's sheet: as it opens, with a
+  // year chosen on its picture, and with other options and its facts
   { name: 'portfolio', hash: '#portfolio', view: 'portfolio' },
+  { name: 'portfolio-scrolled', view: 'portfolio', sheet: true, before: async (page) => { await scrollTo(page, 420); await page.locator('.topbar[data-pinned]').waitFor(); } },
+  { name: 'projection', view: 'portfolio', sheet: true, before: async (page) => { await scrollTo(page, 0); await page.locator('[data-proj-card]').click(); await page.getByRole('dialog').waitFor(); await page.waitForTimeout(350); } },
+  { name: 'projection-year', view: 'portfolio', sheet: true, before: async (page) => {
+    const box = /** @type {{ x: number, y: number, width: number, height: number }} */ (await page.locator('[data-proj-plot]').boundingBox());
+    await page.mouse.click(box.x + box.width * 0.4, box.y + box.height / 2);
+  } },
+  { name: 'projection-options', view: 'portfolio', sheet: true, before: async (page) => {
+    for (const sel of ['[data-proj-years="30"]', '[data-proj-more]', '[data-proj-more]', '[data-proj-step="3"]']) await page.locator(sel).click();
+    await page.locator('.sheet-body').last().evaluate((el) => el.scrollTo(0, el.scrollHeight));
+    await page.waitForTimeout(200);
+  } },
+  // the S&P 500's sheet, in the look of a fund's page
+  { name: 'spx', view: 'portfolio', sheet: true, before: async (page) => { await closeSheet(page); await page.locator('.market-row').click(); await page.getByRole('dialog').waitFor(); await page.waitForTimeout(350); } },
   { name: 'dips', hash: '#dips', view: 'dips' },
   { name: 'activity', hash: '#activity', view: 'activity' },
   { name: 'info', hash: '#info', view: 'info' },
@@ -123,14 +140,17 @@ const STATES = [
     shots: [{ name: 'today-first-week' }, { name: 'orders-first-week', before: openOrders },
       // a fund's page in the first week: one purchase on its line; and a fund the first round did not buy
       { name: 'fund-first-week', before: async (page) => { await closeSheet(page); await openFund(page, 'DEMA'); } },
-      { name: 'fund-not-held', before: (page) => openFund(page, 'DEMF') }],
+      { name: 'fund-not-held', before: (page) => openFund(page, 'DEMF') },
+      { name: 'portfolio-first-week', before: (page) => openView(page, 'portfolio') }, { name: 'dips-first-week', before: (page) => openView(page, 'dips') },
+      { name: 'activity-first-week', before: (page) => openView(page, 'activity') }],
   },
   { name: 'no-dips', now: MOMENT, files: () => calm(MOMENT), shots: [{ name: 'today-no-dips' }] },
   {
     // The prices end three sessions back: a newer close has not arrived.
     name: 'stale', now: MOMENT,
     files: () => demoFiles('2027-01-28T09:00:00Z'),
-    shots: [{ name: 'today-stale-prices' }, { name: 'fund-stale-prices', before: (page) => openFund(page, 'DEMA') }],
+    shots: [{ name: 'today-stale-prices' }, { name: 'fund-stale-prices', before: (page) => openFund(page, 'DEMA') },
+      { name: 'portfolio-stale-prices', before: (page) => openView(page, 'portfolio') }, { name: 'info-stale-prices', before: (page) => openView(page, 'info') }],
   },
   {
     // Every fund a little off its last close on the owner's sheet, traded this afternoon in London.
@@ -140,14 +160,16 @@ const STATES = [
       ...files.plan.map((/** @type {any} */ p, /** @type {number} */ i) => `${p.ticker},${(lastClose(files, p.ticker) * (1 + (i % 2 ? -0.004 : 0.006) * (i + 1) / 2)).toFixed(2)},USD,2/2/2027 15:1${i}:00`),
       'SPX,6012.34,USD,2/2/2027 10:13:24'].join('\n'),
     shots: [{ name: 'today-live-prices' }, { name: 'orders-live-prices', before: openOrders },
-      { name: 'fund-live-prices', before: async (page) => { await closeSheet(page); await openFund(page, 'DEMA'); } }],
+      { name: 'fund-live-prices', before: async (page) => { await closeSheet(page); await openFund(page, 'DEMA'); } },
+      { name: 'portfolio-live-prices', before: (page) => openView(page, 'portfolio') }],
   },
   { name: 'late', now: LATER, files: () => demoFiles(LATER), shots: [{ name: 'today-late-month' }, { name: 'orders-late-month', before: openOrders }] },
   {
     name: 'nothing-bought', now: MOMENT,
     files: () => ({ ...demoFiles(MOMENT), buys: [] }),
     shots: [{ name: 'today-nothing-bought' }, { name: 'orders-nothing-bought', before: openOrders },
-      { name: 'fund-nothing-bought', before: async (page) => { await closeSheet(page); await openFund(page, 'DEMA'); } }],
+      { name: 'fund-nothing-bought', before: async (page) => { await closeSheet(page); await openFund(page, 'DEMA'); } },
+      { name: 'portfolio-nothing-bought', before: (page) => openView(page, 'portfolio') }, { name: 'activity-nothing-bought', before: (page) => openView(page, 'activity') }],
   },
 ];
 
@@ -244,7 +266,7 @@ try {
         await page.getByRole('button', { name: 'Continue' }).click();
         await page.getByLabel('Token').fill(TOKEN);
         await page.getByRole('button', { name: 'Check Token' }).click();
-        await page.locator('[data-view="today"] [data-fact="value"]').waitFor();
+        await page.locator('[data-view="today"] [data-hero]').waitFor();
         if (csv) await page.locator('[data-live="today"] [data-live-row]').first().waitFor();
         for (const s of state.shots) {
           stopIfBroken();

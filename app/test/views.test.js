@@ -7,7 +7,7 @@ import { focusAt } from '../js/views/dips.js';
 import { FAMILY, familyName, familyVars, familyRows } from '../js/views/families.js';
 import { noExtraReason, stepsLine } from '../js/views/gauge.js';
 import { newOrderLine, noOrderLine, footerLine } from '../js/views/tickets.js';
-import { valueBox, VALUE_LINE_DAYS } from '../js/views/charts.js';
+import { VALUE_LINE_DAYS } from '../js/views/charts.js';
 import { moveOver, dayTitle } from '../js/views/today.js';
 import { linePath } from '../js/chart.js';
 import { moves } from '../../engine/index.js';
@@ -96,18 +96,9 @@ test('the line under the tickets names the fees, then says what is left to place
   assert.equal(footerLine({ ...two, orders: 0 }, 0), '');
 });
 
-// The value line (B, 12 Dec 2026): a loss of a few dollars is drawn small, and the line waits for a week of prices.
-test('a small gap between the value and what was put in is drawn small, and a wide one fills the drawing', () => {
-  // two days, 79 dollars under the 5,000 put in: 1.6%
-  const points = [{ value: 5000.5, putIn: 5000 }, { value: 4921, putIn: 5000 }];
-  const box = valueBox(points);
-  assert.ok(box.max - box.min >= 500.05 - 1e-9, 'the scale spans at least a tenth of the largest value');
-  const y = (/** @type {number} */ v) => linePath([v], box).points[0].y;
-  const inner = box.height - 2 * box.pad;
-  assert.ok(Math.abs(y(4921) - y(5000)) / inner <= 0.16, 'the 79 dollar gap takes at most 16% of the height');
-  // a wide range is drawn as it is, from the bottom edge to the top
-  const wide = valueBox([{ value: 1000, putIn: 1000 }, { value: 6000, putIn: 5000 }]);
-  assert.deepEqual([wide.min, wide.max], [1000, 6000]);
+// The lines wait for a week of prices (B, 12 Dec 2026). Portfolio's value line, drawn on a scale that kept a small
+// loss small, left the screen with draft G (18 Dec 2026): Today's gain line tells the same story.
+test('a line waits for a week of prices', () => {
   assert.equal(VALUE_LINE_DAYS, 5);
 });
 
@@ -146,9 +137,7 @@ test('a family\'s color follows its sleeve key, never its label or its place; a 
   assert.deepEqual(FAMILY, { Core: 'core', Growth: 'growth', Theme: 'theme' });
   assert.equal(familyName('Theme'), 'theme');
   for (const stray of ['Ideas', 'theme', '', 'constructor', 'toString']) assert.equal(familyName(stray), 'other', stray);
-  assert.deepEqual(familyVars('Growth'), {
-    '--family': 'var(--family-growth)', '--family-deep': 'var(--family-growth-deep)', '--family-tint': 'var(--family-growth-tint)', '--family-ink': 'var(--family-growth-ink)',
-  });
+  assert.deepEqual(familyVars('Growth'), { '--family': 'var(--family-growth)' });
 });
 
 test('the families come from the result: each sleeve\'s weight, target and gap, its funds behind it, and the funds in no family set apart', () => {

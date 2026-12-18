@@ -142,7 +142,7 @@ test('brass and ink by role: the dark scheme as it always was, the light scheme 
 
 // A column's two ends are worked out, not chosen: its free end is its color with a little white (16% for a gain, 12%
 // for a loss), and its foot is 64% of its color over the page, in each scheme.
-test('a column is lit at its free end and falls to 64% of its color over the page', () => {
+test('a column is lit at its free end and falls to 64% of its color over the page, and throws no light under it', () => {
   /** @param {string} hex */
   const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
   /** `share` of one color over another. @param {string} color @param {string} under @param {number} share */
@@ -156,8 +156,8 @@ test('a column is lit at its free end and falls to 64% of its color over the pag
   const css = rules(read('app/css/app.css'));
   assert.match(css.find((r) => r.selector === '.col-up .col-bar')?.body ?? '', /background: linear-gradient\(to bottom, var\(--col-gain-top\), var\(--gain\) 40%, var\(--col-gain-foot\)\);/);
   assert.match(css.find((r) => r.selector === '.col-down .col-bar')?.body ?? '', /background: linear-gradient\(to top, var\(--col-loss-top\), var\(--loss\) 40%, var\(--col-loss-foot\)\);/);
-  // the soft light a column throws on the line it stands on is the dark scheme's alone
-  assert.ok(css.some((r) => r.selector === '[data-scheme="light"] .col-bar::after' && /content: none;/.test(r.body)));
+  // no light under a column: it smudged under the line the columns stand on (B, 18 Dec 2026), so it is gone in both schemes
+  assert.ok(!css.some((r) => /\.col-bar::(?:after|before)/.test(r.selector)), 'a column throws no light under it');
 });
 
 test('the light accent B rejected appears nowhere in this repository', () => {
@@ -347,20 +347,16 @@ test('inside the light scheme\'s ink card every color is the dark scheme\'s own,
 });
 
 // Families (B, 13 Dec 2026): each sleeve a color of its own, from the fund colors, checked as a set for color vision
-// (blue, emerald, violet). The color and its deep shade are the same in both schemes, as a fund's color is; the tint
-// and the ink each scheme sets for itself, and in the light scheme the ink is the deep shade.
-test('each family has its color, deep shade, tint and ink in both schemes, each color a fund color', () => {
+// (blue, emerald, violet), the same in both schemes as a fund's color is. Since draft G (18 Dec 2026) a family is a
+// dot and its parts of the mix's bars, not a band: the band's shades, tints, inks and chips are gone.
+test('each family has its color in both schemes, each a fund color, and the band\'s shades are gone', () => {
   for (const f of ['core', 'growth', 'theme', 'other']) {
-    for (const part of ['', '-deep', '-tint', '-ink']) {
-      assert.ok(dark[`--family-${f}${part}`], `--family-${f}${part}, dark`);
-      assert.ok(light[`--family-${f}${part}`], `--family-${f}${part}, light`);
-    }
-    assert.equal(light[`--family-${f}-ink`], light[`--family-${f}-deep`], `--family-${f}-ink, light`);
+    assert.ok(dark[`--family-${f}`], `--family-${f}, dark`);
+    assert.ok(light[`--family-${f}`], `--family-${f}, light`);
   }
   for (const [f, hue] of [['core', 'blue'], ['growth', 'emerald'], ['theme', 'violet']]) {
     assert.equal(dark[`--fund-${hue}`], dark[`--family-${f}`], f);
     assert.equal(light[`--family-${f}`], dark[`--family-${f}`], `--family-${f}`);
-    assert.equal(light[`--family-${f}-deep`], dark[`--family-${f}-deep`], `--family-${f}-deep`);
   }
-  for (const shared of ['--on-family', '--on-family-2', '--family-track', '--family-chip', '--family-mark']) assert.equal(light[shared], dark[shared], shared);
+  for (const gone of Object.keys({ ...dark, ...light })) assert.doesNotMatch(gone, /^--(?:family-[a-z]+-(?:deep|tint|ink)|on-family|family-(?:track|chip|mark)|chip)$/, gone);
 });

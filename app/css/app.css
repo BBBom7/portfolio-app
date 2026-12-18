@@ -99,7 +99,7 @@ button:disabled { opacity: 0.6; }
   .bar-pin { transition: none; }
 }
 /* Under the name: the room the header itself kept until 18 Dec 2026. Today and a fund's page set their own, as their first block is drawn. */
-.shell [data-view]:not([data-view="today"], [data-view="fund"]) { padding-top: 14px; }
+.shell [data-view]:not([data-view="today"], [data-view="fund"], [data-view="portfolio"]) { padding-top: 14px; }
 .notices { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 0.5rem; }
 .notices:empty { display: none; }
 /* A notice: an icon and a sentence, in the neutral colors, on a card. One that only says where things stand is quieter. */
@@ -208,7 +208,6 @@ form { display: grid; gap: 0.75rem; }
 .chart-end { fill: var(--text); }
 .chart-dot { fill: var(--bg); stroke: var(--text); stroke-width: 1.5; }
 .chart-put-in { fill: none; stroke: var(--text-2); stroke-width: 1.25; stroke-dasharray: 3 4; }
-.chart-span { display: flex; justify-content: space-between; margin-top: 5px; font-size: 11px; }
 
 /* The gain line (B, 18 Dec 2026): the value less the money put in, green above the dashed line of the money put in
    and red below it, with a soft tint between the two. The dot at its end takes the color of where it ends. It is
@@ -384,7 +383,7 @@ button.solid { flex: none; width: auto; min-height: 44px; margin-left: auto; pad
 .fund-label { min-width: 0; font-size: 14px; font-weight: 400; line-height: 1.25; color: var(--text-2); }
 
 /* ---------- Screens (Phase 4, step 8) ---------- */
-.screen-title { margin: var(--space-2) 0 var(--space-4); font-size: 24px; font-weight: 600; letter-spacing: -0.02em; }
+.screen-title { margin: var(--space-2) 0 var(--space-4); font-size: 34px; font-weight: 600; line-height: 1.1; letter-spacing: -0.03em; }
 .shell h3 { margin: var(--space-6) 0 var(--space-3); letter-spacing: -0.01em; }
 .shell section > h3:first-child { margin: 0 0 var(--space-3); }
 .block-head h3 { margin: 0; }
@@ -465,23 +464,19 @@ button.plain, .button.plain { border-color: var(--outline); }
 .pick button[aria-pressed="true"] { background: var(--raised); color: var(--text); }
 
 /* Gain by fund: one column for each fund on one line, up for a gain and down for a loss, from the best to the
-   worst, its amount at its free end and its fund's tile and ticker under it. A column is lit at its free end and, in
-   the dark scheme, throws a soft light on the line it stands on. With more funds than fit, the strip scrolls
-   sideways. The line the columns stand on is the strip's own background, so it stays put while they scroll. */
+   worst, every amount on one line over the columns, and its fund's tile and ticker under it. A column is lit at its
+   free end. With more funds than fit, the strip scrolls sideways. The line the columns stand on is the strip's own background, so it stays put while they scroll. */
 .cols { list-style: none; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(56px, 1fr); overflow-x: auto; scrollbar-width: none; margin: 0 calc(-1 * var(--space-gutter)); padding: 0 var(--space-gutter) var(--space-1); background: linear-gradient(var(--outline), var(--outline)) no-repeat 0 var(--up) / 100% 1px; }
 .cols::-webkit-scrollbar { display: none; }
 .col { display: grid; justify-items: center; align-content: start; width: 100%; min-height: 0; padding: 0 0 2px; border: 0; border-radius: var(--r-mark); font-weight: 400; }
 .col-up, .col-down { display: flex; flex-direction: column; align-items: center; width: 100%; }
-.col-up { justify-content: flex-end; height: var(--up); }
-.col-down { justify-content: flex-start; height: var(--down); }
+/* the amounts stand on one line over the columns; under them, the room above and below the line the columns stand on */
+.col-up { justify-content: flex-end; height: max(0px, calc(var(--up) - 22px)); }
+.col-down { justify-content: flex-start; height: max(0px, calc(var(--down) - 22px)); }
 .col-amount { font-size: 13px; font-weight: 600; line-height: 22px; white-space: nowrap; }
 .col-bar { position: relative; width: 40px; height: var(--h); min-height: 4px; }
 .col-up .col-bar { border-radius: var(--r-col) var(--r-col) 0 0; transform-origin: bottom; background: linear-gradient(to bottom, var(--col-gain-top), var(--gain) 40%, var(--col-gain-foot)); }
 .col-down .col-bar { border-radius: 0 0 var(--r-col) var(--r-col); transform-origin: top; background: linear-gradient(to top, var(--col-loss-top), var(--loss) 40%, var(--col-loss-foot)); }
-.col-bar::after { content: ""; position: absolute; left: 2px; right: 2px; height: 16px; filter: blur(9px); opacity: 0.34; pointer-events: none; }
-.col-up .col-bar::after { top: 100%; background: linear-gradient(var(--gain), transparent); }
-.col-down .col-bar::after { bottom: 100%; background: linear-gradient(transparent, var(--loss)); }
-[data-scheme="light"] .col-bar::after { content: none; }
 .col .tile { margin-top: 10px; }
 .col-ticker { margin-top: 6px; font-size: 12px; font-weight: 600; line-height: 1.2; letter-spacing: 0.02em; }
 .cols[data-grow] .col-bar { animation: col-grow 320ms cubic-bezier(0.22, 1, 0.36, 1) both; }
@@ -581,28 +576,14 @@ button.plain, .button.plain { border-color: var(--outline); }
 /* The value's label, with the stamp that says which prices it is at beside it (B, 17 Dec 2026). */
 .value-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); }
 .value-stamp { font-size: 13px; font-weight: 500; color: var(--text-2); white-space: nowrap; }
-.chart-block .small { margin-top: var(--space-1); }
-.chart-button { display: block; width: 100%; min-height: 0; padding: 0; border: 0; border-radius: var(--r-mark); }
 .trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); margin: var(--space-3) 0 var(--space-2); }
 .trio dt { font-size: var(--type-caption-size); font-weight: 500; color: var(--text-2); }
 .trio dd { margin: 2px 0 0; }
 
-/* Dips. */
-/* The screen's headline and the line under it (the styles Today's decision header had until 18 Dec 2026). */
-.decision { display: grid; gap: 10px; margin-bottom: var(--space-5); }
-.decision h2 { margin: 4px 0 0; }
-.decision-detail { color: var(--text-2); line-height: 1.4; }
-.dip-list { display: grid; gap: var(--space-3); }
-.dip-full { gap: var(--space-3); padding: 16px; }
-.dip-full .dip-level { flex: none; margin-left: auto; font-size: 13px; }
-.dip-full .dip-drop .figure { font-size: 34px; }
-.facts.tight { margin: 0; }
-.facts.tight .fact { padding: 0.45rem 0; font-size: 14px; }
 
 /* Activity. */
 .month { margin-top: var(--space-5); }
 .purchases { list-style: none; margin: 0; padding: 0; }
-.purchases li { border-bottom: 1px solid var(--hairline); }
 /* A purchase is one row that opens it: the fund, then its date and details, its cost, and a chevron. */
 .purchase-row { display: flex; align-items: center; gap: var(--space-3); min-height: 60px; padding: 10px 0; color: inherit; text-decoration: none; }
 .purchase-row .fund-names { flex: 1 1 auto; gap: 6px; }
@@ -645,27 +626,10 @@ input[role="switch"]:checked::after { background: var(--bg); transform: translat
 
 /* Portfolio and Dips (B, 12 Dec 2026, "bold"): sections on cards, the gap to a target said plainly, a dip's drop
    at the top with its suggested extra in a panel under it, and the current dip level drawn apart from the others. */
-.value-card { gap: 6px; padding: 16px 16px 14px; }
-.value-card .hero-button { margin-top: 2px; }
-.value-card .chart-block { margin-top: var(--space-3); }
-.chart-title { margin: 0 0 6px; }
-.shell [data-view] > section.card { margin-top: var(--space-5); }
-.shell .card.chart-block h3 { margin: 0 0 var(--space-2); }
-.card.chart-block { padding: 14px 16px 16px; }
-.dip-figures { display: grid; gap: var(--space-3); }
-.dip-figures .dip-drop { margin: 0; }
-.dip-extra { display: grid; gap: 4px; padding: 10px 12px; border-radius: var(--r-mark); background: var(--panel); }
-.dip-extra-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); margin: 0; }
-.dip-extra-head .quiet { font-size: 13px; }
-.dip-extra strong { font-size: 20px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.15; text-align: right; }
-.dip-extra strong.none { font-size: 14px; font-weight: 500; line-height: 1.3; }
-.dip-shares { margin: 0; font-size: 14px; font-weight: 500; text-align: right; }
 .step[data-current="yes"] { background: var(--step-current); border-color: var(--step-current-edge); color: var(--on-step-current); }
 .step[data-current="yes"] .step-from { color: var(--on-step-current); }
 /* The ink card on Portfolio and Dips, in the light scheme: the colors inside it are in tokens.css, ".ink-card". */
 [data-scheme="light"] .card.ink-card { background: var(--hero-bg); border-color: transparent; color: var(--text); box-shadow: var(--hero-shadow); }
-
-.value-card .small { text-wrap: pretty; }
 
 /* Dips (B, 13 Dec 2026): "I Bought Some" is a filled button, ink on a white card and light grey on the ink card and
    in the dark scheme. The ink card follows the reader: it is the dip in view as the page scrolls (dips.js), and its
@@ -675,50 +639,6 @@ button.card-action { border-color: var(--card-action); border-radius: var(--r-bu
 @media (prefers-reduced-motion: reduce) {
   .dip-full, .dip-full * { transition: none; }
 }
-
-/* Families (B, 13 Dec 2026): each sleeve a band in the deep shade of its own color (tokens.css, "Families") at the
-   head of its funds; the one fund of a family is its head alone, the band above saying the rest. Each fund a card: its pill, name and shares beside its
-   value and gain; its weight and target beside its gap; a bar in its family's color on its family's tint. A gap
-   under the target, where the monthly money goes, is a chip in the family's tint; over or on it, a quiet one. */
-.shell [data-view] > section.family-block { margin-top: var(--space-8); }
-.shell [data-view] > section.family-block + section.card { margin-top: var(--space-8); }
-.family-block { display: grid; gap: var(--space-2); }
-.fund-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
-.family-head { display: grid; grid-template-columns: minmax(0, 1fr); justify-content: stretch; gap: 6px; width: 100%; min-height: 0; padding: 14px 16px 16px; border: 0; border-radius: var(--r-card); background: var(--family-deep); font: inherit; font-weight: 400; color: var(--on-family); text-align: left; }
-.family-head-top { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); min-height: 28px; }
-.family-head-name { font-size: 19px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.2; }
-.family-head .family-gap { flex: none; display: inline-flex; align-items: center; min-height: 28px; padding: 0 11px; border-radius: var(--r-pill); background: var(--family-chip); font-size: 13px; font-weight: 600; white-space: nowrap; }
-.family-head .family-gap[data-gap="under"] { background: var(--on-family); color: var(--family-mark); }
-.family-head-figures { display: flex; align-items: baseline; gap: 8px; line-height: 1.2; }
-.family-head-figures strong { font-size: 15px; font-weight: 600; }
-.family-head-figures span { font-size: 13px; color: var(--on-family-2); }
-.fund-card { border: 1px solid var(--hairline); border-radius: var(--r-card); background: var(--surface); }
-.fund-button { display: grid; grid-template-columns: minmax(0, 1fr); justify-content: stretch; gap: 12px; width: 100%; min-height: 0; padding: 14px 16px 16px; border: 0; border-radius: var(--r-card); font: inherit; font-weight: 400; color: inherit; text-align: left; }
-.fund-card:not([data-owned]) .fund-button, .fund-card[data-alone] .fund-button { padding-bottom: 14px; }
-.fund-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-3); }
-.fund-head .fund-names { gap: 3px; }
-.fund-head .fund-id { align-items: flex-start; }
-.fund-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 1px 7px; }
-.fund-shares { font-size: 12px; color: var(--text-2); }
-.fund-money { display: grid; justify-items: end; gap: 3px; white-space: nowrap; line-height: 1.2; }
-.fund-money strong { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
-.fund-money .quiet { font-size: 13px; padding-top: 6px; }
-.fund-money .move { display: inline-flex; align-items: center; gap: 3px; font-size: 13px; font-weight: 600; }
-.fund-alloc { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); min-height: 28px; }
-.fund-weight { display: flex; align-items: baseline; gap: 8px; line-height: 1.2; }
-.fund-weight strong { font-size: 17px; font-weight: 600; }
-.fund-weight .quiet { font-size: 13px; }
-.gap-tag { flex: none; display: inline-flex; align-items: center; min-height: 28px; padding: 0 11px; border-radius: var(--r-pill); background: var(--chip); color: var(--text-2); font-size: 13px; font-weight: 600; white-space: nowrap; }
-.gap-tag[data-gap="under"] { background: var(--family-tint); color: var(--family-ink); }
-.fund-button .target-bar, .family-head .target-bar { display: block; height: 18px; margin-top: -4px; }
-.fund-button .bar-track, .fund-button .bar-fill { top: 4px; height: 10px; }
-.fund-button .bar-mark, .family-head .bar-mark { height: 18px; }
-.fund-button .bar-track { background: var(--family-tint); }
-.fund-button .bar-fill { background: var(--family); }
-.family-head .bar-track, .family-head .bar-fill { top: 6px; height: 6px; }
-.family-head .bar-track { background: var(--family-track); }
-.family-head .bar-fill { background: var(--on-family); }
-.family-head .bar-mark { width: 4px; margin-left: -2px; border: 1px solid var(--family-mark); background: var(--on-family); }
 
 /* Live prices (16 Dec 2026): one row a fund, the price, its change from the last close, and when it traded. On
    Today it is a card in the look of 18 Dec 2026: a fill and no outline. */
@@ -733,18 +653,186 @@ button.card-action { border-color: var(--card-action); border-radius: var(--r-bu
 .live-change.loss { color: var(--loss); }
 .ticket-live { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); font-size: 14px; }
 
-/* Prices on screen (16 Dec 2026): the price line on a fund card, the S&P 500 card, and the price sheet's top. */
-.fund-price { display: block; margin-top: 2px; font-size: 13px; color: var(--text-2); }
-.market-card .market-button { display: grid; grid-template-columns: 1fr auto; gap: 2px var(--space-3); width: 100%; text-align: left; }
-.market-card .market-name { font-weight: 600; }
-.market-card .market-price { justify-self: end; font-weight: 600; }
-.market-card .quiet { grid-column: 1 / -1; }
+/* Prices on screen (16 Dec 2026): the top of the S&P 500 sheet. */
 .price-lead { display: grid; gap: var(--space-3); margin-bottom: var(--space-4); }
 .price-now { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); margin: 0; }
 .price-now strong { font-size: 28px; font-weight: 600; color: var(--text); }
 .price-chart { display: grid; gap: var(--space-2); }
-.ranges { display: flex; gap: var(--space-2); }
-.ranges .range { min-height: 32px; padding: 0 var(--space-3); border: 1px solid var(--hairline); border-radius: var(--r-pill); background: transparent; color: var(--text-2); font: inherit; font-size: 13px; }
-.ranges .range[aria-pressed="true"] { border-color: var(--text); color: var(--text); font-weight: 600; }
 .price-chart .trio .gain { color: var(--gain); }
 .price-chart .trio .loss { color: var(--loss); }
+
+/* ---------- Phase 12c (B, 18 Dec 2026): Portfolio, the projection, Dips, Activity and Info, from draft G in draft H's
+   look. Soft cards with a fill and no outline, headings on the page, brass only for the open buying window. ---------- */
+
+/* A button that holds a block of the page lays it out from its left edge, not from its middle as a button's label is. */
+.mix, .family-head, .fund-button, .proj-card { justify-content: stretch; justify-items: stretch; align-items: stretch; }
+
+/* A quiet button: an action that is not the buying window's. */
+.quiet-button { display: inline-flex; align-items: center; justify-content: center; width: auto; min-height: 0; height: 40px; padding: 0 var(--space-4); border: 0; border-radius: var(--r-pill); background: var(--surface); color: var(--text); font-size: 14px; font-weight: 600; text-decoration: none; transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1); }
+.quiet-button:active { transform: scale(0.97); }
+
+/* The day's move keeps its percent beside it: the value's half takes only the room it needs (B, 18 Dec 2026). */
+.pair { grid-template-columns: max-content minmax(0, 1fr); column-gap: 28px; }
+
+/* Today with nothing bought: the first buy (Q5, draft G). */
+[data-first-buy] .mix { margin-top: 22px; }
+.first-orders { width: 100%; min-height: 54px; height: 54px; margin: 20px 0 6px; border-radius: var(--r-pill); font-size: 17px; }
+[data-scheme="light"] .hero.ink-card[data-first-buy] { padding-bottom: 14px; }
+
+/* Portfolio: the value, the money put in, and the mix, on the page in the dark scheme and the ink card in the light. */
+.value-card .lead-line { display: block; margin-top: 6px; }
+[data-scheme="light"] .hero.value-card { padding-bottom: 18px; }
+.mix { display: grid; gap: 10px; width: 100%; min-height: 0; margin-top: 22px; padding: 0; border: 0; border-radius: var(--r-small); background: none; color: inherit; font-weight: 400; text-align: left; }
+.mix-line { display: grid; grid-template-columns: 52px minmax(0, 1fr); align-items: center; font-size: 13px; color: var(--text-2); }
+.mix-bar { display: flex; gap: 2px; height: 12px; }
+.mix-bar i { flex: var(--share, 1) 1 0; min-width: 3px; height: 100%; border-radius: var(--r-bar); background: var(--family); }
+.mix-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 4px; font-size: 13px; color: var(--text-2); }
+.mix-key span { display: inline-flex; align-items: center; gap: 7px; }
+.mix-key i, .family-dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--family); }
+
+/* A family: a heading on the page, its funds' cards under it. A gap under its target is in the text color, because that
+   is where the monthly money goes; over or on it, quiet. */
+.shell [data-view="portfolio"] > section { margin-top: 30px; }
+.shell [data-view="portfolio"] > section.hero { margin-top: var(--space-2); }
+.family-block { display: grid; gap: var(--space-3); }
+.family-head { display: grid; gap: 3px; width: 100%; min-height: 0; padding: 0; border: 0; border-radius: var(--r-small); background: none; color: var(--text); font-weight: 400; text-align: left; }
+.family-head-top { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
+.family-title { display: inline-flex; align-items: center; gap: 9px; min-width: 0; }
+.family-head-name { font-size: 19px; font-weight: 600; line-height: 1.2; letter-spacing: -0.01em; }
+.family-share { flex: none; white-space: nowrap; }
+.family-share strong { font-size: 16px; font-weight: 600; }
+.family-share small, .fund-weight small { margin-left: 7px; font-size: 13px; font-weight: 400; color: var(--text-2); }
+.fund-weight small:first-child { margin-left: 0; }
+.family-gap, .fund-gap { font-size: 14px; font-weight: 400; color: var(--text-2); white-space: nowrap; }
+.family-gap[data-gap="under"], .fund-gap[data-gap="under"] { color: var(--text); font-weight: 500; }
+.fund-list { list-style: none; display: grid; gap: var(--space-2); margin: 0; padding: 0; }
+.fund-card { border-radius: var(--r-card); background: var(--surface); }
+.fund-button { display: grid; width: 100%; min-height: 0; padding: 14px 16px; border: 0; border-radius: var(--r-card); color: inherit; font-weight: 400; text-align: left; transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1); }
+.fund-button:active { transform: scale(0.985); }
+.fund-top { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.fund-top .fund-names { display: flex; align-items: baseline; gap: var(--space-2); min-width: 0; }
+.fund-top .ticker { flex: none; font-size: 15px; font-weight: 600; }
+.fund-top .fund-label { overflow: hidden; font-size: 15px; text-overflow: ellipsis; white-space: nowrap; }
+.fund-value { flex: none; margin-left: auto; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; }
+.fund-value.quiet { font-size: 13px; font-weight: 400; }
+.fund-held { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 9px; font-size: 13px; line-height: 1.3; color: var(--text-2); }
+.fund-move { display: inline-flex; align-items: center; gap: 4px; font-weight: 500; white-space: nowrap; }
+.fund-move.gain { color: var(--gain); }
+.fund-move.loss { color: var(--loss); }
+.fund-move .arrow { width: 9px; height: 9px; }
+.fund-button .target-bar { display: block; height: 16px; margin-top: 11px; }
+.fund-button .bar-track, .fund-button .bar-fill { top: 4px; height: 8px; }
+.fund-button .bar-track { background: var(--raised); }
+.fund-button .bar-fill { background: var(--family); }
+.fund-button .bar-mark { height: 16px; outline: 2px solid var(--surface); }
+.fund-foot { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); margin-top: 8px; font-size: 14px; font-weight: 600; }
+
+/* The S&P 500 as one row that opens its price sheet. */
+.market-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-3); padding: 14px 10px 14px 18px; }
+.market-top { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); font-size: 15px; }
+.market-price { font-size: 16px; }
+.market-row small { grid-column: 1; margin-top: 3px; }
+.market-row .go { grid-column: 2; grid-row: 1 / span 2; margin-left: 0; }
+
+/* The projection: a card on Portfolio that opens its sheet. */
+.proj-card { display: block; width: 100%; min-height: 0; padding: 18px; border: 0; border-radius: var(--r-row); background: var(--surface); color: var(--text); font-weight: 400; text-align: left; transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1); }
+.proj-card:active { transform: scale(0.985); }
+.proj-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.proj-head b { font-size: 19px; font-weight: 600; letter-spacing: -0.01em; }
+.proj-head .go { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--raised); }
+.proj-card svg.projection { display: block; width: 100%; height: 130px; margin-top: var(--space-3); }
+.projection .chart-band { fill: var(--text); opacity: 0.12; }
+.projection .chart-line { stroke: var(--text); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.projection .chart-put-in { stroke-width: 1.5; stroke-dasharray: 4 5; vector-effect: non-scaling-stroke; }
+.proj-three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); margin-top: 14px; }
+.proj-three small { display: block; font-size: 13px; color: var(--text-2); }
+.proj-three b { display: block; margin-top: 2px; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
+.proj-note { display: block; margin-top: var(--space-3); font-size: 13px; line-height: 1.45; color: var(--text-2); }
+/* Its sheet: the year chosen on the picture, the three options, and what the outcome means. */
+.pr-label { margin-top: 18px; font-size: 15px; color: var(--text-2); }
+.pr-lead { margin-top: 2px; font-size: 44px; font-weight: 600; line-height: 1.02; letter-spacing: -0.035em; }
+.pr-range { margin-top: var(--space-2); font-size: 14px; color: var(--text-2); }
+.pr-plot { position: relative; height: 170px; margin: var(--space-4) calc(-1 * var(--space-gutter)) 0; overflow: hidden; touch-action: pan-y; cursor: ew-resize; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.pr-plot svg { display: block; width: 100%; height: 100%; }
+.pr-hair { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--text); opacity: 0.55; pointer-events: none; }
+.pr-dot { position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--text); outline: 3px solid var(--surface); pointer-events: none; }
+.pr-caption { display: flex; justify-content: space-between; gap: var(--space-2); margin-top: 6px; font-size: 13px; color: var(--text-2); }
+.pr-controls { display: grid; gap: 6px; margin-top: 18px; }
+.pr-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 46px; font-size: 15px; font-weight: 500; }
+.proj-sheet .pick { background: var(--raised); }
+.proj-sheet .pick button { min-width: 48px; height: 34px; font-size: 14px; }
+.proj-sheet .pick button[aria-pressed="true"] { background: var(--surface); }
+.stepper { display: inline-flex; align-items: center; gap: var(--space-1); padding: 3px; border-radius: var(--r-pill); background: var(--raised); }
+.stepper button { width: 38px; min-height: 0; height: 34px; padding: 0; border: 0; border-radius: var(--r-pill); background: var(--surface); font-size: 20px; font-weight: 500; line-height: 1; }
+.stepper button:active { transform: scale(0.93); }
+.stepper button:disabled { opacity: 0.4; }
+.stepper b { min-width: 76px; font-size: 15px; font-weight: 600; text-align: center; }
+.proj-sheet .pr-means { margin: var(--space-6) 0 var(--space-3); font-size: 19px; font-weight: 600; letter-spacing: -0.01em; }
+.pr-facts { margin: 0 0 var(--space-4); padding: 6px 18px; border-radius: var(--r-row); background: var(--raised); }
+.pr-facts > div { align-items: baseline; min-height: 0; padding: 8px 0; border-top: 0; border-bottom: 0; font-size: 14px; }
+.pr-facts dd { white-space: nowrap; }
+
+/* The S&P 500's sheet, in the look of a fund's page. */
+.price-chart .price-chart-full { margin: 0 calc(-1 * var(--space-gutter)); }
+.price-chart .price-chart-full .chart-foot { padding: 4px calc(var(--space-gutter) - 6px) 0; }
+.price-chart .trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); margin: var(--space-3) 0 0; }
+.price-chart .trio dt { font-size: 13px; color: var(--text-2); }
+.price-chart .trio dd { margin: 2px 0 0; font-size: 16px; font-weight: 600; }
+
+/* Dips: the headline on the page, and one card for each dip, in draft G's order. */
+.page-head { display: grid; gap: 10px; margin-top: var(--space-2); }
+.page-title { margin: 0; font-size: var(--type-headline-size); font-weight: 600; line-height: 1.04; letter-spacing: -0.035em; }
+.page-line { font-size: 16px; line-height: 1.4; color: var(--text-2); }
+.dip-list { display: grid; gap: var(--space-3); margin-top: 22px; }
+.dip-full { display: block; padding: var(--space-5); border: 0; border-radius: var(--r-row); }
+.dip-full > .fund-id { gap: 10px; }
+.dip-full .dip-level { flex: none; margin-left: auto; font-size: 14px; }
+.dip-full .dip-drop { margin-top: var(--space-4); gap: 9px; }
+.dip-full .dip-drop .figure { font-size: 44px; line-height: 1; letter-spacing: -0.035em; }
+.dip-full .dip-drop .quiet { font-size: 14px; font-weight: 400; }
+.dip-full .steps { margin-top: var(--space-4); }
+.dip-full .steps-line { margin-top: 14px; font-size: 14px; line-height: 1.45; }
+.dip-extra { margin: var(--space-4) 0 0; }
+.dip-extra dt { font-size: 14px; color: var(--text-2); }
+.dip-extra dd { margin: 3px 0 0; }
+.dip-extra strong { display: block; font-size: 22px; font-weight: 600; line-height: 1.2; letter-spacing: -0.015em; }
+.dip-extra strong.none { font-size: 15px; font-weight: 500; line-height: 1.35; letter-spacing: 0; }
+.dip-extra small { display: block; margin-top: 2px; font-size: 13px; color: var(--text-2); }
+.dip-full > .quiet.small, .dip-full > .callout { margin-top: 14px; font-size: 14px; line-height: 1.45; }
+.dip-full > button.card-action { min-height: 52px; margin-top: 18px; border-radius: var(--r-pill); font-weight: 600; }
+
+/* Activity: the title with "Add Purchase" beside it, each month a heading with its total, one card a purchase. */
+.title-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); }
+.title-row .screen-title { margin: 0; }
+.shell [data-view="activity"] > section.month { margin-top: 28px; }
+.month-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); margin-bottom: var(--space-3); }
+.shell .month-head h3 { margin: 0; font-size: 19px; letter-spacing: -0.01em; }
+.month-head .figure-button.strong { font-size: 16px; }
+.purchases { display: grid; gap: var(--space-2); }
+.purchase-row { min-height: 0; padding: 14px var(--space-4); border-radius: var(--r-card); background: var(--surface); transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1); }
+.purchase-row:active { transform: scale(0.985); }
+.purchase-side strong { font-size: 16px; font-weight: 600; }
+
+/* Info: small group names over cards of rows and facts, with no lines between them, and quiet buttons. */
+.shell [data-view="info"] h3 { margin: 28px 0 10px; font-size: 15px; font-weight: 600; color: var(--text-2); }
+.shell [data-view="info"] .row-group, .shell [data-view="info"] .fact-group { border: 0; border-radius: var(--r-row); }
+.shell [data-view="info"] .row-group { padding: 6px 10px 6px 18px; }
+.shell [data-view="info"] .row-group > li + li { border-top: 0; }
+.shell [data-view="info"] .nav-row { min-height: 48px; font-size: 15px; font-weight: 500; }
+.shell [data-view="info"] .nav-row .row-value { font-size: 14px; font-weight: 400; }
+.shell [data-view="info"] .fact-group { padding: 10px 18px; }
+.shell [data-view="info"] .fact-group .fact { min-height: 0; padding: 8px 0; font-size: 14px; }
+.shell [data-view="info"] .fact-group .fact + .fact { border-top: 0; }
+.shell [data-view="info"] .fact-group dt { color: var(--text-2); }
+.shell [data-view="info"] .fact-group dd { font-weight: 500; color: var(--text); }
+.shell [data-view="info"] .quiet-button { width: 100%; height: 50px; font-size: 15px; }
+.shell [data-view="info"] > .quiet-button { margin-bottom: var(--space-2); }
+.shell [data-view="info"] .stack { margin-top: var(--space-6); }
+.shell [data-view="info"] .advice { margin-top: var(--space-5); font-size: 13px; text-align: center; }
+
+@media (prefers-reduced-motion: reduce) {
+  .quiet-button, .fund-button, .proj-card, .purchase-row { transition: none; }
+}
+/* A dip's head on one line, as drawn: the tile, the ticker, the fund's name, and its level at the right. */
+.dip-full > .fund-id .fund-names { display: flex; align-items: baseline; gap: var(--space-2); }
+.dip-full > .fund-id .fund-label { font-size: 15px; }
