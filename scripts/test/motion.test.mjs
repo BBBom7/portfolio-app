@@ -1,4 +1,5 @@
-// Motion (Phase 4, step 9): short, and none at all under Reduce Motion.
+// Motion (Phase 4, step 9): short, and none at all under Reduce Motion. The upper bound was 300 ms until Phase 12
+// (18 Dec 2026), whose brief sets 150 to 400 ms: the tab bar's lens slides in 360 ms and a column grows in 320 ms.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -13,10 +14,10 @@ const calm = [...css.matchAll(REDUCE)].map((m) => m[1]).join('\n');
 const moving = css.replace(REDUCE, '');
 const rules = (/** @type {string} */ text) => [...text.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ selectors: m[1].split(',').map((s) => s.replace(/\s+/g, ' ').trim()), body: m[2] }));
 
-test('every move takes between 150 and 300 milliseconds', () => {
+test('every move takes between 150 and 400 milliseconds', () => {
   const times = [...moving.matchAll(/(?:transition|animation-duration|animation)\s*:[^;]*?(\d+)ms/g)].map((m) => Number(m[1]));
   assert.ok(times.length >= 4, 'the scan found too few moves to be reading the style sheet');
-  for (const ms of times) assert.ok(ms >= 150 && ms <= 300, `a move takes ${ms} ms`);
+  for (const ms of times) assert.ok(ms >= 150 && ms <= 400, `a move takes ${ms} ms`);
   assert.doesNotMatch(moving, /(?:transition|animation)[^;]*\d(?:\.\d+)?s\b/, 'a time written in seconds');
 });
 
@@ -36,7 +37,9 @@ test('one screen gives way to the next at once: nothing asks the browser for a v
   for (const file of ['app/js/app.js', 'app/js/main.js', 'app/js/views/sheet.js']) assert.doesNotMatch(readFileSync(join(REPO, file), 'utf8'), /startViewTransition/, file);
 });
 
-test('the sheet still slides and the digits still roll', () => {
+test('the sheet still slides, the digits still roll, the tab bar\'s lens slides and the columns grow', () => {
   assert.match(moving, /\.sheet \{[^}]*transition: transform \d+ms/);
   assert.match(moving, /\.roll-strip \{[^}]*transition: transform \d+ms/);
+  assert.match(moving, /\.tab-lens \{[^}]*transition: transform 360ms/);
+  assert.match(moving, /\.cols\[data-grow\] \.col-bar \{[^}]*animation: col-grow 320ms/);
 });

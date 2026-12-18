@@ -24,7 +24,7 @@ test('every color token is either checked or named as an edge that carries no me
   assert.ok(colors.length >= 30, 'the scan found too few colors to be reading the tokens');
   // the ticker pills and their white ticker are checked color by color, at both ends: see the last test
   const used = new Set(['--on-pill', ...PAIRS.flatMap((p) => [p.fg, ...(Array.isArray(p.bg) ? p.bg : [p.bg])]), ...EDGES.map((e) => e.fg), ...EDGES.map((e) => e.bg)]);
-  for (const name of colors) assert.ok(used.has(name) || /^--pill-[a-z]+$/.test(name) && dark[name].startsWith('linear-gradient'), `${name} is in the tokens and in no check`);
+  for (const name of colors) assert.ok(used.has(name) || /^--pill-[a-z]+$/.test(name) && /^#[0-9A-F]{6}$/.test(dark[name]), `${name} is in the tokens and in no check`);
   for (const name of Object.keys(light)) if (/^#|^rgb\(/.test(light[name])) assert.ok(used.has(name), `${name} (light) is in no check`);
 });
 
@@ -37,15 +37,17 @@ test('every text and chart pair passes in both color schemes', () => {
   const failing = rows.filter((r) => r.kind !== 'edge' && !r.pass).map((r) => `${r.scheme}: ${r.fg.replace('--', '')} on ${r.bg.replace('--', '')}`);
   assert.deepEqual(failing, KNOWN);
   for (const r of rows.filter((x) => x.kind === 'pair')) assert.ok(r.bar === 4.5 || r.bar === 3, `${r.fg} on ${r.bg} has no bar`);
-  // direction 8, as its brief measures it: brass on ink 10.2:1, the ink card's quiet text 7.6:1
-  const light = (/** @type {string} */ fg, /** @type {string} */ bg) => Number(rows.find((r) => r.scheme === 'light' && r.fg === fg && r.bg === bg)?.ratio.toFixed(1));
-  assert.equal(light('--on-accent', '--accent'), 10.2);
-  assert.equal(light('--on-mark', '--mark-fill'), 10.2);
-  assert.equal(light('--hero-text-2', '--hero-bg'), 7.6);
+  // direction 8, as its brief measures it: ink on brass 10.2:1, the ink card's quiet text 7.6:1
+  const at = (/** @type {string} */ scheme, /** @type {string} */ fg, /** @type {string} */ bg) => Number(rows.find((r) => r.scheme === scheme && r.fg === fg && r.bg === bg)?.ratio.toFixed(1));
+  assert.equal(at('light', '--on-accent', '--accent'), 10.2);
+  assert.equal(at('light', '--on-mark', '--mark-fill'), 10.2);
+  assert.equal(at('ink', '--text-2', '--hero-bg'), 7.6);
+  // draft G's lowest measured pair was 4.6:1; nothing here is under it
+  assert.ok(Number(Math.min(...rows.filter((r) => r.bar === 4.5).map((r) => r.ratio)).toFixed(1)) >= 4.6);
 });
 
-test('a white ticker keeps 4.5:1 on both ends of every fund\'s pill', () => {
+test('a white ticker keeps 4.5:1 on every fund\'s pill', () => {
   const pills = check().filter((r) => r.kind === 'pill');
-  assert.equal(pills.length, 28, 'thirteen colors and the plain pill, two ends each');
+  assert.equal(pills.length, 14, 'thirteen colors and the plain pill, each flat');
   for (const r of pills) assert.ok(r.pass && r.ratio >= 4.5, `${r.bg}: ${r.ratio.toFixed(2)}`);
 });

@@ -1,7 +1,8 @@
 /**
- * The month's orders as tickets: what to type into IBKR. The quantity and the limit price copy at a tap; the
- * ticker, the exchange and the currency are listed under them for checking. If IBKR's price has moved, the
- * price is typed and the engine works the order out again. "Mark Filled" records the purchase.
+ * The orders sheet while a buy is due: the buying window's seven days, then the month's orders as tickets: what to
+ * type into IBKR. The quantity and the limit price copy at a tap; the ticker, the exchange and the currency are
+ * listed under them for checking. If IBKR's price has moved, the price is typed and the engine works the order out
+ * again. "Mark Filled" records the purchase, and "All Filled" is the sheet's one brass button.
  *
  * @module app/views/tickets
  */
@@ -55,7 +56,8 @@ export function noOrderLine(planned) {
 }
 
 /**
- * The line under the tickets: what is left to place, what is filled, and what is left over.
+ * The line under the tickets: the fees, what is left to place, what is filled, and what is left over. The fees are
+ * named first, so the tickets' costs and the total with fees agree (18 Dec 2026).
  *
  * @param {OrderTotal | undefined} total  the engine's total for the orders still to place
  * @param {number} filled                 the orders marked filled
@@ -63,6 +65,7 @@ export function noOrderLine(planned) {
 export function footerLine(total, filled) {
   const open = total && total.orders > 0 ? total : null;
   return [
+    open && `Fees about ${usd(open.fees)}.`,
     open && `${open.orders} ${open.orders === 1 ? 'order' : 'orders'} to place, ${usd(open.spend + open.fees)} with fees.`,
     filled > 0 && `${filled} filled.`,
     open && `${usd(open.left)} left over this month.`,
@@ -73,6 +76,8 @@ export function footerLine(total, filled) {
  * @typedef {object} OrdersOptions
  * @property {string} month    the month being bought, in words
  * @property {string | null} asOf  the date of the close the limits come from, YYYY-MM-DD
+ * @property {string} [note]       what stands out about this buy, said before the close's date: "The window closed on the 7th."
+ * @property {Node | null} [window]  the buying window's day-marks, drawn over the tickets
  * @property {(asks: Record<string, number>) => { orders: Order[], total: OrderTotal | undefined, monthAmount?: number | null }} size
  *   the engine's orders, given the prices accepted so far, and its amount for the whole month
  * @property {(ticker: string) => number | null} close   a fund's last close
@@ -99,17 +104,23 @@ export function ordersView(o) {
   const status = h('p', { class: 'sheet-status', role: 'status' });
   const list = h('div', { class: 'tickets' });
   const totals = h('p', { class: 'tickets-total', 'data-fact': 'orders-total' });
-  const allFilled = /** @type {HTMLButtonElement} */ (h('button', { type: 'button', class: 'primary', text: 'All Filled', onclick: async () => {
+  const allFilled = /** @type {HTMLButtonElement} */ (h('button', { type: 'button', class: 'primary', 'data-all-filled': '', text: 'All Filled', onclick: async () => {
     allFilled.disabled = true;
     for (const t of [...tickets.values()]) if (!t.filled() && t.order().shares > 0) await t.fill();
     sized();
   } }));
 
-  /** @param {string} text @param {string} what */
-  async function copy(text, what) {
+  /**
+   * Copies a field. Its mark turns to a check for a moment, and the line under the tickets says what was copied.
+   * @param {string} text @param {string} what @param {HTMLElement} mark
+   */
+  async function copy(text, what, mark) {
     try {
       await navigator.clipboard.writeText(text);
       status.textContent = `${what} copied`;
+      mark.classList.add('copied');
+      put(mark, icon('check', 18));
+      setTimeout(() => { mark.classList.remove('copied'); put(mark, icon('copy', 18)); }, 1200);
     } catch {
       status.textContent = `Could not copy. ${what}: ${text}`;
     }
@@ -128,9 +139,9 @@ export function ordersView(o) {
 
     /** A large field that copies at a tap. @param {string} label @param {string} id */
     const field = (label, id) => {
-      const value = h('strong', { class: 'big-value', 'data-value': '' });
-      const button = h('button', { type: 'button', class: 'copy', 'data-copy': id, onclick: () => copy(value.textContent ?? '', `${t} ${label.toLowerCase()}`) },
-        h('span', { class: 'copy-text' }, h('span', { class: 'copy-key', text: label }), value), h('span', { class: 'copy-mark' }, icon('copy', 16)));
+      const value = h('strong', { class: 'big-value', 'data-value': '' }), mark = h('span', { class: 'copy-mark' }, icon('copy', 18));
+      const button = h('button', { type: 'button', class: 'copy', 'data-copy': id, onclick: () => copy(value.textContent ?? '', `${t} ${label.toLowerCase()}`, mark) },
+        h('span', { class: 'copy-text' }, h('span', { class: 'copy-key', text: label }), value), mark);
       return { el: button, value, button, label };
     };
     const fields = { quantity: field('Quantity', 'quantity'), limit: field('Limit price', 'limit') };
@@ -147,7 +158,7 @@ export function ordersView(o) {
 
     const movedLink = /** @type {HTMLButtonElement} */ (h('button', { type: 'button', class: 'link', 'data-moved': '', onclick: () => (moved ? planAgain() : priceMoved()) }));
     const mark = /** @type {HTMLButtonElement} */ (h('button', { type: 'button', class: 'solid', 'data-fill': '', 'aria-label': `Mark Filled: ${name}`, text: 'Mark Filled', onclick: async () => { await fill(); sized(); undo.focus(); } }));
-    const undo = /** @type {HTMLButtonElement} */ (h('button', { type: 'button', class: 'link', 'data-undo': '', 'aria-label': `Undo: ${name}`, text: 'Undo', onclick: async () => { await unfill(); sized(); mark.focus(); } }));
+    const undo = /** @type {HTMLButtonElement} */ (h('button', { type: 'button', class: 'solid', 'data-undo': '', 'aria-label': `Undo: ${name}`, text: 'Undo', onclick: async () => { await unfill(); sized(); mark.focus(); } }));
     const edit = o.onEdit ? h('button', { type: 'button', class: 'link', 'data-edit': '', 'aria-label': `Edit: ${name}`, text: 'Edit', onclick: () => o.onEdit?.(t) }) : null;
     const doneText = h('span', { 'data-done': '' });
     // The fund's live price (B, 16 Dec 2026): shown, and put in as IBKR's price only by a tap.
@@ -170,7 +181,7 @@ export function ordersView(o) {
       liveLine,
       panel,
       h('div', { class: 'ticket-foot' }, movedLink, mark));
-    const done = h('p', { class: 'ticket-done', hidden: true }, h('span', { class: 'done-check' }, icon('check', 14)), doneText, h('span', { class: 'done-links' }, edit, undo));
+    const done = h('div', { class: 'ticket-done', hidden: true }, h('span', { class: 'done-check' }, icon('check', 18)), doneText, h('span', { class: 'done-links' }, edit, undo));
 
     const el = h('article', { class: 'ticket', 'data-ticket': t, 'aria-label': name },
       h('div', { class: 'ticket-head' }, fundId(o.pill?.(t) ?? h('strong', { text: t }), first.label), cost),
@@ -237,7 +248,10 @@ export function ordersView(o) {
       el.classList.toggle('is-filled', isFilled);
       fields.quantity.value.textContent = String(order.shares);
       fields.limit.value.textContent = plain(order.limit);
-      for (const f of Object.values(fields)) f.button.setAttribute('aria-label', `Copy ${f.label.toLowerCase()}, ${f.value.textContent}`);
+      for (const f of Object.values(fields)) {
+        f.button.setAttribute('aria-label', `Copy ${f.label.toLowerCase()}, ${f.value.textContent}`);
+        f.value.classList.toggle('long', (f.value.textContent ?? '').length > 6);   // a price in the thousands keeps clear of its copy mark
+      }
       cost.textContent = usd(order.cost);
       input.placeholder = plain(o.close(t) ?? order.limit);
       body.hidden = isFilled;
@@ -307,6 +321,7 @@ export function ordersView(o) {
     const open = [...tickets.values()].filter((t) => !t.filled() && t.order().shares > 0);
     totals.textContent = footerLine(total, [...tickets.values()].filter((t) => t.filled()).length);
     allFilled.disabled = open.length === 0;
+    allFilled.hidden = open.length === 0;   // nothing left to fill: no button
   }
 
   for (const done of o.filled ?? []) { const t = ticket(done, true); tickets.set(done.ticker, t); list.append(t.el); t.show(done); }
@@ -314,8 +329,10 @@ export function ordersView(o) {
 
   /** @param {string} term @param {string} text */
   const word = (term, text) => h('div', { class: 'fact' }, h('dt', { text: term }), h('dd', { text }));
+  const line = [o.note, o.asOf && `Limit prices come from the ${day(o.asOf)} close.`].filter(Boolean).join(' ');
   return h('div', { class: 'orders', 'data-orders': '' },
-    o.asOf && h('p', { class: 'quiet small', text: `Limit prices come from the ${day(o.asOf)} close.` }),
+    line && h('p', { class: 'sheet-line', 'data-orders-line': '', text: line }),
+    o.window ?? null,
     // The words on the tickets, one step down and before the tickets, where a first reading finds them.
     h('details', { class: 'sheet-help' }, h('summary', { text: 'Help' }),
       h('dl', { class: 'facts' },

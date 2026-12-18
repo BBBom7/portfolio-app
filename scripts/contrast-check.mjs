@@ -2,7 +2,7 @@
 // Measures contrast over the design tokens. WCAG AA: 4.5:1 for text, 3:1 for large text and chart marks.
 //
 // Every pair below is a color as it is used: what is drawn, and what it is drawn on. A see-through color is
-// measured as it lands on what is behind it. Each ticker pill is measured at both ends with its white ticker.
+// measured as it lands on what is behind it. Each ticker pill, flat since 18 Dec 2026, is measured with its white ticker.
 // Edges that carry no meaning alone (a hairline, a control's outline, an empty track) are measured and shown,
 // and are held to no bar.
 //
@@ -63,18 +63,23 @@ export function readTokens() {
 export const PAIRS = [
   { fg: '--text', bg: '--bg', bar: 4.5, what: 'text on the page' },
   { fg: '--text', bg: '--surface', bar: 4.5, what: 'text on a card or a sheet' },
-  { fg: '--text', bg: '--raised', bar: 4.5, what: 'text on an order ticket' },
-  { fg: '--text-2', bg: '--bg', bar: 4.5, what: 'quiet text and tab labels on the page' },
-  { fg: '--text-2', bg: '--surface', bar: 4.5, what: 'quiet text on a card or a sheet' },
-  { fg: '--text-2', bg: '--raised', bar: 4.5, what: 'quiet text on an order ticket' },
-  { fg: '--tab-current', bg: '--bg', bar: 4.5, what: 'the current tab\'s label and icon' },
+  { fg: '--text', bg: '--raised', bar: 4.5, what: 'text on an order ticket, a chip in use, the choice in use of a switch' },
+  { fg: '--text-2', bg: '--bg', bar: 4.5, what: 'quiet text, a range chip and a fund\'s name on the page' },
+  { fg: '--text-2', bg: '--surface', bar: 4.5, what: 'quiet text on a card or a sheet, the choice not in use of a switch, a past day\'s letter' },
+  { fg: '--text-2', bg: '--raised', bar: 4.5, what: 'quiet text on an order ticket, a copy mark, the number of a session gone by' },
+  // the tab bar (B, 18 Dec 2026): frosted glass over whatever passes under it, the tab in use on its lens
+  { fg: '--text-2', bg: ['--bg', '--glass'], bar: 4.5, what: 'a tab\'s label and icon on the glass bar, over the page' },
+  { fg: '--text-2', bg: ['--surface', '--glass'], bar: 4.5, what: 'a tab\'s label and icon on the glass bar, over a card passing under it' },
+  { fg: '--text', bg: ['--bg', '--glass', '--lens'], bar: 4.5, what: 'the tab in use, on its lens, over the page' },
+  { fg: '--text', bg: ['--surface', '--glass', '--lens'], bar: 4.5, what: 'the tab in use, on its lens, over a card passing under it' },
+  { fg: '--text-2', bg: '--glass-solid', bar: 4.5, what: 'a tab\'s label where the bar cannot blur' },
+  { fg: '--text', bg: ['--glass-solid', '--lens'], bar: 4.5, what: 'the tab in use where the bar cannot blur' },
+  { fg: '--text', bg: ['--bg', '--glass'], bar: 3, what: 'the dot on the Dips tab' },
   { fg: '--on-accent', bg: '--accent', bar: 4.5, what: 'lettering on the brass button' },
-  { fg: '--on-mark', bg: '--mark-fill', bar: 4.5, what: 'the number on the filled day-mark' },
-  { fg: '--hero-text', bg: '--hero-bg', bar: 4.5, what: 'text on the decision card' },
-  { fg: '--hero-text-2', bg: '--hero-bg', bar: 4.5, what: 'quiet text on the decision card' },
-  { fg: '--gain', bg: '--bg', bar: 4.5, what: 'a gain, with its sign and arrow' },
-  { fg: '--loss', bg: '--bg', bar: 4.5, what: 'a loss, with its sign and arrow' },
-  { fg: '--on-fill-2', bg: '--fill-2', bar: 4.5, what: 'lettering on "Mark Filled"' },
+  { fg: '--on-mark', bg: '--mark-fill', bar: 4.5, what: 'the number on the buying day' },
+  { fg: '--gain', bg: '--bg', bar: 4.5, what: 'a gain on the page, with its sign: the headline, a column\'s amount, the gain line' },
+  { fg: '--loss', bg: '--bg', bar: 4.5, what: 'a loss on the page, with its sign: the headline, a column\'s amount, the gain line' },
+  { fg: '--gain', bg: '--raised', bar: 3, what: 'the check of a filled order on its ticket, and of a field just copied' },
   { fg: '--on-card-action', bg: '--card-action', bar: 4.5, what: 'lettering on "I Bought Some", on a dip\'s card' },
   { fg: '--on-step-on', bg: ['--surface', '--step-on'], bar: 4.5, what: 'a reached dip level: its name, where it starts, and its check' },
   { fg: '--on-step-current', bg: ['--surface', '--step-current'], bar: 4.5, what: 'the current dip level: its name, where it starts, and its check' },
@@ -82,12 +87,9 @@ export const PAIRS = [
   { fg: '--text-2', bg: ['--surface', '--step-off-bg'], bar: 4.5, what: 'a dip level not reached: where it starts' },
   { fg: '--text', bg: ['--surface', '--panel'], bar: 4.5, what: 'a dip\'s suggested extra and its shares, in their panel' },
   { fg: '--text-2', bg: ['--surface', '--panel'], bar: 4.5, what: 'the words "Suggested extra" in their panel' },
-  { fg: '--text', bg: ['--raised', '--bg'], bar: 4.5, what: 'the quantity and the limit price on an order ticket' },
-  { fg: '--text-2', bg: ['--raised', '--bg'], bar: 4.5, what: 'the label of a field on an order ticket' },
+  { fg: '--text', bg: ['--raised', '--surface'], bar: 4.5, what: 'the quantity and the limit price in their fields on an order ticket, "Mark Filled", "Undo"' },
+  { fg: '--text-2', bg: ['--raised', '--surface'], bar: 4.5, what: 'the label of a field on an order ticket' },
   { fg: '--step-ring', bg: '--surface', bar: 3, what: 'the ring around the current dip level, against its card' },
-  { fg: '--on-gain', bg: '--gain', bar: 3, what: 'the check on the green dot of a filled order' },
-  { fg: '--mark-edge', bg: '--bg', bar: 3, what: 'the outline of an open day-mark' },
-  { fg: '--mark-fill', bg: '--bg', bar: 3, what: 'the filled day-mark against the page' },
   { fg: '--chart-line', bg: '--bg', bar: 3, what: 'a chart line' },
   { fg: '--chart-line', bg: ['--bg', '--chart-fill'], bar: 3, what: 'a chart line over its own fill' },
   { fg: '--bar-fill', bg: '--track', bar: 3, what: 'a bar fill on its track' },
@@ -104,29 +106,18 @@ export const PAIRS = [
     { fg: `--family-${f}`, bg: ['--surface', `--family-${f}-tint`], bar: /** @type {const} */ (3), what: `a fund's bar on its family's tinted track (${f})` },
     { fg: `--family-${f}-ink`, bg: ['--surface', `--family-${f}-tint`], bar: /** @type {const} */ (4.5), what: `a fund's gap under its target, in its family's chip (${f})` },
   ]),
-  // Today's mix (B, 13 Dec 2026): each family a tile on its tint, its parts of the two bars in its color on the card
-  ...['core', 'growth', 'theme'].flatMap((f) => [
-    { fg: '--text', bg: ['--surface', `--family-${f}-tint`], bar: /** @type {const} */ (4.5), what: `a family's name and weight on its tile (${f})` },
-    { fg: '--text-2', bg: ['--surface', `--family-${f}-tint`], bar: /** @type {const} */ (4.5), what: `a family's target, and a gap over its target, on its tile (${f})` },
-    { fg: `--family-${f}`, bg: ['--surface', `--family-${f}-tint`], bar: /** @type {const} */ (3), what: `a family's swatch on its tile (${f})` },
-    { fg: `--family-${f}`, bg: '--surface', bar: /** @type {const} */ (3), what: `a family's part of the mix bars (${f})` },
-    { fg: '--on-family', bg: `--family-${f}`, bar: /** @type {const} */ (4.5), what: `a gap under its target, in its chip on the dark scheme's tile (${f})` },
-  ]),
-  { fg: '--family-other', bg: '--surface', bar: 3, what: 'the funds in no family, as a part of the mix bars' },
   { fg: '--family-mark', bg: '--on-family', bar: 4.5, what: 'a family\'s gap under its target: ink in a white chip on the band' },
   { fg: '--text-2', bg: ['--surface', '--chip'], bar: 4.5, what: 'a fund\'s gap over or on its target, in its quiet chip' },
 ];
 
 /**
- * Inside the light scheme's ink card (Today's decision header on a day with no buy due, Portfolio's value, the dip in view), on the card's own ink.
+ * Inside the light scheme's ink card (Today's overall gain and its line, Portfolio's value, the dip in view), on the card's own ink.
  * @type {Array<{ fg: string, bg: string | string[], bar: 4.5 | 3 | null, what: string }>}
  */
 export const INK_PAIRS = [
-  { fg: '--text', bg: '--hero-bg', bar: 4.5, what: 'the decision and the next buying day on the ink card' },
-  { fg: '--text-2', bg: '--hero-bg', bar: 4.5, what: 'the date, the prices\' date and the window\'s caption on the ink card' },
-  { fg: '--on-mark', bg: '--mark-fill', bar: 4.5, what: 'the number on the next buying day, on the ink card' },
-  { fg: '--mark-fill', bg: '--hero-bg', bar: 3, what: 'the next buying day against the ink card' },
-  { fg: '--mark-edge', bg: '--hero-bg', bar: 3, what: 'the outline of a session to come, on the ink card' },
+  { fg: '--text', bg: '--hero-bg', bar: 4.5, what: 'the portfolio value on the ink card' },
+  { fg: '--text-2', bg: '--hero-bg', bar: 4.5, what: 'the labels, the money put in, a range chip and "Put in" on the ink card' },
+  { fg: '--text', bg: ['--hero-bg', '--raised'], bar: 4.5, what: 'the range chip in use on the ink card' },
   { fg: '--gain', bg: '--hero-bg', bar: 4.5, what: 'a gain on the ink card, with its sign and arrow' },
   { fg: '--loss', bg: '--hero-bg', bar: 4.5, what: 'a loss on the ink card, with its sign and arrow' },
   { fg: '--chart-line', bg: ['--hero-bg', '--chart-fill'], bar: 3, what: 'the value line on the ink card, over its fill' },
@@ -139,20 +130,30 @@ export const INK_PAIRS = [
   { fg: '--text-2', bg: ['--hero-bg', '--panel'], bar: 4.5, what: 'the words "Suggested extra" in their panel on the ink card' },
   { fg: '--on-card-action', bg: '--card-action', bar: 4.5, what: 'lettering on "I Bought Some" on the ink card' },
   { fg: '--card-action', bg: '--hero-bg', bar: 3, what: '"I Bought Some" against the ink card' },
-  { fg: '--outline', bg: '--hero-bg', bar: null, what: 'the edge of a session gone by, on the ink card' },
-  { fg: '--closed', bg: '--hero-bg', bar: null, what: 'the dashed edge of a closed day on the ink card (the day is also struck out)' },
+  { fg: '--surface', bg: '--hero-bg', bar: null, what: 'a card\'s own fill against the ink card: nothing is drawn in it there today' },
+  { fg: '--outline', bg: '--hero-bg', bar: null, what: 'the edge of an outlined control on the ink card' },
 ];
 
 /**
  * Edges and marks that carry no meaning alone: measured and shown, held to no bar. The logo's brass is here too:
  * WCAG holds a logotype to no contrast bar, and the dots only sit beside words that say the same.
+ *
+ * Two of the buying window's marks came here on 18 Dec 2026 with draft G, from a 3:1 bar they met while the light
+ * scheme drew them in ink: the brass fill of the buying day and the brass ring of a session to come, both now on the
+ * white sheet in the light scheme. The day's ink number (10.2:1 on the fill) carries the first; a session to come is
+ * every day after the filled one that is not struck out, so its ring says nothing its place does not.
  */
 export const EDGES = [
   { fg: '--brand', bg: '--bg', what: '"OS" in the name: a logotype' },
-  { fg: '--brand-dot', bg: '--bg', what: 'the dot before the current tab\'s label, and before "Open now"' },
-  { fg: '--accent', bg: '--bg', what: 'the brass button against the page: its ink lettering carries it' },
-  { fg: '--hero-line', bg: '--hero-bg', what: 'a row line on the decision card' },
-  { fg: '--hero-bg', bg: '--bg', what: 'the decision card against the page: a card\'s fill, like any other card\'s' },
+  { fg: '--brand-dot', bg: '--surface', what: 'the dot before "Buying window open" and before "Open now": the words say it' },
+  { fg: '--accent', bg: '--surface', what: 'the brass button against its sheet: its ink lettering carries it' },
+  { fg: '--mark-fill', bg: '--surface', what: 'the buying day\'s brass fill against its sheet: its ink number carries it' },
+  { fg: '--mark-edge', bg: '--surface', what: 'the brass ring of a session to come, on its sheet: its number and its place carry it' },
+  { fg: '--hero-bg', bg: '--bg', what: 'the ink card against the page; in the dark scheme a card\'s fill, like any other card\'s' },
+  { fg: '--col-gain-foot', bg: '--bg', what: 'the foot of a gain\'s column: the column falls to it from the gain color, which carries it' },
+  { fg: '--col-loss-foot', bg: '--bg', what: 'the foot of a loss\'s column: the column falls to it from the loss color, which carries it' },
+  { fg: '--raised', bg: '--surface', what: 'a ticket, a chip in use or a session gone by against its sheet or card' },
+  { fg: '--glass-solid', bg: '--bg', what: 'the tab bar against the page where it cannot blur: its edge and shadow set it off' },
   { fg: '--hairline', bg: '--bg', what: 'a hairline between rows' },
   { fg: '--outline', bg: '--surface', what: 'the outline of a row\'s gap over or on its target: its lettering carries it' },
   { fg: '--outline', bg: '--bg', what: 'the edge of an outlined control' },
@@ -162,10 +163,8 @@ export const EDGES = [
   { fg: '--step-off-edge', bg: '--surface', what: 'the outline of a dip level not reached' },
   { fg: '--step-current-edge', bg: '--surface', what: 'the edge of the current dip level: its fill and lettering carry it' },
   { fg: '--panel', bg: '--surface', what: 'the panel of a dip\'s suggested extra against its card' },
-  { fg: '--fill-2', bg: '--raised', what: '"Mark Filled" against its ticket: its lettering carries it' },
+  { fg: '--surface', bg: '--raised', what: '"Mark Filled" and a field against their ticket: their lettering carries them' },
   { fg: '--scrim', bg: '--bg', what: 'the dimming behind a sheet' },
-  { fg: '--pill-shine', bg: '--surface', what: 'the line of light inside a pill' },
-  { fg: '--pill-rim', bg: '--surface', what: 'the rim inside a pill' },
 ];
 
 /**
@@ -200,12 +199,9 @@ export function check() {
   }
   const ticker = over(tokens.dark['--on-pill'], '#000000');
   for (const [name, value] of Object.entries(tokens.dark)) {
-    const m = /^linear-gradient\(180deg, (#[0-9A-Fa-f]{6}), (#[0-9A-Fa-f]{6})\)$/.exec(value);
-    if (!name.startsWith('--pill-') || !m) continue;
-    for (const [end, stop] of [['base', m[1]], ['deep shade', m[2]]]) {
-      const ratio = contrast(ticker, stop);
-      rows.push({ kind: 'pill', scheme: 'both', fg: '--on-pill', bg: `${name}, ${end} ${stop}`, what: 'a white ticker on a pill', ratio, bar: 4.5, pass: ratio >= 4.5 });
-    }
+    if (!/^--pill-[a-z]+$/.test(name) || !/^#[0-9A-Fa-f]{6}$/.test(value)) continue;
+    const ratio = contrast(ticker, value);
+    rows.push({ kind: 'pill', scheme: 'both', fg: '--on-pill', bg: `${name}, ${value}`, what: 'a white ticker on a pill', ratio, bar: 4.5, pass: ratio >= 4.5 });
   }
   return rows;
 }

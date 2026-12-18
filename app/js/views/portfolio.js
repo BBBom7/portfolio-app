@@ -21,6 +21,7 @@ import { priceStamp } from './stamp.js';
 /** @import { LiveView, LiveFund } from '../../../engine/live-value.js' */
 /** @import { LivePrice } from '../live.js' */
 /** @import { PriceRow, PriceNow } from '../prices.js' */
+/** @import { Behind } from './figure.js' */
 
 /**
  * What the price lines and charts read (B, 16 Dec 2026).
@@ -50,8 +51,9 @@ const gainText = (gain, pct) => (pct == null ? signed(gain) : `${signed(gain)} (
  * @param {string | null} asOf
  * @param {PriceData | null} prices
  * @param {LiveFund | undefined} f  the fund at its price now
+ * @returns {Behind}
  */
-const fundBehind = (p, asOf, prices, f) => {
+export const fundBehind = (p, asOf, prices, f) => {
   const rows = prices?.funds[p.ticker] ?? [], now = priceNow({ rows, live: prices?.live[p.ticker], after: asOf }), year = rangeStats(rangeRows(rows, 366));
   return {
   title: p.label ? `${p.ticker} ${p.label}` : p.ticker,

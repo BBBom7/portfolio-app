@@ -2,6 +2,6 @@
 #cases { padding-top: 16px; padding-bottom: 40px; display: grid; gap: 28px; }
 #cases > section { display: grid; gap: 12px; }
 #cases > section > h3 { margin: 0; font-size: 12px; font-weight: 500; color: var(--text-2); }
-[data-case="tabs"] .tabs { position: static; }
+[data-case="tabs"] .tabs { position: static; max-width: none; }
 .pill-sheet { display: flex; flex-wrap: wrap; gap: 12px; }
-.pill-sheet.orders-card { margin-top: 12px; padding: 16px; }
+.pill-sheet.ink-card { margin-top: 12px; padding: 16px; }

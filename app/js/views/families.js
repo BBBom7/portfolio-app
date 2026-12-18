@@ -2,7 +2,7 @@
  * Families (B, 13 Dec 2026): the three sleeves, each a band in a color of its own at the head of its funds. A
  * family's color follows its sleeve key, never its place or its label, so a renamed sleeve keeps its color. In a
  * fund's card the family's color is its bar and, under its target, its gap; the fund's own color stays in its pill.
- * Today's mix draws the same families as two bars and three tiles.
+ * Today's "Portfolio mix" row names the family furthest under its target from the same rows.
  *
  * @module app/views/families
  */
@@ -61,7 +61,7 @@ function bar(w, target, scale) {
 
 /**
  * The families, as the result gives them: each sleeve's weight, target and gap, and the sheet behind it, which
- * lists the family's funds. Portfolio's bands and Today's mix both draw from these, so the two always agree.
+ * lists the family's funds. Portfolio's bands and Today's mix row both read these, so the two always agree.
  * @param {Result} result
  * @param {SleeveLabel[] | null} [families]  the sleeves' keys and labels, in the order the result gives them
  * @param {string | null} [asOf]  the close the result's money is at: named in the sheet, beside fund cards at the live
@@ -82,65 +82,6 @@ export function familyRows(result, families, asOf = null) {
   const grouped = new Set(keys), loose = result.positions.filter((p) => !grouped.has(p.sleeve));
   const other = loose.length > 0 ? { weight: loose.reduce((s, p) => s + p.weight, 0), target: loose.reduce((s, p) => s + p.target, 0) } : null;
   return { rows, other };
-}
-
-/**
- * A gap as a tile says it: the amount, then its side of the target in words under it, so a gap of thousands still
- * fits a tile on a narrow phone. On its target, "On target" on the amount's line.
- * @param {number | null} gapUsd
- * @returns {Node | null}
- */
-export function tileGap(gapUsd) {
-  const side = gapSide(gapUsd);
-  if (side === null) return null;
-  if (side === 'on') return h('span', { class: 'family-gap', 'data-gap': 'on' }, h('strong', { class: 'gap-amount', text: 'On target' }));
-  return h('span', { class: 'family-gap', 'data-gap': side },
-    h('strong', { class: 'gap-amount', text: usd(Math.abs(/** @type {number} */ (gapUsd)), 0) }),
-    h('span', { class: 'gap-side', text: `${side} target` }));
-}
-
-/**
- * A percent with its sign set smaller than its figure, as a tile shows it, so "100.0%" still fits a narrow tile.
- * @param {string} text  "63.7%"
- * @returns {Array<string | Node>}
- */
-const percentParts = (text) => (text.endsWith('%') ? [text.slice(0, -1), h('span', { class: 'unit', text: '%' })] : [text]);
-
-/** The mix last drawn, so the bars grow in only when it is new or has changed, not each time Today is drawn again. */
-let lastMix = '';
-
-/**
- * The mix (B, 13 Dec 2026): where the money is and where it is meant to be, as two bars split by family, over a
- * tile for each family with its weight, its target and its gap. A gap under its target, where the monthly money
- * goes, is a chip in the family's deep shade; a gap over it stays quiet. A tile opens its family's sheet.
- * @param {FamilyRow[]} rows
- * @param {{ weight: number, target: number } | null} other  the funds in none of the families
- * @returns {HTMLElement}
- */
-export function mixCard(rows, other) {
-  const parts = [...rows.map((r) => ({ key: r.key, label: r.label, weight: r.weight, target: r.target })), ...(other ? [{ key: '', label: 'Other funds', ...other }] : [])];
-  /** @param {'weight' | 'target'} field */
-  const bar = (field) => h('span', { class: 'mix-bar', 'data-mix': field },
-    parts.filter((p) => p[field] > 0).map((p) => h('span', { class: 'mix-part', 'data-family': familyName(p.key), vars: { ...familyVars(p.key), '--share': String(p[field]) } })));
-  /** @param {'weight' | 'target'} field */
-  const said = (field) => parts.map((p) => `${p.label} ${weight(p[field])}`).join(', ');
-  const shape = parts.map((p) => `${p.key}:${p.weight}:${p.target}`).join('|'), grow = shape !== lastMix;
-  lastMix = shape;
-  return h('section', { class: 'card mix-card', 'aria-label': 'Portfolio mix' },
-    h('div', { class: 'mix', role: 'img', 'aria-label': `Now: ${said('weight')}. Target: ${said('target')}.`, 'data-grow': grow ? '' : null },
-      h('span', { class: 'mix-label', text: 'Now' }), bar('weight'),
-      h('span', { class: 'mix-label', text: 'Target' }), bar('target')),
-    h('ul', { class: 'family-tiles' }, rows.map((r) => {
-      const gap = gapText(r.gapUsd);
-      return h('li', { 'data-family': familyName(r.key), vars: familyVars(r.key) },
-        h('button', { type: 'button', class: 'family-tile', 'data-row': `mix-${r.label}`, 'aria-haspopup': 'dialog', 'aria-label': `${r.label}: ${weight(r.weight)}, target ${weight(r.target)}${gap ? `, ${gap}` : ''}`, onclick: opens(r.behind) },
-          h('span', { class: 'family-name' }, h('span', { class: 'family-swatch' }), h('span', { text: r.label })),
-          h('strong', { class: 'family-weight' }, ...percentParts(weight(r.weight))),
-          h('span', { class: 'family-target', text: `Target ${weight(r.target)}` }),
-          tileGap(r.gapUsd) ?? h('span', { class: 'family-gap' })));
-    })),
-    other && h('p', { class: 'mix-other', 'data-family': 'other', vars: familyVars('') },
-      h('span', { class: 'family-swatch' }), h('span', { text: `Other funds ${weight(other.weight)}, target ${weight(other.target)}` })));
 }
 
 /**

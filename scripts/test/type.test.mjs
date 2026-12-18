@@ -71,6 +71,8 @@ test('the page asks for the font early, from this site', () => {
 // Tracking and line height are the design canvas's.
 const TYPE = /** @type {const} */ ([
   ['--font', '"Geist", system-ui, -apple-system, "Segoe UI", sans-serif'],
+  // the lead figure of 18 Dec 2026 (draft G): the overall gain on Today
+  ['--type-lead-size', '64px'], ['--type-lead-weight', '600'], ['--type-lead-tracking', '-0.035em'],
   ['--type-hero-size', '56px'], ['--type-hero-weight', '600'], ['--type-hero-tracking', '-0.045em'],
   ['--type-headline-size', '46px'], ['--type-headline-weight', '600'], ['--type-headline-tracking', '-0.04em'],
   ['--type-title-size', '17px'], ['--type-title-weight', '600'],
@@ -117,7 +119,7 @@ test('every weight is one of the plan\'s three, but for the ticker in a pill', (
     for (const r of rules(read(`app/css/${f}`))) {
       const w = value(r.body, 'font-weight');
       if (w === 'var(--pill-weight)') { assert.equal(r.selector, '.ticker-pill', `${f}: "${r.selector}" uses the pill's weight`); pills += 1; continue; }
-      if (w !== undefined) assert.match(w, /^(?:400|500|600|var\(--type-(?:hero|headline|title|body|caption)-weight\))$/, `${f}: "${r.selector}" has the weight ${w}`);
+      if (w !== undefined) assert.match(w, /^(?:400|500|600|var\(--type-(?:lead|hero|headline|title|body|caption)-weight\))$/, `${f}: "${r.selector}" has the weight ${w}`);
     }
   }
   assert.equal(pills, 1);

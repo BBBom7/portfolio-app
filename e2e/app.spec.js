@@ -1,6 +1,6 @@
 // The app in a browser, on the assembled site, with the GitHub API replaced by a stand-in holding made-up data.
 import { execFileSync } from 'node:child_process';
-import { test, expect, app, setUp, unlock, enterToken, choosePassphrase, addPurchase, workerReady, hasWorker, setHidden, addPasskeyProvider, claimTheWrite, makeToken, demo, VALUE, TOKEN, NOW, SITE_HOST } from './helpers.js';
+import { test, expect, app, openOrders, setUp, unlock, enterToken, choosePassphrase, addPurchase, workerReady, hasWorker, setHidden, addPasskeyProvider, claimTheWrite, makeToken, demo, VALUE, TOKEN, NOW, SITE_HOST } from './helpers.js';
 import { REPO } from '../scripts/site-files.mjs';
 
 const unlockScreen = (/** @type {import('@playwright/test').Page} */ page) => page.locator('[data-screen="unlock"]');
@@ -11,11 +11,11 @@ test.describe('first load, and offline after unlock', () => {
   test('a cold load sets up, shows the synced data, and opens again offline from the encrypted copy', async ({ page, context, github }) => {
     test.skip(!hasWorker(), 'Needs the service worker, which Playwright supports in Chromium only.');
     const words = await setUp(page);
+    // the 10th, nothing bought this month: the buy is late, and the notice beside the name says what to do
     await expect(fact(page, 'state')).toHaveText('Buy now');
-    await expect(page.locator('.decision-detail')).toContainText('The window closed on the 7th.');
-    await expect(fact(page, 'prices-as-of')).toHaveText('09 Feb 2027');
-    // while a buy is due Today names the open dips and leaves their cards to the Dips screen
-    await expect(page.getByRole('heading', { name: '2 dips open' })).toBeVisible();
+    await expect(page.locator('[data-stamp]')).toHaveText('Overall, at the 09 Feb close');
+    // Today names the open dips in one row and leaves their cards to the Dips screen
+    await expect(page.locator('[data-row="dips"]')).toContainText('2 dips open');
     await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Dips' }).click();
     await expect(page.locator('[data-dip]')).toHaveCount(2);
     await page.getByRole('link', { name: 'Today' }).click();
@@ -28,7 +28,8 @@ test.describe('first load, and offline after unlock', () => {
     await unlock(page, words);
     await expect(fact(page, 'value')).toHaveText(VALUE);
     await expect(fact(page, 'state')).toHaveText('Buy now');
-    await expect(page.locator('.decision-detail')).toContainText('The window closed on the 7th.');
+    await expect((await openOrders(page)).locator('[data-orders-line]')).toContainText('The window closed on the 7th.');
+    await page.keyboard.press('Escape');
     await expect(notices(page)).toContainText('Offline. Showing the copy from 10 Feb 2027');
     await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Portfolio' }).click();
     await expect(page.locator('[data-holding]')).toHaveCount(demo.plan.length);
@@ -596,86 +597,116 @@ test.describe('demo mode', () => {
   });
 });
 
+// The buying window is on the orders sheet (B, 18 Dec 2026): Today carries a quiet notice beside the name, which opens it.
 test.describe('the buying window', () => {
   const marks = (/** @type {import('@playwright/test').Page} */ page) => page.locator('.daymarks li');
   const kinds = (/** @type {import('@playwright/test').Page} */ page) => marks(page).evaluateAll((all) => all.map((li) => li.getAttribute('data-kind')));
+  const notice = (/** @type {import('@playwright/test').Page} */ page) => page.locator('[data-open-orders]');
+  /** The color of the dot before the notice's words; "none" when there is no dot. @param {import('@playwright/test').Page} page */
+  const dot = (page) => notice(page).evaluate((el) => { const c = getComputedStyle(el, '::before'); return c.content === 'none' ? 'none' : c.backgroundColor; });
   /** How each mark is drawn, as the browser worked it out. */
   const drawn = (/** @type {import('@playwright/test').Page} */ page) => marks(page).evaluateAll((all) => {
     const root = getComputedStyle(document.documentElement);
     const probe = document.createElement('span');
     document.body.append(probe);
     const color = (/** @type {string} */ token) => { probe.style.color = root.getPropertyValue(token); return getComputedStyle(probe).color; };
-    // by role, so the same checks hold in both color schemes: the buying day's fill and number, and a session's edge
-    const fill = color('--mark-fill'), onFill = color('--on-mark'), edge = color('--mark-edge');
+    // by role, so the same checks hold in both color schemes: the buying day's fill and number, and a session's ring
+    const fill = color('--mark-fill'), onFill = color('--on-mark'), edge = color('--mark-edge'), raised = color('--raised');
     const out = all.map((li) => {
       const s = getComputedStyle(/** @type {Element} */ (li.querySelector('.daymark')));
       return {
-        struck: s.textDecorationLine === 'line-through', edge: s.borderTopStyle,
-        brassEdge: s.borderTopColor === edge, brassFill: s.backgroundColor === fill, inkText: s.color === onFill,
+        struck: s.textDecorationLine === 'line-through', ring: s.boxShadow !== 'none', quietFill: s.backgroundColor === raised,
+        brassEdge: s.boxShadow.startsWith(edge), brassFill: s.backgroundColor === fill, inkText: s.color === onFill,
       };
     });
     probe.remove();
     return out;
   });
 
-  test('a late month shows its own window, every session gone by and none marked', async ({ page }) => {
+  test('a late month: the notice says "Buy now" without brass, and the sheet shows the month\'s own window, every session gone by and none marked', async ({ page }) => {
     await page.goto('./?demo=1');   // the fixed clock reads 10 Feb 2027, and nothing is bought this month
     await expect(fact(page, 'state')).toHaveText('Buy now');
+    await expect(notice(page)).not.toHaveAttribute('data-window-open');
+    expect(await dot(page)).toBe('none');   // brass marks the open window alone
+    const sheet = await openOrders(page);
+    await expect(sheet).toHaveAccessibleName('February orders');
+    await expect(sheet.locator('[data-orders-line]')).toHaveText('The window closed on the 7th. Limit prices come from the 09 Feb 2027 close.');
     await expect(page.locator('[data-window]')).toHaveAttribute('data-window', '2027-02');
+    await expect(page.locator('[data-window-key]')).toHaveText('Buying window, 01 to 07 Feb');
     await expect(marks(page)).toHaveText(['M1', 'T2', 'W3', 'T4', 'F5', 'S6', 'S7']);
     expect(await kinds(page)).toEqual(['past', 'past', 'past', 'past', 'past', 'closed', 'closed']);
     await expect(page.getByRole('img', { name: 'February 1 to 7. London is closed on the weekend. No session is left in this window.' })).toBeVisible();
-    await expect(page.locator('.window-caption')).toHaveText('February. London is closed on the weekend.');
+    await expect(page.locator('.window-caption')).toHaveCount(0);   // no session today: nothing to say under the marks
     const [past, , , , , closed] = await drawn(page);
-    expect(past).toMatchObject({ brassEdge: false, brassFill: false, struck: false, edge: 'solid' });
-    expect(closed).toMatchObject({ struck: true, edge: 'dashed', brassEdge: false, brassFill: false });
-    // seven marks of one size, inside the screen
+    expect(past).toMatchObject({ brassEdge: false, brassFill: false, struck: false, quietFill: true, ring: false });
+    expect(closed).toMatchObject({ struck: true, ring: true, brassEdge: false, brassFill: false });
+    // seven marks of one size, inside the sheet
     const boxes = await marks(page).evaluateAll((all) => all.map((li) => { const r = /** @type {Element} */ (li.querySelector('.daymark')).getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height), right: r.right }; }));
     expect(new Set(boxes.map((b) => `${b.w}x${b.h}`)).size).toBe(1);
-    expect(boxes[0].h).toBe(46);
-    expect(boxes[6].right).toBeLessThanOrEqual(393);
+    expect(boxes[0].h).toBe(40);
+    expect(boxes[6].right).toBeLessThanOrEqual(393 - 20);
   });
 
-  test('once the month is done, next month\'s seven days are drawn under the next buy: sessions outlined, closed days struck out, the next buying day filled', async ({ page }) => {
+  test('once the month is done the notice names the next buying day, and the sheet draws next month\'s seven days without brass: sessions ringed, closed days struck out', async ({ page }) => {
     await page.clock.setSystemTime(new Date('2027-02-02T09:00:00Z'));
     await page.goto('./?demo=1');
-    await page.getByRole('button', { name: 'See Orders' }).click();
-    await page.getByRole('button', { name: 'All Filled' }).click();
+    await (await openOrders(page)).getByRole('button', { name: 'All Filled' }).click();
     await page.getByRole('button', { name: 'Close' }).click();
-    // B, 16 Dec 2026: the next buy in place of "Done for February"
-    await expect(fact(page, 'state')).toHaveText('Buy on 01 Mar');
-    await expect(page.locator('.decision-detail')).toHaveText(/^Monday, 01 Mar 2027\. At today\u2019s prices, \d+ orders? to the funds? furthest under target\.$/);
-    await expect(page.locator('.decision-date')).toHaveText('Tuesday, 02 Feb 2027');
+    // B, 16 Dec 2026: the next buy in place of "Done for February"; 18 Dec 2026: as the notice
+    await expect(fact(page, 'state')).toHaveText('Next buy on 01 Mar');
+    expect(await dot(page)).toBe('none');
+    const sheet = await openOrders(page);
+    await expect(sheet).toHaveAccessibleName('March orders');
+    await expect(sheet.locator('[data-orders-line]')).toHaveText(/^Monday, 01 Mar 2027\. At today\u2019s prices, \d+ orders? to the funds? furthest under target\.$/);
     await expect(page.locator('[data-window]')).toHaveAttribute('data-window', '2027-03');
+    await expect(page.locator('[data-window]')).toHaveAttribute('data-quiet', '');
+    await expect(page.locator('[data-window-key]')).toHaveText('Next window, 01 to 07 Mar');
     expect(await kinds(page)).toEqual(['next', 'open', 'open', 'open', 'open', 'closed', 'closed']);
     await expect(page.getByRole('img', { name: 'March 1 to 7. London is closed on the weekend. The next buying day is Monday the 1st.' })).toBeVisible();
     const [next, open, , , , closed] = await drawn(page);
-    expect(next).toMatchObject({ brassFill: true, inkText: true, struck: false });
-    expect(open).toMatchObject({ brassEdge: true, edge: 'solid', brassFill: false, struck: false });
-    expect(closed).toMatchObject({ struck: true, edge: 'dashed', brassEdge: false, brassFill: false });
+    expect(next).toMatchObject({ brassFill: false, brassEdge: false, ring: true, struck: false });
+    expect(open).toMatchObject({ brassFill: false, brassEdge: false, ring: true, struck: false });
+    expect(closed).toMatchObject({ struck: true, ring: true, brassEdge: false, brassFill: false });
+    // nothing on that sheet is brass, and nothing on it can be marked filled
+    await expect(sheet.locator('.primary, [data-fill], [data-all-filled]')).toHaveCount(0);
   });
 
-  test('on a buying day today is the filled mark, and a session gone by is told apart from one to come', async ({ page }) => {
+  test('on a buying day the notice says the window is open, with a brass dot; on the sheet today is the filled mark, and a session gone by is told apart from one to come', async ({ page }) => {
     await page.clock.setSystemTime(new Date('2027-02-02T09:00:00Z'));
     await page.goto('./?demo=1');
+    await expect(fact(page, 'state')).toHaveText('Buying window open');
+    await expect(notice(page)).toHaveAttribute('data-window-open', '');
+    expect(await dot(page)).toBe('rgb(231, 180, 91)');
+    // the notice is quiet: a pill on a card's surface beside the name, not a brass button
+    expect(await notice(page).evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(19, 24, 34)');
+    const sheet = await openOrders(page);
+    await expect(sheet.locator('[data-orders-line]')).toHaveText('Limit prices come from the 01 Feb 2027 close.');
     await expect(page.locator('[data-window]')).toHaveAttribute('data-window', '2027-02');
+    await expect(page.locator('[data-window-key]')).toHaveText('Buying window, 01 to 07 Feb');
     expect(await kinds(page)).toEqual(['past', 'today', 'open', 'open', 'open', 'closed', 'closed']);
     await expect(page.getByRole('img', { name: 'February 1 to 7. London is closed on the weekend. Today is Tuesday the 2nd, a buying day.' })).toBeVisible();
     const [past, today, open] = await drawn(page);
-    expect(today).toMatchObject({ brassFill: true, inkText: true });
+    expect(today).toMatchObject({ brassFill: true, inkText: true, ring: false });
     expect(open).toMatchObject({ brassEdge: true, brassFill: false });
-    expect(past).toMatchObject({ brassEdge: false, brassFill: false, struck: false, edge: 'solid' });
+    expect(past).toMatchObject({ brassEdge: false, brassFill: false, struck: false, quietFill: true });
+    // the day-marks, the caption and the orders are on the sheet and not on Today
+    await page.keyboard.press('Escape');
+    await expect(page.locator('[data-view="today"]').locator('.daymarks, [data-ticket], [data-order], .primary')).toHaveCount(0);
   });
 
-  test('the light color scheme keeps the same marks', async ({ page }) => {
+  test('the light color scheme keeps the same marks: the buying day brass with an ink number, sessions to come ringed in brass', async ({ page }) => {
     await page.clock.setSystemTime(new Date('2027-02-02T09:00:00Z'));
     await page.addInitScript(() => localStorage.setItem('capitalos-appearance', 'light'));
     await page.goto('./?demo=1');
     await expect(page.locator('html')).toHaveAttribute('data-scheme', 'light');
-    const [, today, open, , , closed] = await drawn(page);
+    expect(await dot(page)).toBe('rgb(217, 165, 74)');
+    await openOrders(page);
+    const [past, today, open, , , closed] = await drawn(page);
     expect(today).toMatchObject({ brassFill: true, inkText: true });
     expect(open).toMatchObject({ brassEdge: true, brassFill: false });
-    expect(closed).toMatchObject({ struck: true, edge: 'dashed' });
+    expect(past).toMatchObject({ quietFill: true, brassEdge: false });
+    expect(closed).toMatchObject({ struck: true, ring: true, brassEdge: false });
+    expect(await page.locator('[data-kind="today"] .daymark').evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).color])).toEqual(['rgb(231, 180, 91)', 'rgb(11, 14, 20)']);
   });
 });
 

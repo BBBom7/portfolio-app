@@ -88,6 +88,18 @@ export const test = base.extend(/** @type {any} */ ({
 export const app = (page) => page.locator('[data-screen="app"]');
 
 /**
+ * Opens the orders sheet from the buying notice beside the name, on Today (18 Dec 2026).
+ * @param {import('@playwright/test').Page} page
+ * @returns {Promise<import('@playwright/test').Locator>} the sheet
+ */
+export async function openOrders(page) {
+  await page.locator('[data-open-orders]').click();
+  const sheet = page.locator('[data-sheet="orders"]').getByRole('dialog');
+  await expect(sheet).toBeVisible();
+  return sheet;
+}
+
+/**
  * @param {import('@playwright/test').Page} page
  * @param {string} token
  */

@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { decide, monthAfter, weekdayDate, nextSession } from '../js/views/today.js';
+import { decide, monthAfter, weekdayDate, nextSession, dueNote, buyNotice } from '../js/views/today.js';
 import { RULES, ruleAnchor, rulesUrl } from '../js/views/figure.js';
 import { byMonth, purchaseLines } from '../js/views/activity.js';
 import { dayShort } from '../js/format.js';
@@ -21,6 +21,41 @@ test('the decision in words, for each state of the month', () => {
   assert.equal(decide(action({ state: 'late', today_iso: '2027-02-10' }), ORDERS, TOTAL, []).detail, 'The window closed on the 7th. 2 orders, $986 with fees.');
   assert.deepEqual(decide(action({ state: 'partial', amount_usd: 410 }), [ORDERS[0]], { ...TOTAL, spend: 400, fees: 3 }, []), { decision: 'Buy the rest', detail: '$410 left. 1 order, $403 with fees.', month: '2027-02', buy: true });
   assert.equal(decide(action({}), [], TOTAL, []).detail, 'No order fits the amount left.');
+});
+
+// The buying notice beside the name, and the sentence at the top of the orders sheet (B, 18 Dec 2026).
+test('the notice says the window is open while a buy is due in the first seven days, with brass; after the 7th it says what to do, without', () => {
+  assert.deepEqual(buyNotice(action({}), []), { text: 'Buying window open', open: true });
+  assert.deepEqual(buyNotice(action({ state: 'first', today_iso: '2027-02-07' }), []), { text: 'Buying window open', open: true });
+  assert.deepEqual(buyNotice(action({ state: 'partial', today_iso: '2027-02-05' }), []), { text: 'Buying window open', open: true });
+  // a weekend inside the window: the window is still open, and the sheet names the next session
+  assert.deepEqual(buyNotice(action({ today_iso: '2027-02-06' }), []), { text: 'Buying window open', open: true });
+  // the window has closed and the buy is still due: brass marks the open window alone
+  assert.deepEqual(buyNotice(action({ state: 'late', today_iso: '2027-02-08' }), []), { text: 'Buy now', open: false });
+  assert.deepEqual(buyNotice(action({ state: 'partial', today_iso: '2027-02-20' }), []), { text: 'Buy the rest', open: false });
+  assert.deepEqual(buyNotice(action({ state: 'first', today_iso: '2027-02-20' }), []), { text: 'Buy now', open: false });
+});
+
+test('once the month is done the notice names the next buying day, and never carries brass', () => {
+  assert.deepEqual(buyNotice(action({ state: 'done' }), []), { text: 'Next buy on 01 Mar', open: false });
+  assert.deepEqual(buyNotice(action({ state: 'done', today_iso: '2027-02-27' }), []), { text: 'Next buy on 01 Mar', open: false });
+  // New Year's Day is a holiday: the next buying day is the first session of the window
+  assert.deepEqual(buyNotice(action({ state: 'done', ym: '2026-12', today_iso: '2026-12-12' }), ['2027-01-01']), { text: 'Next buy on 04 Jan', open: false });
+  // no session in the whole of the next window: nothing to name
+  assert.deepEqual(buyNotice(action({ state: 'done' }), ['2027-03-01', '2027-03-02', '2027-03-03', '2027-03-04', '2027-03-05']), { text: 'Done for February', open: false });
+});
+
+test('the orders sheet opens on what stands out about the buy, and says nothing on an ordinary buying day', () => {
+  assert.equal(dueNote(action({}), []), '');
+  assert.equal(dueNote(action({ state: 'done' }), []), '');
+  assert.equal(dueNote(action({ state: 'first' }), []), 'First purchase.');
+  assert.equal(dueNote(action({ state: 'late', today_iso: '2027-02-10' }), []), 'The window closed on the 7th.');
+  assert.equal(dueNote(action({ state: 'partial', amount_usd: 410 }), []), '$410 left.');
+  assert.equal(dueNote(action({ ym: '2027-01', today_iso: '2027-01-02' }), ['2027-01-01']), 'London is closed today. Next session Monday, 04 Jan 2027.');
+  // the decision's own first words are these, so the two never differ
+  for (const a of [action({ state: 'first' }), action({ state: 'late', today_iso: '2027-02-10' }), action({ state: 'partial', amount_usd: 410 }), action({ ym: '2027-01', today_iso: '2027-01-02' })]) {
+    assert.ok(decide(a, ORDERS, TOTAL, ['2027-01-01']).detail.startsWith(dueNote(a, ['2027-01-01'])), a.state);
+  }
 });
 
 test('a month that is done looks ahead: the next buying day, and the orders it would place at today\'s prices (B, 16 Dec 2026)', () => {

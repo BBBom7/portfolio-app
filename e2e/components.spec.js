@@ -4,7 +4,7 @@
 import { test, expect } from './helpers.js';
 import { demoFiles } from '../app/js/demo.js';
 import { compute } from '../app/js/model.js';
-import { gauge } from '../app/js/chart.js';
+import { gauge, gainLine, gainRanges } from '../app/js/chart.js';
 import { valueSeries } from '../engine/moves.js';
 import { usd } from '../app/js/format.js';
 import { stepsLine } from '../app/js/views/gauge.js';
@@ -91,15 +91,6 @@ test.describe('charts', () => {
       }
       expect(new Set(sizes).size, `the three steps are not one size: ${sizes.join(', ')}`).toBe(1);
       await expect(whole.locator('.steps-line')).toHaveText(stepsLine(dip));
-      // the card on Today: the level, the drop, and the same three steps, named
-      const card = page.locator(`[data-case="dips"] [data-dip="${dip.ticker}"]`);
-      await expect(card).toContainText(dip.level_name);
-      await expect(card).toContainText(`−${pct(dip.set_drop)}`);
-      await expect(card.locator('.step strong')).toHaveText(g.steps.map((s) => s.name));
-      await expect(card.locator('.step-from')).toHaveText(g.steps.map((s) => `from ${pct(s.from)}`));
-      for (const fits of await card.locator('.step').evaluateAll((all) => all.map((el) => el.scrollWidth <= el.clientWidth))) expect(fits).toBe(true);
-      expect(await card.locator('.step[data-reached="yes"]').count()).toBe(dip.level);
-      expect(await card.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     }
     // the track gauge and its sentence are gone
     await expect(page.locator('.gauge, .gauge-fill, .gauge-tick, [data-scale]')).toHaveCount(0);
@@ -141,9 +132,72 @@ test.describe('charts', () => {
     // the value line carries a dashed line too: what was put in, which ends at the engine's "invested"
     await expect(line.locator('.chart-put-in')).toHaveCount(1);
     expect(Math.abs(/** @type {number} */ (series.points.at(-1)?.putIn) - result.summary[0].invested)).toBeLessThan(0.005);
-    await expect(page.locator('[data-case="sparkline"] svg .chart-end')).toHaveCount(1);
     // the charts are drawn in the neutral colors
     expect(await line.locator('.chart-line').evaluate((el) => getComputedStyle(el).stroke)).toBe(await tokenColor(page, '--chart-line'));
+  });
+
+  // The gain line (B, 18 Dec 2026): the value less the money put in, against the dashed line of the money put in.
+  test('the gain line is drawn to its own width: green above the money put in and red below, a dot where it ends, and a chip for each range the record is long enough for', async ({ page }) => {
+    await open(page);
+    const series = valueSeries({ plan: files.plan, prices: files.prices, holdings: files.holdings ?? [], buys: files.buys });
+    const chart = page.locator('[data-case="gain-line"] [data-gain-chart]'), svg = chart.locator('svg.gain-line');
+    await expect(svg).toHaveAttribute('data-drawn', 'All');
+    const box = /** @type {{ width: number, height: number }} */ (await chart.locator('.gain-plot').boundingBox());
+    expect(box.height).toBe(112);
+    await expect(svg).toHaveAttribute('viewBox', `0 0 ${box.width} 112`);
+    const want = /** @type {NonNullable<ReturnType<typeof gainLine>>} */ (gainLine(series.points, Infinity, { width: box.width, height: 112 }));
+    // the same path twice, cut at the level line: the part above it in the gain color, the part below in the loss color
+    expect(await svg.locator('.gain-stroke').evaluateAll((all) => all.map((p) => p.getAttribute('d')))).toEqual([want.line, want.line]);
+    expect(await svg.locator('.gain-stroke.up').evaluate((el) => getComputedStyle(el).stroke)).toBe(await tokenColor(page, '--gain'));
+    expect(await svg.locator('.gain-stroke.down').evaluate((el) => getComputedStyle(el).stroke)).toBe(await tokenColor(page, '--loss'));
+    expect(await svg.locator('#gain-above rect').getAttribute('height')).toBe(String(want.zero + 20));
+    expect(await svg.locator('#gain-below rect').getAttribute('y')).toBe(String(want.zero));
+    await expect(svg.locator('.gain-zero')).toHaveAttribute('d', `M0 ${want.zero}H${box.width}`);
+    await expect(svg.locator('.gain-name')).toHaveText('Put in');
+    // the dot at the end says how it ends: the demo ends a little under the money put in
+    expect(want.ends).toBe('loss');
+    await expect(svg).toHaveAttribute('data-ends', 'loss');
+    expect(await svg.locator('.gain-end:not(.halo)').evaluate((el) => getComputedStyle(el).fill)).toBe(await tokenColor(page, '--loss'));
+    await expect(svg).toHaveAttribute('aria-label', `Gain or loss from ${series.points[0].date.slice(8)} Nov 2026 to 01 Feb 2027, against the money put in`);
+    // a chip for each range shorter than the record; the whole record's move is the overall gain, which is not said twice
+    const offered = gainRanges(series.points.length);
+    expect(offered.at(-1)).toBe('All');
+    await expect(chart.locator('.chip')).toHaveText(offered);
+    await expect(chart.locator('.chip[aria-pressed="true"]')).toHaveText('All');
+    await expect(chart.locator('[data-move]')).toBeEmpty();
+    // a shorter range: the line is drawn again, one chip is pressed, and its move opens what is behind it
+    await chart.locator('[data-range="1M"]').click();
+    await expect(svg).toHaveAttribute('data-drawn', '1M');
+    const month = /** @type {NonNullable<ReturnType<typeof gainLine>>} */ (gainLine(series.points, 22, { width: box.width, height: 112 }));
+    expect(await svg.locator('.gain-stroke.up').getAttribute('d')).toBe(month.line);
+    await expect(chart.locator('.chip[aria-pressed="true"]')).toHaveText('1M');
+    const words = `${month.move < 0 ? '−' : '+'}${usd(Math.abs(month.move))}`;
+    await expect(chart.locator('[data-fact="move-range"]')).toHaveText(`${words} in 1 month`);
+    await expect(chart.locator('[data-fact="move-range"] svg.arrow')).toHaveCount(1);   // the direction is not color alone
+    expect(await page.evaluate(() => /** @type {any} */ (window).ranges)).toEqual(['1M']);
+    await chart.locator('[data-fact="move-range"]').click();
+    const behind = page.getByRole('dialog', { name: 'Move in 1 month' });
+    await expect(behind.locator('.fact dd').last()).toHaveText(words);
+    await expect(behind.locator('.fact')).toHaveCount(4);
+    await expect(behind.locator('[data-rule="moves"]')).toBeVisible();
+    await page.keyboard.press('Escape');
+    // back to the whole record: the same line as before
+    await chart.locator('[data-range="All"]').click();
+    expect(await svg.locator('.gain-stroke.up').getAttribute('d')).toBe(want.line);
+    // six closes, the first week: no range is offered, so there is no row of chips at all
+    const short = page.locator('[data-case="gain-line-short"] [data-gain-chart]');
+    await expect(short.locator('svg .gain-stroke')).toHaveCount(2);
+    await expect(short.locator('.chip, .chart-foot')).toHaveCount(0);
+  });
+
+  test('the gain line is drawn again at its new width when the screen turns', async ({ page }) => {
+    await open(page);
+    const svg = page.locator('[data-case="gain-line"] svg.gain-line');
+    const before = await svg.getAttribute('viewBox');
+    await page.setViewportSize({ width: 440, height: 956 });
+    await expect.poll(() => svg.getAttribute('viewBox')).not.toBe(before);
+    const box = /** @type {{ width: number }} */ (await page.locator('[data-case="gain-line"] .gain-plot').boundingBox());
+    await expect(svg).toHaveAttribute('viewBox', `0 0 ${box.width} 112`);
   });
 });
 
@@ -189,19 +243,128 @@ test.describe('rolling numbers', () => {
   });
 });
 
+// The tab bar (B, 18 Dec 2026): a floating pill of frosted glass, a lens behind the tab in use, no brass.
 test.describe('the tab bar', () => {
-  test('five places, the current one marked and in brass, and a labelled dot where something waits', async ({ page }) => {
+  /** Where the lens sits, by the middle of each tab: the index of the tab it is behind. @param {Page} page */
+  const lensAt = (page) => page.evaluate(() => {
+    const lens = /** @type {Element} */ (document.querySelector('.tab-lens')).getBoundingClientRect(), middle = lens.left + lens.width / 2;
+    return [...document.querySelectorAll('.tab')].findIndex((t) => { const r = t.getBoundingClientRect(); return middle > r.left && middle < r.right; });
+  });
+
+  test('five places on one frosted pill; the tab in use is the text color, heavier, on a lens; a labelled dot where something waits; nothing is brass', async ({ page }) => {
     await open(page);
     const nav = page.getByRole('navigation', { name: 'Main' });
     await expect(nav.getByRole('link')).toHaveText(['Today', 'Portfolio', 'Dips', 'Activity', 'Info']);
-    const today = nav.getByRole('link', { name: 'Today' });
+    const today = nav.getByRole('link', { name: 'Today' }), other = nav.getByRole('link', { name: 'Portfolio' });
     await expect(today).toHaveAttribute('aria-current', 'page');
-    expect(await today.evaluate((el) => getComputedStyle(el).color)).toBe(await tokenColor(page, '--tab-current'));
-    expect(await nav.getByRole('link', { name: 'Portfolio' }).evaluate((el) => getComputedStyle(el).color)).toBe(await tokenColor(page, '--text-2'));
+    const brass = await tokenColor(page, '--accent');
+    expect(await today.evaluate((el) => [getComputedStyle(el).color, getComputedStyle(el).fontWeight, getComputedStyle(/** @type {Element} */ (el.querySelector('.icon'))).strokeWidth])).toEqual([await tokenColor(page, '--text'), '600', '2.1px']);
+    expect(await other.evaluate((el) => [getComputedStyle(el).color, getComputedStyle(el).fontWeight, getComputedStyle(/** @type {Element} */ (el.querySelector('.icon'))).strokeWidth])).toEqual([await tokenColor(page, '--text-2'), '500', '1.75px']);
+    // no brass dot before the label, and no brass anywhere on the bar
+    expect(await nav.evaluate((el, color) => [el, ...el.querySelectorAll('*')].flatMap((n) => [n, '::before', '::after'].map((part) => (typeof part === 'string' ? getComputedStyle(n, part) : getComputedStyle(n)))).filter((c) => c.color === color || c.backgroundColor === color).length, brass)).toBe(0);
+    expect(await today.evaluate((el) => getComputedStyle(/** @type {Element} */ (el.querySelector('span')), '::before').content)).toBe('none');
     const dot = nav.getByRole('img', { name: `${result.dips.length} dips open` });
     await expect(dot).toBeVisible();
     expect(await dot.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(await tokenColor(page, '--text'));
     for (const link of await nav.getByRole('link').all()) expect((/** @type {{ height: number }} */ (await link.boundingBox())).height).toBeGreaterThanOrEqual(44);
+    // one pill: fully round ends, 64 points tall, translucent, with the page blurred behind it where the browser can
+    const pill = await nav.locator('.tab-pill').evaluate((el) => {
+      const c = getComputedStyle(el), box = el.getBoundingClientRect();
+      return { height: box.height, round: parseFloat(c.borderTopLeftRadius) >= box.height / 2, fill: c.backgroundColor, blur: c.backdropFilter || /** @type {any} */ (c).webkitBackdropFilter, shadow: c.boxShadow };
+    });
+    expect(pill.height).toBe(64);
+    expect(pill.round).toBe(true);
+    expect(pill.fill).toBe('rgba(26, 32, 44, 0.74)');
+    expect(pill.blur).toBe('blur(28px) saturate(1.8)');
+    expect(pill.shadow).toContain('inset');   // one hairline edge, and no gloss: no gradient is drawn on the bar
+    expect(await nav.locator('.tab-pill, .tab-lens').evaluateAll((all) => all.map((el) => getComputedStyle(el).backgroundImage))).toEqual(['none', 'none']);
+    // the lens: a soft capsule behind the tab in use, not in the reading order
+    expect(await lensAt(page)).toBe(0);
+    await expect(nav.locator('.tab-lens')).toHaveAttribute('aria-hidden', 'true');
+    expect(await nav.locator('.tab-lens').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgba(255, 255, 255, 0.1)');
+  });
+
+  test('a change of tab slides the lens to the new one, keeps the bar\'s parts in place, and asks the phone for a tick', async ({ page }) => {
+    await open(page);
+    // the phone's vibration call, replaced by a list the test can read
+    await page.evaluate(() => { const ticks = /** @type {number[]} */ ([]); Object.assign(window, { ticks }); Object.defineProperty(navigator, 'vibrate', { configurable: true, value: (/** @type {number} */ ms) => { ticks.push(ms); return true; } }); });
+    const nav = page.getByRole('navigation', { name: 'Main' });
+    await nav.locator('.tab-lens').evaluate((el) => { /** @type {any} */ (el).same = true; });
+    expect(await nav.locator('.tab-lens').evaluate((el) => getComputedStyle(el).transitionDuration)).toBe('0.36s');
+    for (const [name, at] of /** @type {const} */ ([['Dips', 2], ['Info', 4], ['Today', 0]])) {
+      await nav.getByRole('link', { name }).click();
+      await expect(nav.getByRole('link', { name })).toHaveAttribute('aria-current', 'page');
+      await expect(nav.locator('[aria-current="page"]')).toHaveCount(1);
+      await expect.poll(() => lensAt(page)).toBe(at);
+    }
+    // the lens is the one that was there: it slid, it was not drawn again
+    expect(await nav.locator('.tab-lens').evaluate((el) => /** @type {any} */ (el).same)).toBe(true);
+    expect(await page.evaluate(() => /** @type {any} */ (window).ticks)).toEqual([8, 8, 8]);
+    // a tap on the tab already in use is no change: no tick
+    await nav.getByRole('link', { name: 'Today' }).click();
+    expect(await page.evaluate(() => /** @type {any} */ (window).ticks)).toEqual([8, 8, 8]);
+  });
+
+  test('where the phone has no vibration call, the tick is asked of a switch kept out of sight, and nothing breaks without either', async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => { Object.defineProperty(navigator, 'vibrate', { configurable: true, value: undefined }); });
+    const nav = page.getByRole('navigation', { name: 'Main' });
+    await expect(page.locator('.tick')).toHaveCount(0);   // made only when first needed
+    await nav.getByRole('link', { name: 'Portfolio' }).click();
+    const box = page.locator('.tick input');
+    await expect(box).toHaveCount(1);
+    expect(await box.evaluate((el) => [el.getAttribute('type'), el.hasAttribute('switch'), el.getAttribute('tabindex'), /** @type {HTMLInputElement} */ (el).checked])).toEqual(['checkbox', true, '-1', true]);
+    await expect(page.locator('.tick')).toHaveAttribute('aria-hidden', 'true');
+    expect(await page.locator('.tick').evaluate((el) => { const r = el.getBoundingClientRect(); return r.right <= 0 && getComputedStyle(el).opacity === '0' && getComputedStyle(el).pointerEvents === 'none'; })).toBe(true);
+    await nav.getByRole('link', { name: 'Dips' }).click();
+    await expect(box).toHaveCount(1);
+    expect(await box.evaluate((el) => /** @type {HTMLInputElement} */ (el).checked)).toBe(false);   // flipped again: one tick a change
+    await expect(nav.getByRole('link', { name: 'Dips' })).toHaveAttribute('aria-current', 'page');
+  });
+
+  test('with Reduce Motion on, the lens is at its tab at once', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await open(page);
+    expect(await page.locator('.tab-lens').evaluate((el) => getComputedStyle(el).transitionDuration)).toBe('0s');
+    expect(await page.locator('.tab').first().evaluate((el) => getComputedStyle(el).transitionDuration)).toBe('0s');
+  });
+});
+
+// The buying window (on the orders sheet since 18 Dec 2026): seven day-marks, named over them.
+test.describe('the buying window', () => {
+  /** @param {Locator} marks */
+  const drawn = (marks) => marks.locator('.daymark').evaluateAll((all) => all.map((el) => { const c = getComputedStyle(el); return { kind: /** @type {HTMLElement} */ (el.parentElement).dataset.kind, fill: c.backgroundColor, text: c.color, ring: c.boxShadow, line: c.textDecorationLine, size: `${el.getBoundingClientRect().width} x ${el.getBoundingClientRect().height}`, round: c.borderTopLeftRadius }; }));
+
+  test('while a buy is due: named "Buying window", today filled in brass, sessions to come ringed in brass, a session gone by a quiet fill, closed days struck out', async ({ page }) => {
+    await open(page);
+    const win = page.locator('[data-case="window"] .window').first();
+    await expect(win.locator('[data-window-key]')).toHaveText('Buying window, 01 to 07 Feb');
+    await expect(win.locator('.weekday')).toHaveText(['M', 'T', 'W', 'T', 'F', 'S', 'S']);
+    const brass = await tokenColor(page, '--accent'), quiet = await tokenColor(page, '--text-2');
+    const marks = await drawn(win);
+    expect(marks.map((m) => m.kind)).toEqual(['past', 'today', 'open', 'open', 'open', 'closed', 'closed']);
+    for (const m of marks) expect([m.size, m.round]).toEqual(['40 x 40', '50%']);
+    expect([marks[0].fill, marks[0].text, marks[0].ring]).toEqual([await tokenColor(page, '--raised'), quiet, 'none']);
+    expect([marks[1].fill, marks[1].text, marks[1].ring]).toEqual([brass, await tokenColor(page, '--on-accent'), 'none']);
+    for (const m of marks.slice(2, 5)) expect([m.fill, m.text, m.ring]).toEqual(['rgba(0, 0, 0, 0)', await tokenColor(page, '--text'), `${brass} 0px 0px 0px 1.5px inset`]);
+    for (const m of marks.slice(5)) { expect(m.line).toBe('line-through'); expect(m.text).toBe(quiet); expect(m.ring).not.toContain(brass); }
+    // under the marks: the buying session, with a brass dot while it is open
+    await expect(win.locator('.window-caption')).toHaveText('Open now until 20:15, Muscat time.');
+    expect(await win.locator('.open-dot').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(brass);
+    // one picture to a screen reader, which names the closed days and today
+    await expect(win.getByRole('img')).toHaveAttribute('aria-label', 'February 1 to 7. London is closed on the weekend. Today is Tuesday the 2nd, a buying day.');
+  });
+
+  test('next month\'s window is named "Next window" and drawn without brass: every session a neutral ring', async ({ page }) => {
+    await open(page);
+    const win = page.locator('[data-case="window"] .window').nth(1);
+    await expect(win).toHaveAttribute('data-quiet', '');
+    await expect(win.locator('[data-window-key]')).toHaveText('Next window, 01 to 07 Mar');
+    const brass = await tokenColor(page, '--accent'), marks = await drawn(win);
+    expect(marks.map((m) => m.kind)).toEqual(['next', 'open', 'open', 'open', 'open', 'closed', 'closed']);
+    for (const m of marks) expect([m.fill, m.text, m.ring].join(' ')).not.toContain(brass);
+    for (const m of marks.slice(0, 5)) expect([m.fill, m.text, m.ring]).toEqual(['rgba(0, 0, 0, 0)', await tokenColor(page, '--text'), 'rgba(255, 255, 255, 0.22) 0px 0px 0px 1.5px inset']);
+    await expect(win.locator('.window-caption')).toHaveCount(0);
   });
 });
 
@@ -501,8 +664,11 @@ test.describe('order tickets', () => {
     // one line: a green check, what was filled, then Edit and Undo
     await expect(el.locator('.ticket-body')).toBeHidden();
     await expect(el.locator('[data-done]')).toHaveText(`Filled: ${second.shares} ${second.shares === 1 ? 'share' : 'shares'} at ${second.limit.toFixed(2)}`);
-    expect(await el.locator('.done-check').evaluate((n) => getComputedStyle(n).backgroundColor)).toBe(await tokenColor(page, '--gain'));
+    expect(await el.locator('.done-check').evaluate((n) => [getComputedStyle(n).color, getComputedStyle(n).backgroundColor])).toEqual([await tokenColor(page, '--gain'), 'rgba(0, 0, 0, 0)']);
     await expect(el.locator('.done-links button')).toHaveText(['Edit', 'Undo']);
+    // the folded ticket keeps its fund and cost over the line, on the ticket's own surface
+    await expect(el.locator('.ticket-head')).toBeVisible();
+    expect(await el.evaluate((n) => getComputedStyle(n).backgroundColor)).toBe(await tokenColor(page, '--raised'));
     await expect(el.locator('[data-undo]')).toBeFocused();
     await expect(el.locator('[data-cost]')).toHaveText(usd(second.cost));
     // the list stays put: the other orders keep their shares
@@ -510,7 +676,7 @@ test.describe('order tickets', () => {
     // the line under the tickets: what is left to place, one filled, and what is left over this month
     const rest = compute(files, [...files.buys, { id: 'x', ticker: second.ticker, date: result.action[0].today_iso, shares: second.shares, price: second.limit, fee: result.action[0].fee_usd }], WHEN).result.order_total[0];
     await expect(page.locator('[data-fact="orders-total"]')).toHaveText(total(rest, 1));
-    expect(total(rest, 1)).toMatch(/^\d+ orders? to place, \$[\d,.]+ with fees\. 1 filled\. \$[\d,.]+ left over this month\.$/);
+    expect(total(rest, 1)).toMatch(/^Fees about \$[\d.]+\. \d+ orders? to place, \$[\d,.]+ with fees\. 1 filled\. \$[\d,.]+ left over this month\.$/);
 
     await el.getByRole('button', { name: /^Edit/ }).click();
     expect(await page.evaluate(() => /** @type {any} */ (window).edited)).toEqual([second.ticker]);
@@ -522,18 +688,22 @@ test.describe('order tickets', () => {
     await expect(el.locator('[data-fill]')).toBeFocused();
     await expect(value(el, 'quantity')).toHaveText(String(second.shares));
 
-    // "Mark Filled" is a filled button, and not the brass one
-    const fill2 = await tokenColor(page, '--fill-2');
-    expect(await el.locator('[data-fill]').evaluate((b) => getComputedStyle(b).backgroundColor)).toBe(fill2);
-    expect(fill2).not.toBe(await tokenColor(page, '--accent'));
+    // "Mark Filled" is a filled pill on its ticket, and not the brass one
+    const quietFill = await tokenColor(page, '--surface');
+    expect(await el.locator('[data-fill]').evaluate((b) => getComputedStyle(b).backgroundColor)).toBe(quietFill);
+    expect(quietFill).not.toBe(await tokenColor(page, '--accent'));
 
     const all = page.getByRole('button', { name: 'All Filled' });
     await all.click();
     expect((await filled()).map((/** @type {any} */ f) => f.ticker).sort()).toEqual(orders.map((o) => o.ticker).sort());
     for (const o of orders) await expect(ticket(page, o.ticker).locator('[data-done]')).toHaveText(/^Filled: /);
     await expect(page.locator('[data-fact="orders-total"]')).toHaveText(`${orders.length} filled.`);
-    await expect(all).toBeDisabled();
-    // All Filled is the one brass action on the sheet
+    // nothing is left to fill: the button goes (18 Dec 2026; before, it stayed and was switched off)
+    await expect(all).toBeHidden();
+    // taken back, there is an order to fill again, and All Filled is the one brass action on the sheet
+    await ticket(page, orders[0].ticker).getByRole('button', { name: /^Undo/ }).click();
+    await expect(all).toBeVisible();
+    await expect(all).toBeEnabled();
     expect(await all.evaluate((b) => getComputedStyle(b).backgroundColor)).toBe(await tokenColor(page, '--accent'));
     expect(await page.getByRole('dialog').locator('button').evaluateAll((list, brass) => list.filter((b) => getComputedStyle(b).backgroundColor === brass).length, await tokenColor(page, '--accent'))).toBe(1);
   });
@@ -665,7 +835,7 @@ test.describe('components in the light color scheme', () => {
 test.describe('ticker pills', () => {
   const draw = (/** @type {Locator} */ el) => el.evaluate((node) => {
     const s = getComputedStyle(node), box = node.getBoundingClientRect();
-    return { fill: s.backgroundImage, text: s.color, height: box.height, round: parseFloat(s.borderTopLeftRadius) >= box.height / 2, weight: s.fontWeight, tracking: s.letterSpacing, size: s.fontSize, shadow: s.boxShadow };
+    return { fill: s.backgroundColor, picture: s.backgroundImage, text: s.color, height: box.height, round: parseFloat(s.borderTopLeftRadius) >= box.height / 2, weight: s.fontWeight, tracking: s.letterSpacing, size: s.fontSize, shadow: s.boxShadow };
   });
 
   test('each fund is its ticker in white, in a pill of its own color; a fund the data gives no color gets the plain pill', async ({ page }) => {
@@ -680,33 +850,33 @@ test.describe('ticker pills', () => {
       await expect(el).not.toHaveAttribute('aria-hidden');
       await expect(el.locator('img, svg')).toHaveCount(0);
       const drawn = await draw(el);
-      expect(drawn.fill).toMatch(/^linear-gradient\(/);
+      // flat since 18 Dec 2026: one color, no fall to a deep shade
+      expect(drawn.fill).toBe(await tokenColor(page, `--pill-${b.color}`));
+      expect(drawn.picture).toBe('none');
       expect(drawn.text).toBe('rgb(255, 255, 255)');
-      expect(drawn.height).toBe(30);
+      expect(drawn.height).toBe(28);
       expect(drawn.round).toBe(true);
       expect(drawn.weight).toBe('650');
       expect(parseFloat(drawn.tracking)).toBeCloseTo(0.02 * parseFloat(drawn.size), 2);
-      // a line of light and a rim inside, one soft pixel of shadow under
-      expect(drawn.shadow.match(/inset/g)).toHaveLength(2);
-      expect(drawn.shadow.split(/,(?![^(]*\))/)).toHaveLength(3);
+      // no line of light, no rim and no shadow: nothing in the app has a gloss
+      expect(drawn.shadow).toBe('none');
       // the fund's name follows the pill, in the quiet color
       const name = el.locator('xpath=following-sibling::*[1]');
       await expect(name).toHaveText(/** @type {string} */ (files.plan.find((/** @type {{ ticker: string }} */ p) => p.ticker === ticker)?.label));
       expect(await name.evaluate((n) => getComputedStyle(n).color)).toBe(await tokenColor(page, '--text-2'));
     }
     // no two demo funds share a color
-    const fills = await sheet.locator('[data-pill]').evaluateAll((all) => all.map((n) => getComputedStyle(n).backgroundImage));
+    const fills = await sheet.locator('[data-pill]').evaluateAll((all) => all.map((n) => getComputedStyle(n).backgroundColor));
     expect(new Set(fills).size).toBe(fills.length);
 
     const plain = sheet.locator('[data-pill="NEWF"]');
     await expect(plain).toHaveAttribute('data-hue', 'plain');
     await expect(plain).toHaveText('NEWF');
-    expect((await draw(plain)).fill).toMatch(/^linear-gradient\(/);
+    expect((await draw(plain)).fill).toBe(await tokenColor(page, '--pill-plain'));
   });
 
-  test('one pill for each fund wherever it is named: dip cards, target rows and order tickets', async ({ page }) => {
+  test('one pill for each fund wherever it is named: target rows and order tickets', async ({ page }) => {
     await open(page);
-    for (const dip of result.dips) await expect(page.locator(`[data-case="dips"] [data-dip="${dip.ticker}"] [data-pill]`)).toHaveText([dip.ticker]);
     for (const p of result.positions) {
       const row = page.locator(`[data-row="${p.ticker}"]`);
       await expect(row.locator('[data-pill]')).toHaveText([p.ticker]);
@@ -719,10 +889,10 @@ test.describe('ticker pills', () => {
     await expect(page.locator('[data-badge], .badge, [data-glyph], [data-logo], img')).toHaveCount(0);
   });
 
-  test('a pill is the same in the light color scheme and on Today\'s ink card', async ({ page }) => {
+  test('a pill is the same in the light color scheme and on an ink card', async ({ page }) => {
     await open(page);
-    const read = () => page.locator('[data-case="pills"] .pill-sheet:not(.orders-card) [data-pill]:not([data-hue="plain"])').evaluateAll((all) => all.map((n) => { const s = getComputedStyle(n); return [s.backgroundImage, s.color, s.boxShadow].join(' | '); }));
-    const onInk = () => page.locator('[data-case="pills"] [data-on="ink"] [data-pill]').evaluateAll((all) => all.map((n) => { const s = getComputedStyle(n); return [s.backgroundImage, s.color, s.boxShadow].join(' | '); }));
+    const read = () => page.locator('[data-case="pills"] .pill-sheet:not(.ink-card) [data-pill]:not([data-hue="plain"])').evaluateAll((all) => all.map((n) => { const s = getComputedStyle(n); return [s.backgroundColor, s.color, s.boxShadow].join(' | '); }));
+    const onInk = () => page.locator('[data-case="pills"] [data-on="ink"] [data-pill]').evaluateAll((all) => all.map((n) => { const s = getComputedStyle(n); return [s.backgroundColor, s.color, s.boxShadow].join(' | '); }));
     const dark = await read();
     expect(dark.length).toBe(Object.keys(files.badges.funds).length);
     expect(await onInk()).toEqual(dark);

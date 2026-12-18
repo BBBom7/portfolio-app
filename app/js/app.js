@@ -28,7 +28,9 @@ import { mountInstall } from './install.js';
 import { day, dayTime } from './format.js';
 import { sessionNote } from './window.js';
 import { setupScreen, tokenScreen, unlockScreen } from './views/gate.js';
-import { todayView } from './views/today.js';
+import { todayView, decide, buyNotice, dueNote, NO_ORDER } from './views/today.js';
+import { dayMarks } from './views/daymarks.js';
+import { nextOrdersView } from './views/orders.js';
 import { wordmark } from './views/brand.js';
 import { portfolioView } from './views/portfolio.js';
 import { dipsView } from './views/dips.js';
@@ -36,7 +38,7 @@ import { activityView, purchaseForm } from './views/activity.js';
 import { infoView } from './views/info.js';
 import { ordersView } from './views/tickets.js';
 import { pill } from './views/pill.js';
-import { tabLinks } from './views/tabbar.js';
+import { tabBar } from './views/tabbar.js';
 import { icon } from './views/icons.js';
 import { openSheet, closeSheets, sheets } from './views/sheet.js';
 
@@ -48,6 +50,7 @@ import { openSheet, closeSheets, sheets } from './views/sheet.js';
 /** @import { Result, Order } from '../../engine/types.js' */
 /** @import { LiveView } from '../../engine/live-value.js' */
 /** @import { Tab } from './views/tabbar.js' */
+/** @import { TodayChoice } from './views/today.js' */
 
 const DEMO_FLAG = 'capitalos-demo';
 /** @type {Tab[]} */
@@ -102,8 +105,12 @@ export function createApp(root) {
   /** True while setup, the token screen or the unlock screen is showing: a reload then would interrupt it. */
   let gate = true;
   const now = () => new Date();
-  /** The timer that draws Today again when the buying session opens or closes. */
+  /** The timer that draws the screen again when the buying session opens or closes. */
   let sessionTick = /** @type {ReturnType<typeof setTimeout> | undefined} */ (undefined);
+  /** Draws the open orders sheet's day-marks again, so the line under them follows the buying session. */
+  let redrawWindow = /** @type {(() => void) | null} */ (null);
+  /** Today's range and which gain its columns show, kept from one drawing to the next. */
+  const todayChoice = /** @type {TodayChoice} */ ({ range: 'All', shown: 'overall' });
 
   const install = mountInstall({ isBusy: () => gate || Boolean(session?.queue.length), host: document.body });
 
@@ -166,38 +173,51 @@ export function createApp(root) {
   }
 
   /**
-   * The month's orders as a sheet of tickets. "Mark Filled" records a purchase at the order's limit price; "Undo"
-   * removes that purchase again, and "Edit" opens it.
+   * The orders sheet, from the buying notice on Today. While a buy is due: the buying window's seven days and the
+   * month's orders as tickets. "Mark Filled" records a purchase at the order's limit price; "Undo" removes that
+   * purchase again, and "Edit" opens it. Once the month is done: the next buying day, the next window's days and
+   * the orders the next buy would place at today's prices (B, 16 Dec 2026).
    * @param {Session} s
    * @param {HTMLElement} opener
    */
   function seeOrders(s, opener) {
-    const action = s.result?.action[0];
-    if (!action) return;
+    const result = s.result, action = result?.action[0];
+    if (!result || !action) return;
+    const next = action.state === 'done' ? nextBuy(s.files, buysOf(s), now(), action.amount_usd) : null;
+    const d = decide(action, result.buy_plan, result.order_total[0], HOLIDAYS, next);
+    const month = MONTHS[Number(d.month.slice(5, 7)) - 1], asOf = s.files.prices?.asOf ?? null;
+    const marks = () => dayMarks({ today: action.today_iso, holidays: HOLIDAYS, month: d.month, session: d.buy ? sessionNote(now(), HOLIDAYS) : null, quiet: !d.buy });
+    let window = marks();
     const mine = () => buysOf(s).filter((b) => b.how === 'filled' && String(b.date ?? '').slice(0, 7) === action.ym);
     const labels = Object.fromEntries((s.files.plan ?? []).map((/** @type {any} */ p) => [p.ticker, p.label]));
     openSheet({
-      title: `${MONTHS[Number(action.ym.slice(5, 7)) - 1]} orders`, opener, id: 'orders',
-      content: ordersView({
-        month: MONTHS[Number(action.ym.slice(5, 7)) - 1], asOf: s.files.prices?.asOf ?? null,
-        size: (asks) => { const r = compute(s.files, buysOf(s), now(), asks).result; return { orders: r.buy_plan, total: r.order_total[0], monthAmount: r.action[0].plan_usd }; },
-        close: (ticker) => s.files.prices?.funds?.[ticker]?.at(-1)?.[2] ?? null,
-        filled: mine().map((b) => /** @type {Order} */ ({ ticker: b.ticker, label: labels[b.ticker], shares: Number(b.shares), price: Number(b.price), limit: Number(b.price), cost: Number(b.shares) * Number(b.price) })),
-        pill: pillOf(s),
-        live: (ticker) => s.live.prices[ticker] ?? null, now: now(),
-        onFilled: (order) => change({ type: 'put', buy: { id: newId(), date: action.today_iso, ticker: order.ticker, shares: order.shares, price: order.limit, fee: action.fee_usd, how: 'filled' } }, true),
-        onUnfilled: async (ticker) => { const b = mine().find((x) => x.ticker === ticker); if (b?.id) await change({ type: 'delete', id: b.id }, true); },
-        // Leaving for the purchase closes the sheet: a change of screen always does.
-        onEdit: (ticker) => { const b = mine().find((x) => x.ticker === ticker); if (b?.id) location.hash = `#purchase/${b.id}`; },
-      }),
+      title: `${month} orders`, opener, id: 'orders',
+      // the notice is drawn again with the screen, so the focus goes back to the one now on it
+      onClose: () => { redrawWindow = null; /** @type {HTMLElement | null} */ (root.querySelector('[data-open-orders]'))?.focus(); },
+      content: !d.buy
+        ? nextOrdersView({ line: d.detail, window, orders: next?.orders ?? [], total: next?.total, asOf, pill: pillOf(s) })
+        : ordersView({
+          month, asOf, window,
+          note: [dueNote(action, HOLIDAYS), result.buy_plan.length === 0 && mine().length === 0 && NO_ORDER].filter(Boolean).join(' '),
+          size: (asks) => { const r = compute(s.files, buysOf(s), now(), asks).result; return { orders: r.buy_plan, total: r.order_total[0], monthAmount: r.action[0].plan_usd }; },
+          close: (ticker) => s.files.prices?.funds?.[ticker]?.at(-1)?.[2] ?? null,
+          filled: mine().map((b) => /** @type {Order} */ ({ ticker: b.ticker, label: labels[b.ticker], shares: Number(b.shares), price: Number(b.price), limit: Number(b.price), cost: Number(b.shares) * Number(b.price) })),
+          pill: pillOf(s),
+          live: (ticker) => s.live.prices[ticker] ?? null, now: now(),
+          onFilled: (order) => change({ type: 'put', buy: { id: newId(), date: action.today_iso, ticker: order.ticker, shares: order.shares, price: order.limit, fee: action.fee_usd, how: 'filled' } }, true),
+          onUnfilled: async (ticker) => { const b = mine().find((x) => x.ticker === ticker); if (b?.id) await change({ type: 'delete', id: b.id }, true); },
+          // Leaving for the purchase closes the sheet: a change of screen always does.
+          onEdit: (ticker) => { const b = mine().find((x) => x.ticker === ticker); if (b?.id) location.hash = `#purchase/${b.id}`; },
+        }),
     });
+    redrawWindow = () => { const again = marks(); window.replaceWith(again); window = again; };
   }
 
   /** @param {Session} s */
   function view(s) {
     const at = route(), asOf = s.files.prices?.asOf ?? null, pills = pillOf(s);
+    const prices = s.files.prices ? { funds: s.files.prices.funds ?? {}, spx: s.files.prices.spx ?? null, live: s.live.prices, buys: buysOf(s), now: now().getTime(), holidays: HOLIDAYS } : null;
     if (at === 'portfolio') {
-      const prices = s.files.prices ? { funds: s.files.prices.funds ?? {}, spx: s.files.prices.spx ?? null, live: s.live.prices, buys: buysOf(s), now: now().getTime(), holidays: HOLIDAYS } : null;
       return portfolioView({ result: s.result, asOf, figures: s.figures, pill: pills, families: s.files.sleeves ?? null, prices });
     }
     if (at === 'dips') {
@@ -235,9 +255,7 @@ export function createApp(root) {
     }
     const lastClose = (/** @type {string} */ ticker) => s.files.prices?.funds?.[ticker]?.at(-1)?.[2] ?? null;
     const live = liveUrl(s) ? liveBlock({ plan: s.files.plan ?? [], prices: s.live.prices, error: s.live.at ? s.live.error : null, close: lastClose, now: now(), pill: pills }) : null;
-    const done = s.result?.action[0].state === 'done' ? s.result.action[0] : null;
-    const next = done ? nextBuy(s.files, buysOf(s), now(), done.amount_usd) : null;
-    return todayView({ result: s.result, asOf, holidays: HOLIDAYS, now: now(), figures: s.figures, livePrices: s.live.prices, pill: pills, onSeeOrders: (opener) => seeOrders(s, opener), families: s.files.sleeves ?? null, live, next });
+    return todayView({ result: s.result, asOf, holidays: HOLIDAYS, now: now(), figures: s.figures, livePrices: s.live.prices, pill: pills, onOrders: (opener) => seeOrders(s, opener), families: s.files.sleeves ?? null, live, prices, choice: todayChoice });
   }
 
   /** Draws the open app. A form in use is left alone unless `all` is set. @param {boolean} [all] */
@@ -247,19 +265,25 @@ export function createApp(root) {
     const at = route();
     let shell = /** @type {HTMLElement | null} */ (root.querySelector('[data-screen="app"]'));
     if (!shell) {
-      shell = h('div', { class: 'shell', 'data-screen': 'app' }, h('header'), h('ul', { class: 'notices', 'aria-label': 'Notices' }), h('main'), h('nav', { class: 'tabs', 'aria-label': 'Main' }));
+      shell = h('div', { class: 'shell', 'data-screen': 'app' }, h('header'), h('ul', { class: 'notices', 'aria-label': 'Notices' }), h('main'), h('div', { class: 'under-bar', 'aria-hidden': 'true' }), h('nav', { class: 'tabs', 'aria-label': 'Main' }));
       show(shell, false);
       all = true;
     }
     sheets.behind = shell;
-    const [header, list, main, nav] = /** @type {HTMLElement[]} */ ([...shell.children]);
-    fill(header, wordmark(), s.demo && h('span', { class: 'mark', 'data-demo': '', text: 'Demo data' }), s.sync.busy && h('span', { class: 'mark', text: 'Syncing' }));
-    fill(list, notices(s).map((n) => h('li', { class: n.calm ? 'calm' : null }, icon(n.calm ? 'clock' : 'notice', 18), h('span', { text: n.text }))));
-    const dips = s.result?.dips.length ?? 0, current = at.startsWith('purchase/') ? 'activity' : at;
-    fill(nav, tabLinks(TABS.map((t) => (t.id === 'dips' && dips > 0 ? { ...t, dot: true, dotLabel: `${dips} ${dips === 1 ? 'dip' : 'dips'} open` } : t)), current));
+    const [header, list, main, , nav] = /** @type {HTMLElement[]} */ ([...shell.children]);
     if (all || !main.querySelector('form')) fill(main, view(s));
+    // The buying notice (B, 18 Dec 2026): on Today, beside the name. It opens the orders sheet.
+    const action = s.result?.action[0], notice = action && main.querySelector(':scope > [data-view="today"]') ? buyNotice(action, HOLIDAYS) : null;
+    fill(header,
+      h('div', { class: 'name' }, wordmark(), s.demo && h('span', { class: 'mark', 'data-demo': '', text: 'Demo data' }), s.sync.busy && h('span', { class: 'mark', text: 'Syncing' })),
+      notice && h('button', { type: 'button', class: 'buy-pill', 'data-open-orders': '', 'data-window-open': notice.open, 'aria-haspopup': 'dialog', onclick: (/** @type {Event} */ e) => seeOrders(s, /** @type {HTMLElement} */ (e.currentTarget)) },
+        h('span', { 'data-fact': 'state', text: notice.text }), h('span', { class: 'go' }, icon('chevron', 16))));
+    fill(list, notices(s).map((n) => h('li', { class: n.calm ? 'calm' : null }, icon(n.calm ? 'clock' : 'notice', 18), h('span', { text: n.text }))));
+    const dips = s.result?.dips.length ?? 0, current = TABS.some((t) => t.id === at) ? at : at.startsWith('purchase/') ? 'activity' : 'today';
+    tabBar(nav, TABS.map((t) => (t.id === 'dips' && dips > 0 ? { ...t, dot: true, dotLabel: `${dips} ${dips === 1 ? 'dip' : 'dips'} open` } : t)), current);
+    redrawWindow?.();
     void refreshLive(s);
-    // Today says when the buying session opens and closes: the screen is drawn again when that changes.
+    // The orders sheet says when the buying session opens and closes: it is drawn again when that changes.
     clearTimeout(sessionTick);
     const changes = sessionNote(now(), HOLIDAYS)?.changesAt;
     if (changes) sessionTick = setTimeout(() => { if (session && !gate) draw(false); }, Math.max(1000, Date.parse(changes) - now().getTime() + 1000));

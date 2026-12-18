@@ -1,6 +1,6 @@
 // Live prices (B, 16 Dec 2026) from the owner's published Google Sheet. A stand-in answers for Google, so no request
 // leaves the test. Made-up funds and prices.
-import { test, expect, setUp, demo, VALUE } from './helpers.js';
+import { test, expect, setUp, openOrders, demo, VALUE } from './helpers.js';
 import { demoFiles } from '../app/js/demo.js';
 import { compute, liveFigures } from '../app/js/model.js';
 import { parseLive } from '../app/js/live.js';
@@ -76,8 +76,7 @@ test.describe('live prices', () => {
     await setUp(page, undefined, liveValue(files, sheet(files, '2/2/2027')));
     const order = compute(files, files.buys, BUY_DAY).result.buy_plan[0];
     await expect(page.locator('[data-live="today"]')).toBeVisible();
-    await page.getByRole('button', { name: 'See Orders' }).click();
-    const ticket = page.getByRole('dialog').locator(`[data-ticket="${order.ticker}"]`);
+    const ticket = (await openOrders(page)).locator(`[data-ticket="${order.ticker}"]`);
     const live = (close(files, order.ticker) + 0.01).toFixed(2);
     await expect(ticket.locator('[data-live-price]')).toHaveText(`Live price $${live} at 12:55`);   // 08:55 London on the phone's clock
     await ticket.getByRole('button', { name: `Use live price for ${order.ticker}` }).click();
@@ -114,11 +113,12 @@ test.describe('live prices', () => {
     expect([...seen.hosts]).not.toContain('docs.google.com');
   });
   // Live value (B, 17 Dec 2026, option C): the value, today's move and the gain overall follow the live prices that
-  // traded after the last close, and the stamp says which prices they are.
-  /** An amount as a tile writes it. @param {number} n */
+  // traded after the last close, and the label over the headline says which prices they are. In the look of 18 Dec
+  // 2026 the gain overall is the headline, and the value and the day's move are the two figures under it.
+  /** An amount as the screen writes it. @param {number} n */
   const signed = (n) => `${n >= 0 ? '+' : '\u2212'}${usd(Math.abs(n))}`;
 
-  test('with the sheet a cent above every close, the value, both tiles and the stamp are the engine\'s live value', async ({ page, github }) => {
+  test('with the sheet a cent above every close, the headline, the value, the day\'s move, the columns and the label are the engine\'s live value', async ({ page, github }) => {
     github.setFile('data/prefs.json', { monthly_usd: null, livePricesUrl: SHEET });
     const text = sheet(demo);
     await google(page, text);
@@ -126,55 +126,64 @@ test.describe('live prices', () => {
     const v = liveFigures(demo, demo.buys, parseLive(text).prices);
     expect(v.day).toBe('2027-02-10');
     const move = /** @type {NonNullable<typeof v.move>} */ (v.move);
-    await expect(page.locator('[data-stamp]')).toHaveText('Live at 12:55');
+    await expect(page.locator('[data-stamp]')).toHaveText('Overall, live at 12:55');
+    await expect(page.locator('[data-fact="gain"]')).toHaveText(signed(/** @type {number} */ (v.gain)));
+    await expect(page.locator('[data-gain-pct]')).toHaveText(percent(v.gainPct));
+    await expect(page.locator('[data-lead-line]')).toHaveText(`${percent(v.gainPct)} on ${usd(v.invested, 0)} put in since ${v.series.points[0].date.slice(8)} Nov 2026`);
     await expect(page.locator('[data-fact="value"]')).toHaveText(usd(v.value, 0));
-    const today = page.locator('[data-tile="today"]'), overall = page.locator('[data-tile="overall"]');
-    await expect(today.locator('[data-tile-name]')).toHaveText('Today');
-    await expect(today.locator('[data-tile-text]')).toHaveText(signed(move.usd));
+    await expect(page.locator('[data-day-title]')).toHaveText('Today');
+    await expect(page.locator('[data-fact="day-move"]')).toHaveText(signed(move.usd));
     // the amounts roll like the value (spec "Motion"): digits on strips, the plain words kept for screen readers
-    await expect(today.locator('[data-tile-amount] .roll-digit').first()).toBeAttached();
-    await expect(today.locator('[data-tile-pct]')).toHaveText(percent(move.usd / move.fromValue * 100));
-    await expect(overall.locator('[data-tile-name]')).toHaveText('Overall');
-    await expect(overall.locator('[data-tile-text]')).toHaveText(signed(/** @type {number} */ (v.gain)));
-    await expect(overall.locator('[data-tile-pct]')).toHaveText(percent(v.gainPct));
-    // behind Today: each owned fund's part, adding up to the move
-    await today.click();
+    await expect(page.locator('[data-day-amount] .roll-digit').first()).toBeAttached();
+    await expect(page.locator('[data-hero] .lead-figure .roll-digit').first()).toBeAttached();
+    // a cent a share is a move that rounds to 0.0%: said plainly, with no sign (18 Dec 2026)
+    const pct = move.usd / move.fromValue * 100;
+    await expect(page.locator('[data-day-pct]')).toHaveText(Math.abs(pct) < 0.05 ? '0.0%' : percent(pct));
+    // the gain line ends on the live day, and says so to a screen reader
+    await expect(page.locator('[data-gain-chart] svg.gain-line')).toHaveAttribute('aria-label', /to now, against the money put in$/);
+    // the columns' switch names the live day, and each fund's column is its gain at its live price
+    await expect(page.locator('[data-by-fund] [data-show]')).toHaveText(['Overall', 'Today']);
+    const owned = v.funds.filter((x) => x.shares > 0 && x.gain != null);
+    const best = [...owned].sort((a, b) => /** @type {number} */ (b.gain) - /** @type {number} */ (a.gain))[0];
+    await expect(page.locator('[data-col]').first()).toHaveAttribute('data-col', best.ticker);
+    // behind the day's move: each owned fund's part, adding up to the move
+    await page.locator('[data-fact="move-day"]').click();
     const sheetDialog = page.getByRole('dialog');
     await expect(sheetDialog).toHaveAccessibleName('Move today');
     for (const f of v.funds.filter((x) => x.shares > 0)) await expect(sheetDialog.locator('.fact', { has: page.locator('dt', { hasText: new RegExp(`^${f.ticker}$`) }) }).locator('dd')).toHaveText(signed(f.move));
     await sheetDialog.getByRole('button', { name: 'Close' }).click();
-    // behind Overall: each owned fund's value on what was put in, and its gain (the spec's "What B sees", review M3)
-    await overall.click();
+    // behind the headline: each owned fund's value on what was put in, and its gain (the spec's "What B sees", review M3)
+    await page.locator('[data-fact="gain-overall"]').click();
     await expect(sheetDialog).toHaveAccessibleName('Gain overall');
-    const owned = v.funds.filter((x) => x.shares > 0 && x.gain != null);
     await expect(sheetDialog.locator('dt')).toHaveText([...owned.map((f) => `${f.ticker}: ${usd(f.value)} on ${usd(f.invested)} put in`), 'Value', 'Invested, fees included', 'Gain overall']);
     await expect(sheetDialog.locator('dd').first()).toHaveText(`${signed(/** @type {number} */ (owned[0].gain))} (${percent(owned[0].gainPct)})`);
   });
 
-  test('before the open, a sheet dated the last close changes nothing: the closes, and the stamp says so', async ({ page, github }) => {
+  test('before the open, a sheet dated the last close changes nothing: the closes, and the label says so', async ({ page, github }) => {
     github.setFile('data/prefs.json', { monthly_usd: null, livePricesUrl: SHEET });
     await google(page, sheet(demo, '2/9/2027'));
     await setUp(page);
     await expect(page.locator('[data-live="today"] .live-row').first()).toBeVisible();
-    await expect(page.locator('[data-stamp]')).toHaveText('Close on 09 Feb');
-    await expect(page.locator('[data-tile="today"] [data-tile-name]')).toHaveText('On 09 Feb');
+    await expect(page.locator('[data-stamp]')).toHaveText('Overall, at the 09 Feb close');
+    await expect(page.locator('[data-day-title]')).toHaveText('On 09 Feb');
+    await expect(page.locator('[data-by-fund] [data-show]')).toHaveText(['Overall', '09 Feb']);
     await expect(page.locator('[data-fact="value"]')).toHaveText(VALUE);
   });
 
-  test('a sheet that fails after live figures were shown: the figures fall back to the closes and the stamp says so', async ({ page, github }) => {
+  test('a sheet that fails after live figures were shown: the figures fall back to the closes and the label says so', async ({ page, github }) => {
     // Review Focus 2 (review M2): first a sheet that counts, then a failure on the next read two minutes on
     github.setFile('data/prefs.json', { monthly_usd: null, livePricesUrl: SHEET });
     let fail = false;
     const text = sheet(demo);
     await google(page, () => (fail ? { status: 500, body: '' } : { status: 200, body: text }));
     await setUp(page, undefined, liveValue(demo, text));
-    await expect(page.locator('[data-stamp]')).toHaveText('Live at 12:55');
+    await expect(page.locator('[data-stamp]')).toHaveText('Overall, live at 12:55');
     fail = true;
     await page.clock.fastForward(3 * 60 * 1000);
     await page.getByRole('link', { name: 'Info' }).click();
     await page.getByRole('link', { name: 'Today' }).click();
     await expect(page.locator('[data-live="today"]')).toContainText('Live prices could not be read just now.');
-    await expect(page.locator('[data-stamp]')).toHaveText('Close on 09 Feb');
+    await expect(page.locator('[data-stamp]')).toHaveText('Overall, at the 09 Feb close');
     await expect(page.locator('[data-fact="value"]')).toHaveText(VALUE);
   });
 
@@ -183,28 +192,30 @@ test.describe('live prices', () => {
     await google(page, () => ({ status: 500, body: '' }));
     await setUp(page);
     await expect(page.locator('[data-live="today"]')).toContainText('Live prices could not be read just now.');
-    await expect(page.locator('[data-stamp]')).toHaveText('Close on 09 Feb');
+    await expect(page.locator('[data-stamp]')).toHaveText('Overall, at the 09 Feb close');
     await expect(page.locator('[data-fact="value"]')).toHaveText(VALUE);
   });
 
-  test('a done month puts the value above the live card; a buying day keeps the live card beside the orders', async ({ page, github }) => {
+  // 18 Dec 2026: the orders left Today, so the live card has one place in every day state. Before: beside the orders
+  // on a buying day, under the value once the month was done (B, 16 and 17 Dec 2026).
+  test('the live card sits under the gain and its columns, on a buying day and once the month is done, as a card with a fill and no outline', async ({ page, github }) => {
     await page.clock.setSystemTime(new Date(BUY_DAY));
     const files = demoFiles(BUY_DAY);
     for (const [name, path] of [['prices', 'data/prices.json'], ['status', 'data/status.json'], ['buys', 'data/buys.json']]) github.setFile(path, files[name]);
     github.setFile('data/prefs.json', { monthly_usd: null, livePricesUrl: SHEET });
     await google(page, sheet(files, '2/2/2027'));
     await setUp(page, undefined, liveValue(files, sheet(files, '2/2/2027')));
-    await expect(page.locator('[data-stamp]')).toHaveText('Live at 12:55');
-    const order = () => page.locator('[data-view="today"] > section').evaluateAll((els) => els.map((el) => (el.classList.contains('live-block') ? 'live' : el.classList.contains('orders-card') ? 'orders' : el.classList[0])));
-    expect((await order()).slice(0, 3)).toEqual(['orders', 'live', 'value-block']);
-    await page.getByRole('button', { name: 'See Orders' }).click();
-    await page.getByRole('button', { name: 'All Filled' }).click();
+    await expect(page.locator('[data-stamp]')).toHaveText('Overall, live at 12:55');
+    const order = () => page.locator('[data-view="today"] > *').evaluateAll((els) => els.map((el) => (el.classList.contains('live-block') ? 'live' : el.classList[0])));
+    expect(await order()).toEqual(['hero', 'by-fund', 'live', 'go-rows']);
+    expect(await page.locator('[data-live="today"]').evaluate((el) => [getComputedStyle(el).borderTopWidth, getComputedStyle(el).backgroundColor])).toEqual(['0px', 'rgb(19, 24, 34)']);
+    await (await openOrders(page)).getByRole('button', { name: 'All Filled' }).click();
     await page.getByRole('button', { name: 'Close' }).click();
-    await expect(page.locator('[data-fact="state"]')).toHaveText('Buy on 01 Mar');
-    expect((await order()).slice(0, 2)).toEqual(['value-block', 'live']);
+    await expect(page.locator('[data-fact="state"]')).toHaveText('Next buy on 01 Mar');
+    expect(await order()).toEqual(['hero', 'by-fund', 'live', 'go-rows']);
   });
 
-  test('the tiles fit a 375 px phone with five-digit amounts', async ({ page, github }) => {
+  test('the headline and the two figures under it fit a 375 px phone with five-digit amounts', async ({ page, github }) => {
     await page.setViewportSize({ width: 375, height: 812 });
     // starting holdings carry no cost, so 40 shares a fund make the gain overall five digits; the sheet is up 2%
     github.setFile('data/holdings.json', demo.plan.map((/** @type {any} */ p) => ({ ticker: p.ticker, shares: 40 })));
@@ -212,14 +223,22 @@ test.describe('live prices', () => {
     const up = ['Ticker,Price,Currency,Updated', ...demo.plan.map((/** @type {any} */ p) => `${p.ticker},${(close(demo, p.ticker) * 1.02).toFixed(2)},USD,2/10/2027 8:55:00`)].join('\n');
     await google(page, up);
     await setUp(page, undefined, liveValue({ ...demo, holdings: demo.plan.map((/** @type {any} */ p) => ({ ticker: p.ticker, shares: 40 })) }, up));
-    await expect(page.locator('[data-tile="overall"] [data-tile-text]')).toHaveText(/^\+\$\d{2},\d{3}\.\d{2}$/);
-    for (const el of await page.locator('[data-tile]').all()) {
-      const fit = await el.evaluate((t) => {
-        const amount = /** @type {HTMLElement} */ (t.querySelector('[data-tile-amount]'));   // the visible amount, digits and all
-        return { inside: amount.scrollWidth <= amount.clientWidth + 0.5, right: t.getBoundingClientRect().right };
-      });
-      expect(fit.inside).toBe(true);
-      expect(fit.right).toBeLessThanOrEqual(375 - 20 + 0.5);
+    await expect(page.locator('[data-fact="gain"]')).toHaveText(/^\+\$\d{2},\d{3}\.\d{2}$/);
+    for (const scheme of ['dark', 'light']) {
+      await page.evaluate((s) => { if (s === 'light') document.documentElement.setAttribute('data-scheme', 'light'); }, scheme);
+      const hero = /** @type {{ x: number, width: number }} */ (await page.locator('[data-hero]').boundingBox());
+      // the headline is set smaller for a long figure, and stays on one line inside its block (the ink card, in light)
+      const lead = await page.locator('[data-hero] .lead-figure').evaluate((el) => { const r = el.querySelector('.roll-digits')?.getBoundingClientRect() ?? el.getBoundingClientRect(); return { right: r.right, height: r.height, size: parseFloat(getComputedStyle(el).fontSize) }; });
+      expect(lead.size).toBeLessThan(64);
+      expect(lead.size).toBeGreaterThanOrEqual(40);
+      expect(lead.height).toBeLessThan(lead.size * 1.6);   // one line: two would be twice the size or more
+      expect(lead.right).toBeLessThanOrEqual(hero.x + hero.width - 20 + 0.5);
+      // the value and the day's move each stay inside their half
+      for (const el of await page.locator('.pair > div').all()) {
+        const fit = await el.evaluate((d) => { const amount = /** @type {HTMLElement} */ (d.querySelector('.roll')); return { right: amount.getBoundingClientRect().right, edge: d.getBoundingClientRect().right }; });
+        expect(fit.right).toBeLessThanOrEqual(fit.edge + 0.5);
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `${scheme}: wider than the screen`).toBeLessThanOrEqual(0);
     }
   });
 

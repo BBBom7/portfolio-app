@@ -1,7 +1,7 @@
 // The screens before there is much to show: an empty workspace (nothing owned, nothing bought) and a sparse one
 // (the first weeks: one purchase). Every screen must still say something true, with no broken figure, at the
 // narrowest phone width.
-import { test, expect, app, choosePassphrase, enterToken, demo, TOKEN } from './helpers.js';
+import { test, expect, app, openOrders, choosePassphrase, enterToken, demo, TOKEN } from './helpers.js';
 
 /** @typedef {import('@playwright/test').Page} Page */
 
@@ -17,7 +17,7 @@ async function walk(page, state) {
     await expect(screen).toBeVisible();
     expect(await page.locator('.shell').innerText(), `${state}, ${name}`).not.toMatch(BROKEN);
     // and in what each figure opens
-    const figures = screen.locator('.figure-button, .fund-button, .family-head, .family-tile, .chart-button');
+    const figures = screen.locator('.figure-button, .fund-button, .family-head, .col, .chart-button');
     for (let i = 0, n = await figures.count(); i < n; i++) {
       await figures.nth(i).click();
       expect(await page.getByRole('dialog').innerText(), `${state}, ${name}, figure ${i + 1}`).not.toMatch(BROKEN);
@@ -44,11 +44,24 @@ test.describe('before there is much to show', () => {
     github.setFile('data/holdings.json', demo.plan.map((/** @type {any} */ p) => ({ ticker: p.ticker, shares: 0 })));
     github.setFile('data/buys.json', []);
     await openApp(page);
-    await expect(page.locator('[data-fact="state"]')).toHaveText('Buy now');
-    await expect(page.locator('.decision-detail')).toContainText('First purchase.');
+    // The first-run screen of the redesign is Phase 12b's (Q5). Until then Today says what is true with nothing owned:
+    // the value, and one row for the first purchase, which opens the orders as the notice does.
+    await expect(page.locator('[data-fact="state"]')).toHaveText('Buy now');   // the 10th: the window has closed
+    await expect(page.locator('[data-stamp]')).toHaveText('Portfolio value');
     await expect(page.locator('[data-fact="value"]')).toHaveText('$0');
-    await expect(page.locator('[data-tile]')).toHaveCount(0);       // nothing owned: no tile says a move or a gain
-    await expect(page.locator('.mix-block')).toHaveCount(0);        // nothing bought: no mix to show
+    await expect(page.locator('[data-row="orders"] b')).toHaveText('Buy now');
+    await expect(page.locator('[data-row="orders"] small')).toHaveText(/^First purchase\. \d+ orders, \$[\d,]+ with fees\.$/);
+    // nothing owned: no gain, no move, no line, no column, and no mix to show
+    await expect(page.locator('[data-fact="gain"], [data-fact="move-day"], [data-gain-chart], [data-col], [data-row="mix"], .pair')).toHaveCount(0);
+    // one thing to do: the first purchase. The open dips suggest no extra while nothing is owned, so Today leaves them to their tab
+    await expect(page.locator('.go-rows .row')).toHaveCount(1);
+    await expect(page.locator('[data-row="dips"]')).toHaveCount(0);
+    await expect(page.locator('.tab-dot')).toHaveCount(1);
+    await page.locator('[data-row="orders"]').click();
+    await expect(page.getByRole('dialog', { name: 'February orders' }).locator('[data-orders-line]')).toHaveText(/^First purchase\. Limit prices come from the 09 Feb 2027 close\.$/);
+    await expect(page.getByRole('dialog').locator('[data-ticket]').first()).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
     await walk(page, 'empty');
     // a dip in an empty portfolio suggests nothing, and says why in true words
     await tab(page, 'Dips').click();
@@ -69,11 +82,17 @@ test.describe('before there is much to show', () => {
     github.setFile('data/buys.json', [{ id: 'sparsepurchase000001', date: '2027-02-03', ticker: 'DEMA', shares: 3, price: 93.1, fee: 2, how: 'filled' }]);
     await openApp(page);
     await walk(page, 'sparse');
-    // one fund bought: its family is the whole of the mix now, the others at nothing, each still a tile
+    // one fund bought: one column, the gain on what was put in, and the mix row names the family furthest under its target
     await tab(page, 'Today').click();
-    await expect(page.locator('.mix-bar[data-mix="weight"] .mix-part')).toHaveCount(1);
-    await expect(page.locator('.family-tile')).toHaveCount(3);
-    await expect(page.locator('.family-tile .family-weight')).toHaveText(['100.0%', '0.0%', '0.0%']);
+    await expect(page.locator('[data-col]')).toHaveCount(1);
+    await expect(page.locator('[data-col]')).toHaveAttribute('data-col', 'DEMA');
+    await expect(page.locator('[data-col-amount]')).toHaveText(/^[+\u2212]\$\d+\.\d\d$/);   // a small gain keeps its cents
+    await expect(page.locator('[data-fact="gain"]')).toHaveText(await page.locator('[data-col-amount]').innerText());   // one fund: its gain is the headline
+    await expect(page.locator('[data-lead-line]')).toContainText('on $281 put in since 03 Feb 2027');
+    await expect(page.locator('[data-row="mix"] small')).toHaveText(/ \$\d+ under target$/);
+    // five days with a price since the purchase (3 to 9 Feb): the gain line is drawn; a record that short offers no range
+    await expect(page.locator('[data-gain-chart] svg.gain-line .gain-stroke')).toHaveCount(2);
+    await expect(page.locator('[data-gain-chart] .chip')).toHaveCount(0);
     await tab(page, 'Portfolio').click();
     await expect(page.locator('[data-holding="DEMA"]')).toContainText('3 shares');
     await tab(page, 'Activity').click();
@@ -95,18 +114,20 @@ test.describe('before there is much to show', () => {
     await expect(page.locator('.value-card')).not.toContainText('Value since the first purchase');
   });
 
-  test('the first days on Today: once the month is done, its short line waits for five days of prices too', async ({ page, github }) => {
+  test('the first days on Today: the gain line waits for five days of prices too, while a buy is due and once the month is done', async ({ page, github }) => {
     // found 13 Dec 2026: two days of prices drew a line on Today alone, where Portfolio's waits
     github.setFile('data/holdings.json', demo.plan.map((/** @type {any} */ p) => ({ ticker: p.ticker, shares: 0 })));
     github.setFile('data/buys.json', [{ id: 'firstdayspurchase002', date: '2027-02-05', ticker: 'DEMA', shares: 30, price: 95.5, fee: 2, how: 'filled' }]);
     await openApp(page);
-    await page.getByRole('button', { name: 'See Orders' }).click();   // the line shows only once the month is done
-    await page.getByRole('button', { name: 'All Filled' }).click();
+    // the headline, the value and the one column are there; the line is not
+    await expect(page.locator('[data-fact="gain"]')).toBeVisible();
+    await expect(page.locator('[data-col]')).toHaveCount(1);
+    await expect(page.locator('[data-gain-chart]')).toHaveCount(0);
+    await (await openOrders(page)).getByRole('button', { name: 'All Filled' }).click();
     await page.getByRole('button', { name: 'Close' }).click();
-    await expect(page.locator('[data-fact="state"]')).toHaveText(/^Buy on /);
-    await expect(page.locator('.value-block .t-hero')).not.toHaveClass(/compact/);   // Today drawn again, done
-    await expect(page.locator('.dips-block .dip-card').first()).toBeVisible();
-    await expect(page.locator('.value-block .sparkline')).toHaveCount(0);
+    await expect(page.locator('[data-fact="state"]')).toHaveText(/^Next buy on /);
+    await expect(page.locator('[data-gain-chart]')).toHaveCount(0);
+    expect(await page.locator('[data-col]').count()).toBeGreaterThan(1);   // Today drawn again, with the funds just bought
   });
 
   test('the demo, the sample workspace, at the narrowest width', async ({ page }) => {

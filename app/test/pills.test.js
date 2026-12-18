@@ -65,22 +65,23 @@ const luminance = (hex) => {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 };
 
-test('every pill color is a token: top to bottom from its base to its deep shade, darker than brass, a white ticker at 4.5:1 on all of it', () => {
+// Flat since 18 Dec 2026 (B's answer to Q4 of the redesign): the fall from a base to a deep shade, and the line of
+// light along the top, went with the "Gem" pill of 12 Dec. Each pill is its base color alone.
+test('every pill color is a token: one flat color, darker than brass, a white ticker at 4.5:1 on it', () => {
   const brass = luminance(/** @type {RegExpExecArray} */ (/--accent: (#[0-9A-F]{6});/.exec(css))[1]);
   assert.match(css, /--on-pill: #FFFFFF;/);
   for (const hue of [...HUES, 'plain']) {
-    const m = new RegExp(`--pill-${hue}: linear-gradient\\(180deg, (#[0-9A-F]{6}), (#[0-9A-F]{6})\\);`).exec(css);
+    const m = new RegExp(`--pill-${hue}: (#[0-9A-F]{6});`).exec(css);
     assert.ok(m, `no pill color for ${hue}`);
-    for (const stop of [m[1], m[2]]) {
-      const l = luminance(stop);
-      assert.ok(1.05 / (l + 0.05) >= 4.5, `${hue} ${stop}: white on it is ${(1.05 / (l + 0.05)).toFixed(2)}:1`);
-      assert.ok(l < brass, `${hue} ${stop} is not darker than brass`);
-    }
-    assert.ok(luminance(m[2]) < luminance(m[1]), `${hue}: the deep shade is not the darker end`);
-    // one lightness: the lighter end of every color sits in one narrow band
-    if (hue !== 'plain') assert.ok(luminance(m[1]) > 0.1 && luminance(m[1]) < 0.19, `${hue} ${m[1]} is out of the band`);
+    const l = luminance(m[1]);
+    assert.ok(1.05 / (l + 0.05) >= 4.5, `${hue} ${m[1]}: white on it is ${(1.05 / (l + 0.05)).toFixed(2)}:1`);
+    assert.ok(l < brass, `${hue} ${m[1]} is not darker than brass`);
+    // one lightness: every color sits in one narrow band
+    if (hue !== 'plain') assert.ok(l > 0.1 && l < 0.19, `${hue} ${m[1]} is out of the band`);
   }
-  assert.equal((css.match(/--pill-[a-z]+: linear-gradient/g) ?? []).length, HUES.length + 1, 'one for each color, and the plain one');
+  assert.equal((css.match(/--pill-[a-z]+: #[0-9A-F]{6};/g) ?? []).length, HUES.length + 1, 'one for each color, and the plain one');
+  // no gloss: no fall of color, no line of light, no rim and no shadow belongs to a pill any more
+  assert.doesNotMatch(css, /--pill-[a-z]+: linear-gradient|--pill-shine|--pill-rim|--pill-shadow/);
   assert.doesNotMatch(css, /--badge-|--logo-tile|--on-badge/);
 });
 

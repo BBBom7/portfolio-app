@@ -5,7 +5,7 @@ import { settle } from '../js/views/sheet.js';
 import { gapText, gapSide, barScale } from '../js/views/bars.js';
 import { focusAt } from '../js/views/dips.js';
 import { FAMILY, familyName, familyVars, familyRows } from '../js/views/families.js';
-import { extraLine, noExtraReason, stepsLine } from '../js/views/gauge.js';
+import { noExtraReason, stepsLine } from '../js/views/gauge.js';
 import { newOrderLine, noOrderLine, footerLine } from '../js/views/tickets.js';
 import { valueBox, VALUE_LINE_DAYS } from '../js/views/charts.js';
 import { moveOver, dayTitle } from '../js/views/today.js';
@@ -34,11 +34,6 @@ test('a gap is said in whole dollars, under or over the target; within 50 cents 
 test('the bars in one list share a scale a little past the largest weight or target', () => {
   assert.ok(Math.abs(barScale([{ weight: 45, target: 40 }, { weight: 5, target: 10 }]) - 49.5) < 1e-9);
   assert.equal(barScale([]), 0);
-});
-
-test('a dip says the most extra it suggests, or that it suggests none', () => {
-  assert.equal(extraLine(/** @type {any} */ ({ no_extra: false, range_high: 750 })), 'Extra up to $750');
-  assert.equal(extraLine(/** @type {any} */ ({ no_extra: true, range_high: 0, capped: true, cap_usd: 120, weight: 19 })), 'No extra: near twice its target');
 });
 
 test('why a dip suggests no extra: near twice its target, nothing owned yet, or an amount too small', () => {
@@ -89,11 +84,11 @@ test('an order that another fund\'s price took off the list says so, with the or
   assert.equal(noOrderLine({ shares: 0, limit: 9.13, cost: 0 }), null);
 });
 
-test('the line under the tickets says what is left to place, what is filled, and what is left over this month', () => {
+test('the line under the tickets names the fees, then says what is left to place, what is filled, and what is left over this month', () => {
   const two = { amount: 1000, spend: 644.79, fees: 4, left: 5.85, orders: 2 };
-  assert.equal(footerLine(two, 1), '2 orders to place, $648.79 with fees. 1 filled. $5.85 left over this month.');
-  assert.equal(footerLine({ ...TOTAL, spend: 983.45, left: 10.55 }, 0), '3 orders to place, $989.45 with fees. $10.55 left over this month.');
-  assert.equal(footerLine({ ...two, orders: 1 }, 2), '1 order to place, $648.79 with fees. 2 filled. $5.85 left over this month.');
+  assert.equal(footerLine(two, 1), 'Fees about $4.00. 2 orders to place, $648.79 with fees. 1 filled. $5.85 left over this month.');
+  assert.equal(footerLine({ ...TOTAL, spend: 983.45, left: 10.55 }, 0), 'Fees about $6.00. 3 orders to place, $989.45 with fees. $10.55 left over this month.');
+  assert.equal(footerLine({ ...two, orders: 1 }, 2), 'Fees about $4.00. 1 order to place, $648.79 with fees. 2 filled. $5.85 left over this month.');
   // nothing left to place: only what is filled is said
   assert.equal(footerLine({ ...two, orders: 0, spend: 0, fees: 0 }, 3), '3 filled.');
   assert.equal(footerLine(undefined, 3), '3 filled.');

@@ -8,11 +8,9 @@
 import { h } from '../dom.js';
 import { icon } from './icons.js';
 import { gauge } from '../chart.js';
-import { usd } from '../format.js';
 
 /** @import { Dip } from '../../../engine/types.js' */
 
-const MINUS = '\u2212';
 /** @param {number} n */
 const pct = (n) => `${Number(n.toFixed(1))}%`;
 
@@ -49,30 +47,4 @@ export function noExtraReason(dip) {
   if (dip.cap_usd === 0 && dip.weight === 0) return 'nothing is owned yet';
   if (dip.capped) return 'near twice its target';
   return 'the amount is too small';
-}
-
-/**
- * What a dip suggests, in a few words.
- * @param {Dip} dip
- */
-export function extraLine(dip) {
-  return dip.no_extra ? `No extra: ${noExtraReason(dip)}` : `Extra up to ${usd(dip.range_high, 0)}`;
-}
-
-/**
- * A dip as a card on Today: the fund, its level, the drop that set it, the steps, and the extra it suggests.
- *
- * @param {Dip} dip
- * @param {object} [o]
- * @param {string} [o.href]        where a tap goes
- * @param {Node | null} [o.pill]   the fund's pill
- * @returns {HTMLElement}
- */
-export function dipCard(dip, { href, pill } = {}) {
-  const g = gauge(dip);
-  return h(href ? 'a' : 'div', { class: 'card dip-card', href, 'data-dip': dip.ticker },
-    h('div', { class: 'fund-id' }, pill ?? h('strong', { text: dip.ticker }), h('span', { class: 'dip-level', text: dip.level_name })),
-    h('p', { class: 'dip-drop' }, h('span', { class: 'figure', text: `${MINUS}${pct(dip.set_drop)}` }), h('span', { class: 'quiet', text: g.period })),
-    dipSteps(dip),
-    h('p', { class: 'quiet small', text: extraLine(dip) }));
 }

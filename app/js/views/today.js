@@ -1,38 +1,37 @@
 /**
- * Today: the decision in a few words with the buying window under it. When a buy is due, the orders with
- * their total and one button. Once the month is done, the next buy: its day and the orders it would place at today's
- * prices (B, 16 Dec 2026). Always: the portfolio's value with today's move and the gain overall as two tiles, at the
- * live prices while they count (B, 17 Dec 2026), its mix by family against the targets, and the open dips: on a buying
- * day the mix first, in a done month the dips' cards first.
+ * Today (B, 18 Dec 2026): what the money is doing, first. The overall gain or loss as the headline, with its percent
+ * and the money put in; the portfolio's value and the move on the last close; the gain line against the money put in,
+ * with its ranges; each fund's gain as a column; and rows that open Dips and Portfolio. Every figure is at the live
+ * prices while they count (B, 17 Dec 2026), and each opens what is behind it. Buying is a quiet notice beside the
+ * name, which opens the orders sheet: the day-marks and the orders are there, not here.
  *
  * @module app/views/today
  */
 import { h } from '../dom.js';
 import { usd, shares, percent, day, dayShort } from '../format.js';
-import { buyingWindow, sessionNote } from '../window.js';
-import { decisionHeader } from './header.js';
-import { figure } from './figure.js';
+import { buyingWindow } from '../window.js';
+import { figure, explain } from './figure.js';
 import { roll } from './roll.js';
-import { arrow } from './icons.js';
-import { sparkline, chartSpan, VALUE_LINE_DAYS } from './charts.js';
-import { dipCard } from './gauge.js';
-import { fundId } from './pill.js';
-import { familyRows, mixCard } from './families.js';
+import { arrow, icon } from './icons.js';
+import { gainChart, VALUE_LINE_DAYS } from './charts.js';
+import { familyRows } from './families.js';
+import { gapText, gapSide } from './bars.js';
+import { fundBehind } from './portfolio.js';
+import { columns } from '../chart.js';
+import { priceNow } from '../prices.js';
 import { liveTime } from '../live.js';
 import { priceStamp } from './stamp.js';
 import { isTradingDay } from '../../../engine/index.js';
 import { previousTradingDay } from '../../../job/calendar.js';
 
 /** @import { Result, Action, Order, OrderTotal, SleeveLabel } from '../../../engine/types.js' */
-/** @import { LiveView } from '../../../engine/live-value.js' */
+/** @import { LiveView, LiveFund } from '../../../engine/live-value.js' */
 /** @import { LivePrice } from '../live.js' */
-/** @import { Behind } from './figure.js' */
+/** @import { PriceData } from './portfolio.js' */
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const MINUS = '\u2212';
-/** Said under the next buy's inputs. */
-const NEXT_NOTE = 'At today\u2019s prices, on today\u2019s holdings. The orders can change until the window opens, as prices move.';
 
 /** A date with its weekday: "Tuesday, 02 Feb 2027". @param {string} iso YYYY-MM-DD */
 export const weekdayDate = (iso) => `${WEEKDAYS[new Date(`${iso}T00:00:00Z`).getUTCDay()]}, ${day(iso)}`;
@@ -75,53 +74,52 @@ export function decide(action, orders, total, holidays, next = null) {
       : ' No order fits the monthly amount at today\u2019s prices.';
     return { decision: `Buy on ${dayShort(w.nextDate)}`, detail: `${w.nextDay}.${sized}`, month, buy: false };
   }
-  const decision = action.state === 'partial' ? 'Buy the rest' : 'Buy now';
+  const decision = action.state === 'partial' ? 'Buy the rest' : 'Buy now', note = dueNote(action, holidays);
   // A day London is closed inside the window (B, 16 Dec 2026): the buy is still due, on the next session.
-  if (action.state !== 'late' && Number(action.today_iso.slice(8, 10)) <= 7 && !isTradingDay(action.today_iso, holidays)) {
-    return { decision, detail: `London is closed today. Next session ${weekdayDate(nextSession(action.today_iso, holidays))}.`, month: action.ym, buy: true };
-  }
+  if (closedToday(action, holidays)) return { decision, detail: note, month: action.ym, buy: true };
   const sized = total && orders.length > 0
     ? `${orders.length} ${orders.length === 1 ? 'order' : 'orders'}, ${usd(total.spend + total.fees, 0)} with fees.`
-    : 'No order fits the amount left.';
-  const lead = action.state === 'late' ? 'The window closed on the 7th. ' : action.state === 'first' ? 'First purchase. ' : action.state === 'partial' ? `${usd(action.amount_usd, 0)} left. ` : '';
-  return { decision, detail: `${lead}${sized}`, month: action.ym, buy: true };
+    : NO_ORDER;
+  return { decision, detail: `${note}${note ? ' ' : ''}${sized}`, month: action.ym, buy: true };
+}
+
+/** Said when the amount left buys no whole share of any fund under its target. */
+export const NO_ORDER = 'No order fits the amount left.';
+
+/** A buy is due inside the window on a day London does not trade. @param {Action} action @param {string[]} holidays */
+const closedToday = (action, holidays) => action.state !== 'done' && action.state !== 'late' && Number(action.today_iso.slice(8, 10)) <= 7 && !isTradingDay(action.today_iso, holidays);
+
+/**
+ * What stands out about a buy that is due, in one sentence; nothing on an ordinary buying day or once the month is
+ * done. Said at the top of the orders sheet, and the first words of the decision.
+ *
+ * @param {Action} action
+ * @param {string[]} holidays
+ * @returns {string}
+ */
+export function dueNote(action, holidays) {
+  if (action.state === 'done') return '';
+  if (closedToday(action, holidays)) return `London is closed today. Next session ${weekdayDate(nextSession(action.today_iso, holidays))}.`;
+  return action.state === 'late' ? 'The window closed on the 7th.' : action.state === 'first' ? 'First purchase.' : action.state === 'partial' ? `${usd(action.amount_usd, 0)} left.` : '';
 }
 
 /**
- * The orders as rows: the fund, then its cost with the shares and the limit under it. Each cost opens its inputs.
- * @param {Order[]} orders
- * @param {(ticker: string) => Node | null} pill
- * @param {string | null} asOf
- * @param {{ note?: string, next?: boolean }} [o]  `note` is said under the inputs; `next` marks the next buy's rows
- *   apart from this month's
+ * The buying notice beside the name (B, 18 Dec 2026): a quiet pill that opens the orders. While a buy is due and the
+ * window (the 1st to the 7th) is open it says so, with a brass dot; a buy still due after the 7th says "Buy now" or
+ * "Buy the rest" without one, because brass marks the open window alone; once the month is done it names the next
+ * buying day.
+ *
+ * @param {Action} action
+ * @param {string[]} holidays
+ * @returns {{ text: string, open: boolean }}
  */
-function orderRows(orders, pill, asOf, { note, next = false } = {}) {
-  return h('ul', { class: 'order-rows' }, orders.map((o) => h('li', { [next ? 'data-next-order' : 'data-order']: o.ticker },
-    fundId(pill(o.ticker), o.label),
-    h('p', { class: 'order-sum' },
-      figure(usd(o.cost), () => ({
-        title: `${o.ticker} order`,
-        inputs: [['Shares', shares(o.shares)], [`Price on ${day(asOf)}`, usd(o.price, 4)], ['Limit', usd(o.limit)], ['Cost', usd(o.cost)]],
-        note,
-        rule: 'orders',
-      }), { class: 'strong' }),
-      h('span', { class: 'quiet small', text: `${shares(o.shares)} \u00d7 ${usd(o.limit)}` })))));
-}
-
-/**
- * The orders' fees and total. The total opens its inputs.
- * @param {OrderTotal} total
- * @param {{ title: string, id: string, note?: string }} o
- */
-function ordersFoot(total, { title, id, note }) {
-  return h('p', { class: 'orders-foot' },
-    h('span', { class: 'quiet', text: `Fees about ${usd(total.fees)}` }),
-    h('span', null, h('span', { class: 'quiet', text: 'Total ' }), figure(usd(total.spend + total.fees), () => ({
-      title,
-      inputs: [['Amount to invest', usd(total.amount)], ['Cost of the orders', usd(total.spend)], ['Fees', usd(total.fees)], ['Total', usd(total.spend + total.fees)], ['Left over', usd(total.left)]],
-      note,
-      rule: 'orders',
-    }), { id, class: 'strong' })));
+export function buyNotice(action, holidays) {
+  if (action.state === 'done') {
+    const w = buyingWindow(action.today_iso, holidays, monthAfter(action.ym));
+    return { text: w.nextDate ? `Next buy on ${dayShort(w.nextDate)}` : `Done for ${MONTHS[Number(action.ym.slice(5, 7)) - 1]}`, open: false };
+  }
+  if (Number(action.today_iso.slice(8, 10)) <= 7) return { text: 'Buying window open', open: true };
+  return { text: action.state === 'partial' ? 'Buy the rest' : 'Buy now', open: false };
 }
 
 /**
@@ -165,59 +163,59 @@ const signedUsd = (n) => `${n >= 0 ? '+' : MINUS}${usd(Math.abs(n))}`;
 const gainText = (gain, pct) => (gain == null ? usd(gain) : pct == null ? signedUsd(gain) : `${signedUsd(gain)} (${percent(pct)})`);
 /** @param {string} s */
 const lower = (s) => s[0].toLowerCase() + s.slice(1);
+/** @param {string[]} parts */
+const list = (parts) => (parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`);
+
+/** An amount that shows as $0.00, and a percent that shows as 0.0%: neither is a gain or a loss, so neither has an arrow or a color. */
+const noMoney = (/** @type {number} */ n) => Math.abs(n) < 0.005, noPercent = (/** @type {number} */ n) => Math.abs(n) < 0.05;
+/** The class that colors a gain or a loss. @param {number} n @param {boolean} [none] */
+const tone = (n, none = noMoney(n)) => (none ? '' : n < 0 ? 'loss' : 'gain');
+/** An amount of money with its sign, but for one that shows as nothing. @param {number} n */
+const moneyWords = (n) => (noMoney(n) ? usd(0) : signedUsd(n));
+/** A percent with its sign, but for one that shows as nothing. @param {number} n */
+const percentWords = (n) => (noPercent(n) ? '0.0%' : percent(n));
+
+/** The columns last drawn, so that they grow in only when they are new or have changed. */
+let drawnColumns = '';
 
 /**
- * One of the value's two tiles (B, 17 Dec 2026, option C): what it is over, the amount with its arrow and sign in the
- * gain or loss color, and its percent under it. The amount rolls like the value; its plain words stay for screen
- * readers. A tile opens what is behind it.
- * @param {{ key: string, id: string, name: string, amount: number, pct: number | null, behind: () => Behind }} t
+ * What Today remembers between two drawings: the gain line's range and which gain the columns show.
+ * @typedef {{ range: string, shown: 'overall' | 'day' }} TodayChoice
  */
-function tile({ key, id, name, amount, pct, behind }) {
-  const up = amount >= 0, figureText = h('span', { class: 'tile-figure' });
-  roll(figureText, signedUsd(amount));
-  figureText.querySelector(':scope > .roll-text')?.setAttribute('data-tile-text', '');
-  return h('li', { 'data-tile': key },
-    figure([
-      h('span', { class: 'tile-name', 'data-tile-name': '', text: name }),
-      h('strong', { class: `tile-amount ${up ? 'gain' : 'loss'}`, 'data-tile-amount': '' }, arrow(up ? 'up' : 'down'), figureText),
-      pct != null && h('span', { class: 'tile-pct', 'data-tile-pct': '', text: percent(pct) }),
-    ], behind, { id, class: 'result-tile', label: `${name}: ${signedUsd(amount)}${pct != null ? `, ${percent(pct)}` : ''}` }));
-}
 
 /**
  * @param {object} o
  * @param {Result | null} o.result
  * @param {string | null} o.asOf  the close date of the prices
  * @param {string[]} o.holidays   London market holidays
- * @param {Date | string | number} o.now  the moment, for today's buying session and the live prices' times
+ * @param {Date | string | number} o.now  the moment, for the live prices' times
  * @param {LiveView | null} o.figures  the value, the gain overall and the moves, at the live prices that count
  * @param {Record<string, LivePrice>} [o.livePrices]  the sheet's rows, for each live price's time
  * @param {(ticker: string) => Node | null} o.pill
- * @param {(opener: HTMLElement) => void} o.onSeeOrders
+ * @param {(opener: HTMLElement) => void} o.onOrders  opens the orders sheet
  * @param {SleeveLabel[] | null} [o.families]  the sleeves' keys and labels, in the order the result gives them
  * @param {Node | null} [o.live]  the live prices block, or null when no sheet is set (and in the demo)
- * @param {{ orders: Order[], total: OrderTotal } | null} [o.next]  once the month is done, the next buy at today's
- *   prices: the orders rule 6 places for next month's amount on today's holdings
+ * @param {PriceData | null} [o.prices]  the stored closes and the live prices, for each fund's move and its own sheet
+ * @param {TodayChoice} [o.choice]  kept by the app from one drawing to the next
  * @returns {HTMLElement}
  */
-export function todayView({ result, asOf, holidays, now, figures, livePrices = {}, pill, onSeeOrders, families, live = null, next = null }) {
+export function todayView({ result, asOf, holidays, now, figures, livePrices = {}, pill, onOrders, families, live = null, prices = null, choice = { range: 'All', shown: 'overall' } }) {
   if (!result || !figures) return h('section', { 'data-view': 'today' }, h('h2', { class: 'screen-title', text: 'Today' }), h('p', { text: 'The data has not been loaded on this phone yet.' }));
-  const action = result.action[0], summary = result.summary[0], total = result.order_total[0], orders = result.buy_plan;
-  const d = decide(action, orders, total, holidays, next);
-  const ahead = !d.buy && next && next.orders.length > 0 && next.total
-    ? [orderRows(next.orders, pill, asOf, { note: NEXT_NOTE, next: true }), ordersFoot(next.total, { title: 'Next buy total', id: 'next-total', note: NEXT_NOTE })]
-    : null;
+  const action = result.action[0], summary = result.summary[0];
   const today = action.today_iso, clock = new Date(now);
 
-  // The value at the prices now (B, 17 Dec 2026): live while London trades, and the stamp says which prices they are.
-  const owned = figures.funds.filter((f) => f.shares > 0);
+  // The figures at the prices now (B, 17 Dec 2026): live while London trades, and the label says which prices they are.
+  const owned = figures.funds.filter((f) => f.shares > 0), points = figures.series.points;
   const { text: stamp, latest } = priceStamp(figures, livePrices, clock, asOf);
-  /** @param {(typeof owned)[number]} f */
+  const at = latest !== null ? `live at ${liveTime(latest, clock)}` : `at the ${dayShort(figures.last ?? asOf)} close`;
+  /** @param {LiveFund} f */
   const source = (f) => (f.live ? `live ${liveTime(livePrices[f.ticker]?.at ?? latest ?? 0, clock)}` : `close ${dayShort(f.date)}`);
-  const hero = h('span', { class: d.buy ? 't-hero compact' : 't-hero' });
-  roll(hero, usd(figures.value, 0), 'value');   // whole dollars; the sheet behind the figure has the cents
   const month = figures.month, monthOver = month ? moveOver('month', month.to, today) : '';
-  const valueFigure = figure(hero, () => ({
+  const gain = owned.length > 0 ? figures.gain : null;
+
+  const value = h('span', { class: 'value-figure' });
+  roll(value, usd(figures.value, 0), 'value');   // whole dollars; the sheet behind the figure has the cents
+  const valueFigure = figure(value, () => ({
     title: 'Portfolio value',
     inputs: [
       ...owned.map((f) => /** @type {[string, string]} */ ([`${f.ticker}: ${shares(f.shares)} \u00d7 ${usd(f.price, f.live ? 2 : 4)}, ${source(f)}`, usd(f.value)])),
@@ -228,68 +226,110 @@ export function todayView({ result, asOf, holidays, now, figures, livePrices = {
       ['Prices', stamp],
     ],
     rule: 'totals',
-  }), { class: 'hero-button', label: `Portfolio value, ${usd(figures.value, 0)}` });
+  }), { class: gain == null ? 'lead-button' : 'pair-figure', label: `Portfolio value, ${usd(figures.value, 0)}` });
+
+  // The headline: the overall gain or loss, with its percent and the money put in. With nothing bought there is no
+  // gain to say, and the value is the headline.
+  const leadWords = gain == null ? '' : moneyWords(gain), lead = h('span', { class: `lead-figure ${gain == null ? '' : tone(gain)}`, vars: { '--chars': leadWords.length } });
+  if (gain != null) roll(lead, leadWords, 'gain');
+  const leadFigure = gain != null && figure(lead, () => ({
+    title: 'Gain overall',
+    inputs: [
+      ...owned.filter((f) => f.gain != null).map((f) => /** @type {[string, string]} */ ([`${f.ticker}: ${usd(f.value)} on ${usd(f.invested)} put in`, gainText(f.gain, f.gainPct)])),
+      ['Value', usd(figures.value)], ['Invested, fees included', usd(figures.invested)], ['Gain overall', gainText(figures.gain, figures.gainPct)],
+    ],
+    rule: 'totals',
+  }), { id: 'gain-overall', class: 'lead-button', label: `Overall: ${leadWords}${figures.gainPct != null ? `, ${percentWords(figures.gainPct)}` : ''}` });
 
   const move = owned.length > 0 ? figures.move : null, title = move ? dayTitle(figures, today, holidays) : '';
-  const tiles = [
-    move && tile({ key: 'today', id: 'move-day', name: title, amount: move.usd, pct: move.fromValue > 0 ? move.usd / move.fromValue * 100 : null, behind: () => ({
-      title: `Move ${lower(title)}`,
-      inputs: [
-        ...owned.map((f) => /** @type {[string, string]} */ ([f.ticker, signedUsd(f.move)])),
-        [figures.day ? 'Value now' : `Value on ${day(move.to)}`, usd(move.toValue)], [`Value on ${day(move.from)}`, usd(move.fromValue)],
-        ['Paid in since then', usd(move.paidIn)], ['Move', signedUsd(move.usd)],
-      ],
-      note: figures.day
-        ? `The change in value since the ${dayShort(move.from)} close, at the live prices, less what was paid in for purchases since then.`
-        : 'The change in value between the two closes, less what was paid in for purchases since the first of them.',
-      rule: 'moves',
-    }) }),
-    owned.length > 0 && figures.gain != null && tile({ key: 'overall', id: 'gain-overall', name: 'Overall', amount: figures.gain, pct: figures.gainPct, behind: () => ({
-      title: 'Gain overall',
-      inputs: [
-        ...owned.filter((f) => f.gain != null).map((f) => /** @type {[string, string]} */ ([`${f.ticker}: ${usd(f.value)} on ${usd(f.invested)} put in`, gainText(f.gain, f.gainPct)])),
-        ['Value', usd(figures.value)], ['Invested, fees included', usd(figures.invested)], ['Gain overall', gainText(figures.gain, figures.gainPct)],
-      ],
-      rule: 'totals',
-    }) }),
+  const movePct = move && move.fromValue > 0 ? move.usd / move.fromValue * 100 : null;
+  const moveAmount = h('span', { 'data-day-amount': '' });
+  if (move) roll(moveAmount, moneyWords(move.usd), 'day-move');
+  const moveFigure = move && figure([
+    !noMoney(move.usd) && arrow(move.usd < 0 ? 'down' : 'up'), moveAmount,
+    movePct != null && h('small', { 'data-day-pct': '', text: percentWords(movePct) }),
+  ], () => ({
+    title: `Move ${lower(title)}`,
+    inputs: [
+      ...owned.map((f) => /** @type {[string, string]} */ ([f.ticker, signedUsd(f.move)])),
+      [figures.day ? 'Value now' : `Value on ${day(move.to)}`, usd(move.toValue)], [`Value on ${day(move.from)}`, usd(move.fromValue)],
+      ['Paid in since then', usd(move.paidIn)], ['Move', signedUsd(move.usd)],
+    ],
+    note: figures.day
+      ? `The change in value since the ${dayShort(move.from)} close, at the live prices, less what was paid in for purchases since then.`
+      : 'The change in value between the two closes, less what was paid in for purchases since the first of them.',
+    rule: 'moves',
+  }), { id: 'move-day', class: `pair-figure ${tone(move.usd)}`, label: `${title}: ${moneyWords(move.usd)}${movePct != null ? `, ${percentWords(movePct)}` : ''}` });
+
+  const hero = h('div', { class: 'hero ink-card', 'data-hero': '' },
+    h('p', { class: 'lead-label', 'data-stamp': '', text: owned.length === 0 ? 'Portfolio value' : `${gain == null ? 'Portfolio value' : 'Overall'}, ${at}` }),
+    gain == null ? valueFigure : leadFigure,
+    gain != null && h('p', { class: 'lead-line', 'data-lead-line': '' },
+      figures.gainPct != null && h('b', { class: tone(figures.gainPct, noPercent(figures.gainPct)), 'data-gain-pct': '', text: percentWords(figures.gainPct) }),
+      `${figures.gainPct != null ? ' on ' : ''}${usd(figures.invested, 0)} put in${points.length > 0 ? ` since ${day(points[0].date)}` : ''}`),
+    (gain != null || moveFigure) && h('dl', { class: 'pair' },
+      gain != null && h('div', null, h('dt', { text: 'Portfolio value' }), h('dd', null, valueFigure)),
+      moveFigure && h('div', null, h('dt', { 'data-day-title': '', text: title }), h('dd', null, moveFigure))),
+    // the line waits for a week of prices (B, 12 Dec 2026): fewer would say little, and say it loudly
+    gain != null && points.length >= VALUE_LINE_DAYS && gainChart({ points, range: choice.range, live: figures.day !== null, onRange: (range) => { choice.range = range; } }));
+
+  // Gain by fund: one column a fund, overall in dollars or the move on the last close in percent.
+  const funds = owned.map((f) => {
+    const p = result.positions.find((x) => x.ticker === f.ticker);
+    return { f, p, overall: f.gain, day: priceNow({ rows: prices?.funds[f.ticker] ?? [], live: prices?.live[f.ticker], after: asOf })?.change ?? null };
+  });
+  const overallRows = funds.filter((r) => r.overall != null), dayRows = funds.filter((r) => r.day != null);
+  const dayName = figures.day ? (figures.day === today ? 'Today' : dayShort(figures.day)) : dayShort(figures.last ?? asOf);
+  const strip = h('ul', { class: 'cols', 'data-cols': '' });
+  const picks = /** @type {const} */ ([['overall', 'Overall'], ['day', dayName]]).map(([key, text]) => h('button', { type: 'button', 'data-show': key, text, onclick: () => { choice.shown = key; drawColumns(); } }));
+  function drawColumns() {
+    const shown = choice.shown === 'day' && dayRows.length > 0 ? 'day' : overallRows.length > 0 ? 'overall' : 'day';
+    const c = columns((shown === 'day' ? dayRows : overallRows).map((r) => ({ ...r, amount: /** @type {number} */ (shown === 'day' ? r.day : r.overall) })));
+    // small gains keep their cents, so the columns add up to the headline; larger ones are whole dollars
+    const cents = Math.max(c.top, c.deep) < 100;
+    /** @param {number} n */
+    const words = (n) => (shown === 'day' ? percentWords(n) : noMoney(n) ? usd(0) : cents ? signedUsd(n) : `${n < 0 ? MINUS : '+'}${usd(Math.abs(n), 0)}`);
+    for (const b of picks) b.setAttribute('aria-pressed', String(b.dataset.show === shown));
+    const signature = `${shown} ${c.cols.map((r) => `${r.f.ticker}:${words(r.amount)}`).join(' ')}`;
+    strip.toggleAttribute('data-grow', signature !== drawnColumns);
+    drawnColumns = signature;
+    strip.dataset.shown = shown;
+    strip.style.setProperty('--up', `${c.up}px`);
+    strip.replaceChildren(...c.cols.map((r) => {
+      const amount = h('b', { class: `col-amount ${tone(r.amount, shown === 'day' ? noPercent(r.amount) : noMoney(r.amount))}`, 'data-col-amount': '', text: words(r.amount) });
+      const bar = h('i', { class: 'col-bar', vars: { '--h': `${r.height}px` } });
+      return h('li', { 'data-col': r.f.ticker },
+        h('button', {
+          type: 'button', class: 'col', 'aria-haspopup': 'dialog', 'aria-label': `${r.p?.label ?? r.f.ticker}, ${words(r.amount)}`, vars: { '--up': `${c.up}px`, '--down': `${c.down}px` },
+          onclick: (/** @type {Event} */ e) => { if (r.p) explain(fundBehind(r.p, asOf, prices, r.f), /** @type {HTMLElement} */ (e.currentTarget)); },
+        },
+        h('span', { class: 'col-up' }, r.way === 'up' && [amount, bar]),
+        h('span', { class: 'col-down' }, r.way === 'down' && [bar, amount]),
+        pill(r.f.ticker)));
+    }));
+  }
+  const byFund = (overallRows.length > 0 || dayRows.length > 0) && h('section', { class: 'by-fund', 'data-by-fund': '' },
+    h('div', { class: 'head-split' },
+      h('h2', { text: 'Gain by fund' }),
+      overallRows.length > 0 && dayRows.length > 0 && h('div', { class: 'pick', role: 'group', 'aria-label': 'Gain shown' }, picks)),
+    strip);
+  if (byFund) drawColumns();
+
+  // Rows that open their screens: the open dips, and the family furthest under its target.
+  const go = () => h('span', { class: 'go' }, icon('chevron', 20));
+  const mix = summary.total > 0 ? familyRows(result, families, asOf).rows : [];
+  const furthest = mix.reduce((best, r) => (r.gapUsd != null && (best == null || r.gapUsd > /** @type {number} */ (best.gapUsd)) ? r : best), /** @type {(typeof mix)[number] | null} */ (null));
+  const d = owned.length === 0 ? decide(action, result.buy_plan, result.order_total[0], holidays) : null;
+  const rows = [
+    // nothing owned yet: the first purchase is the one thing to do, so it is a row of its own (the first-run screen is Phase 12b's)
+    d?.buy && h('button', { type: 'button', class: 'row', 'data-row': 'orders', 'aria-haspopup': 'dialog', onclick: (/** @type {Event} */ e) => onOrders(/** @type {HTMLElement} */ (e.currentTarget)) },
+      h('span', null, h('b', { text: d.decision }), h('small', { text: d.detail })), go()),
+    // with nothing owned a dip suggests no extra, so its row would be one more thing beside the first purchase
+    owned.length > 0 && result.dips.length > 0 && h('a', { class: 'row', href: '#dips', 'data-row': 'dips' },
+      h('span', null, h('b', { text: `${result.dips.length} ${result.dips.length === 1 ? 'dip' : 'dips'} open` }), h('small', { text: list(result.dips.map((x) => x.ticker)) })), go()),
+    furthest && h('a', { class: 'row', href: '#portfolio', 'data-row': 'mix' },
+      h('span', null, h('b', { text: 'Portfolio mix' }), h('small', { text: gapSide(furthest.gapUsd) === 'on' ? 'On target' : `${furthest.label} ${lower(gapText(furthest.gapUsd))}` })), go()),
   ].filter(Boolean);
-  const points = figures.series.points.slice(-30), mix = summary.total > 0 ? familyRows(result, families, asOf) : null;
 
-  // The mix (B, 13 Dec 2026): once something is bought, where the money is against where it is meant to be.
-  const mixBlock = mix && h('section', { class: 'mix-block' },
-    h('div', { class: 'block-head' },
-      h('h3', { text: 'Portfolio mix' }),
-      h('a', { class: 'pill', href: '#portfolio', text: 'See Portfolio' })),
-    mixCard(mix.rows, mix.other));
-  const dipsBlock = result.dips.length > 0 && h('section', { class: 'dips-block' },
-    h('div', { class: 'block-head' },
-      h('h3', { text: `${result.dips.length} ${result.dips.length === 1 ? 'dip' : 'dips'} open` }),
-      h('a', { class: 'pill', href: '#dips', text: 'See Dips' })),
-    !d.buy && h('div', { class: 'dip-cards' }, result.dips.slice(0, 2).map((dip) => dipCard(dip, { href: '#dips', pill: pill(dip.ticker) }))));
-
-  const valueBlock = h('section', { class: 'value-block' },
-    h('div', { class: 'value-head' },
-      h('p', { class: 'quiet label', text: 'Portfolio value' }),
-      owned.length > 0 && h('span', { class: 'value-stamp', 'data-stamp': '', text: stamp })),
-    h('div', { class: 'value-row' }, valueFigure),
-    tiles.length > 0 && h('ul', { class: 'result-tiles' }, tiles),
-    // the line waits for a week of prices, as Portfolio's does (B, 12 Dec 2026)
-    !d.buy && points.length >= VALUE_LINE_DAYS && sparkline(points.map((p) => p.value), `Portfolio value from ${day(points[0].date)} to ${figures.day ? 'now' : day(points[points.length - 1].date)}`),
-    !d.buy && points.length >= VALUE_LINE_DAYS && chartSpan(day(points[0].date), figures.day ? 'Now' : day(points[points.length - 1].date)));
-
-  return h('section', { 'data-view': 'today' },
-    decisionHeader({ date: weekdayDate(today), pricesFrom: asOf ? day(asOf) : '', decision: d.decision, detail: d.detail, today, holidays, month: d.month, session: d.buy ? sessionNote(now, holidays) : null, ink: !d.buy, body: ahead }),
-
-    d.buy && orders.length > 0 && h('section', { class: 'card orders-card', 'aria-label': 'Orders' },
-      orderRows(orders, pill, asOf),
-      total && ordersFoot(total, { title: 'Order total', id: 'orders-total' }),
-      h('button', { type: 'button', class: 'primary', 'data-open': 'orders', text: 'See Orders', onclick: (/** @type {Event} */ e) => onSeeOrders(/** @type {HTMLElement} */ (e.currentTarget)) })),
-
-    // A buying day keeps the day's prices beside the orders (B, 16 Dec 2026); a done month shows how the portfolio is
-    // doing first, under the decision (B, 17 Dec 2026).
-    d.buy ? [live, valueBlock] : [valueBlock, live],
-
-    // What can be acted on comes first (B, 13 Dec 2026): on a buying day the dips are one line, under the mix;
-    // in a done month their cards are the day's only action, so they come before it.
-    d.buy ? [mixBlock, dipsBlock] : [dipsBlock, mixBlock]);
+  return h('section', { 'data-view': 'today' }, hero, byFund, live, rows.length > 0 && h('section', { class: 'go-rows' }, rows));
 }
