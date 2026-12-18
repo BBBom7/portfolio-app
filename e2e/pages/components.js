@@ -14,7 +14,11 @@ import { roll } from '/portfolio-app/app/js/views/roll.js';
 import { tabBar } from '/portfolio-app/app/js/views/tabbar.js';
 import { openSheet } from '/portfolio-app/app/js/views/sheet.js';
 import { ordersView } from '/portfolio-app/app/js/views/tickets.js';
-import { pill, fundId } from '/portfolio-app/app/js/views/pill.js';
+import { tile, fundId } from '/portfolio-app/app/js/views/tile.js';
+import { fundChart } from '/portfolio-app/app/js/views/pricechart.js';
+import { fundRanges } from '/portfolio-app/app/js/figures.js';
+import { detailsForm } from '/portfolio-app/app/js/views/details.js';
+import { MARK_NAMES } from '/portfolio-app/app/js/marks.js';
 
 const query = new URLSearchParams(location.search);
 const NOW = query.get('now') ?? '2027-02-02T09:00:00Z';
@@ -27,6 +31,8 @@ const { result } = compute(files, buys, NOW);
 const action = result.action[0], summary = result.summary[0];
 const series = valueSeries({ plan: files.plan, prices: files.prices, holdings: files.holdings ?? [], buys });
 const close = (/** @type {string} */ t) => files.prices.funds[t]?.at(-1)?.[2] ?? null;
+/** A fund's tile, as the app draws it from the data files. @param {string} t @param {number} [size] */
+const tileOf = (t, size) => tile(t, { badges: files.badges, details: files.prefs.fundDetails, plan: files.plan }, size);
 
 /** @param {string} name @param {...(Node | Node[] | null)} children */
 const kase = (name, ...children) => h('section', { 'data-case': name }, h('h3', { text: name }), children);
@@ -37,9 +43,9 @@ const values = [summary.total, summary.total + 174.85, 99.5];
 let shown = 0;
 roll(hero, usd(values[0], 0), 'hero');   // whole dollars, as on Today and Portfolio
 
-/** What the tests read back after marking orders filled, and after "Edit". */
-const filled = /** @type {any[]} */ ([]), edited = /** @type {string[]} */ ([]);
-Object.assign(window, { filled, edited, sheetClosed: 0 });
+/** What the tests read back after marking orders filled, after "Edit", after a fund's card is tapped, after a day is held on a price line, and after fund details are saved. */
+const filled = /** @type {any[]} */ ([]), edited = /** @type {string[]} */ ([]), opened = /** @type {string[]} */ ([]), read = /** @type {any[]} */ ([]), saved = /** @type {any[]} */ ([]);
+Object.assign(window, { filled, edited, opened, read, saved, sheetClosed: 0 });
 
 /** @param {Event} e */
 function seeOrders(e) {
@@ -48,7 +54,7 @@ function seeOrders(e) {
     window: dayMarks({ today: action.today_iso, holidays: HOLIDAYS, session: { state: 'before', text: 'Opens today at 18:30, Muscat time.' } }),
     size: (asks) => { const r = compute(files, buys, NOW, asks).result; return { orders: r.buy_plan, total: r.order_total[0], monthAmount: r.action[0].plan_usd }; },
     close,
-    pill: (ticker) => pill(ticker, files.badges),
+    tile: tileOf,
     onEdit: (ticker) => { edited.push(ticker); },
     onFilled: (order) => {
       filled.push({ ticker: order.ticker, shares: order.shares, limit: order.limit });
@@ -88,12 +94,20 @@ document.getElementById('cases')?.append(
   kase('gain-line', gainChart({ points: series.points, onRange: (range) => { ranges.push(range); } })),
   kase('gain-line-short', gainChart({ points: series.points.slice(0, 6) })),
   kase('steps', ...result.dips.map((d) => h('div', { class: 'card', 'data-steps-for': d.ticker }, dipSteps(d), h('p', { class: 'steps-line', text: stepsLine(d) })))),
-  kase('targets', h('ul', { class: 'fund-list' }, result.positions.map((p) => fundCard({ p, pill: pill(p.ticker, files.badges), scale, behind: () => ({ title: p.ticker, inputs: [] }) })))),
+  kase('targets', h('ul', { class: 'fund-list' }, result.positions.map((p) => fundCard({ p, tile: tileOf(p.ticker, 40), scale, onOpen: () => { opened.push(p.ticker); } })))),
   kase('value-line', valueLine(series, 'Portfolio value since the first purchase, with a mark on each purchase'), chartSpan(day(series.points[0]?.date), day(series.points.at(-1)?.date))),
   kase('projection', projectionBand(result.projection, 'Projected value over 20 years: a band from the low to the high outcome around the middle one')),
-  // every pill the demo has, one the data gives no color, and the same pills as they sit on an ink card
-  kase('pills', h('div', { class: 'pill-sheet' }, [...Object.keys(files.badges.funds), 'NEWF'].map((t) => fundId(pill(t, files.badges), files.plan.find((/** @type {{ ticker: string }} */ p) => p.ticker === t)?.label))),
-    h('div', { class: 'card ink-card pill-sheet', 'data-on': 'ink' }, Object.keys(files.badges.funds).map((t) => pill(t, files.badges)))),
+  // every tile the demo has, one for a fund the data gives no color and no mark, the same tiles as they sit on an ink
+  // card, each size a tile is drawn at, and every mark of the set
+  kase('tiles', h('div', { class: 'tile-sheet' }, [...Object.keys(files.badges.funds), 'NEWF'].map((t) => fundId(tileOf(t), t, files.plan.find((/** @type {{ ticker: string }} */ p) => p.ticker === t)?.label))),
+    h('div', { class: 'card ink-card tile-sheet', 'data-on': 'ink' }, Object.keys(files.badges.funds).map((t) => tileOf(t))),
+    h('div', { class: 'tile-sheet', 'data-sizes': '' }, [28, 30, 36, 40, 44, 48].map((size) => tileOf('DEMA', size))),
+    h('div', { class: 'tile-sheet', 'data-marks': '' }, MARK_NAMES.map((name) => tile('MARK', { badges: { funds: { MARK: { color: 'indigo' } } }, details: { MARK: { mark: name } } }, 44)))),
+  // a fund's price line, with its purchases and its average cost; the same fund with a week of closes
+  kase('price-line', fundChart({ ticker: 'DEMA', rows: files.prices.funds.DEMA, ranges: fundRanges(files.prices.funds.DEMA, HOLIDAYS), buys, average: result.positions.find((p) => p.ticker === 'DEMA')?.avg_price ?? null, onRead: (row) => { read.push(row); } })),
+  kase('price-line-short', fundChart({ ticker: 'DEMA', rows: files.prices.funds.DEMA.slice(-4), ranges: fundRanges(files.prices.funds.DEMA.slice(-4), HOLIDAYS), buys: [] })),
+  // fund details: the marks to choose from, and the yearly cost
+  kase('details', h('div', { class: 'card' }, detailsForm({ ticker: 'DEMA', hue: 'blue', mark: 'globe', detail: files.prefs.fundDetails.DEMA, onSave: async (detail) => { saved.push(detail); } }))),
   kase('tabs', nav),
 );
 document.documentElement.setAttribute('data-ready', '');

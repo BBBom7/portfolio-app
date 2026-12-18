@@ -676,9 +676,9 @@ test.describe('the buying window', () => {
     await page.goto('./?demo=1');
     await expect(fact(page, 'state')).toHaveText('Buying window open');
     await expect(notice(page)).toHaveAttribute('data-window-open', '');
-    expect(await dot(page)).toBe('rgb(231, 180, 91)');
-    // the notice is quiet: a pill on a card's surface beside the name, not a brass button
-    expect(await notice(page).evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(19, 24, 34)');
+    expect(await dot(page)).toBe('rgb(239, 184, 79)');
+    // the notice is quiet: a pane of glass in the top bar, not a brass button
+    expect(await notice(page).evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgba(14, 18, 26, 0.7)');
     const sheet = await openOrders(page);
     await expect(sheet.locator('[data-orders-line]')).toHaveText('Limit prices come from the 01 Feb 2027 close.');
     await expect(page.locator('[data-window]')).toHaveAttribute('data-window', '2027-02');

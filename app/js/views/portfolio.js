@@ -1,27 +1,27 @@
 /**
  * Portfolio: the value since the first purchase, with a mark on every purchase; the mix by sleeve against its
- * targets; each fund's weight against its target, with its gain; and the projection as a band of outcomes.
+ * targets; each fund's weight against its target, with its gain, on a card that opens the fund's own page; and the
+ * projection as a band of outcomes.
  *
  * @module app/views/portfolio
  */
 import { h } from '../dom.js';
-import { usd, shares, percent, weight, day } from '../format.js';
+import { usd, percent, day } from '../format.js';
 import { figure, explain } from './figure.js';
 import { roll } from './roll.js';
 import { arrow } from './icons.js';
 import { valueLine, projectionBand, chartSpan, VALUE_LINE_DAYS } from './charts.js';
-import { barScale, gapText } from './bars.js';
+import { barScale } from './bars.js';
 import { familyHead, fundCard, familyRows } from './families.js';
-import { priceNow, priceText, rangeRows, rangeStats, seriesGaps } from '../prices.js';
+import { priceNow, priceText, seriesGaps } from '../prices.js';
 import { priceLead } from './pricechart.js';
 import { liveTime } from '../live.js';
 import { priceStamp } from './stamp.js';
 
 /** @import { Result, Position, SleeveLabel } from '../../../engine/types.js' */
-/** @import { LiveView, LiveFund } from '../../../engine/live-value.js' */
+/** @import { LiveView } from '../../../engine/live-value.js' */
 /** @import { LivePrice } from '../live.js' */
 /** @import { PriceRow, PriceNow } from '../prices.js' */
-/** @import { Behind } from './figure.js' */
 
 /**
  * What the price lines and charts read (B, 16 Dec 2026).
@@ -45,43 +45,17 @@ const signed = (n) => (n == null ? usd(n) : `${n >= 0 ? '+' : MINUS}${usd(Math.a
 const gainText = (gain, pct) => (pct == null ? signed(gain) : `${signed(gain)} (${percent(pct)})`);
 
 /**
- * Everything about one fund: its price chart first (B, 16 Dec 2026), then its figures. Its value and gain are at its
- * price now, live while it counts; its weight, target and gap stay on the closes (B, 17 Dec 2026, J1).
- * @param {Position} p
- * @param {string | null} asOf
- * @param {PriceData | null} prices
- * @param {LiveFund | undefined} f  the fund at its price now
- * @returns {Behind}
- */
-export const fundBehind = (p, asOf, prices, f) => {
-  const rows = prices?.funds[p.ticker] ?? [], now = priceNow({ rows, live: prices?.live[p.ticker], after: asOf }), year = rangeStats(rangeRows(rows, 366));
-  return {
-  title: p.label ? `${p.ticker} ${p.label}` : p.ticker,
-  lead: prices && rows.length ? priceLead({ name: p.ticker, rows, now, when: now ? whenText(now, prices.now) : '', buys: prices.buys, ticker: p.ticker, average: p.shares > 0 ? p.avg_price : null, holidays: prices.holidays ?? [] }) : null,
-  inputs: /** @type {Array<[string, string] | false>} */ ([
-    year != null && ['1-year high', usd(year.high)], year != null && ['1-year low', usd(year.low)],
-    ['Shares', shares(p.shares)], [`Price on ${day(asOf)}`, usd(p.price, 4)],
-    f?.live && prices && [`Live at ${liveTime(prices.live[p.ticker]?.at ?? 0, prices.now)}`, usd(f.price)],
-    ['Value', usd(f?.value ?? p.value)],
-    ['Invested', usd(p.invested)], p.shares > 0 && ['Average cost', usd(p.avg_price, 4)], p.shares > 0 && ['Gain', gainText(f?.gain ?? p.gain, f?.gainPct ?? p.gain_pct)],
-    ['Weight', weight(p.weight)], ['Target', weight(p.target)], ['Gap', gapText(p.gap_usd)],
-    p.month != null && ['One-month change', percent(p.month)], p.quarter != null && ['Three-month change', percent(p.quarter)], ['Status', p.status],
-  ]),
-  rule: 'funds',
-  };
-};
-
-/**
  * @param {object} o
  * @param {Result | null} o.result
  * @param {string | null} o.asOf
  * @param {LiveView | null} o.figures  the value, the gain overall and each fund's value at the live prices that count
- * @param {(ticker: string) => Node | null} o.pill
+ * @param {(ticker: string, size?: number) => Node | null} o.tile
+ * @param {(ticker: string) => void} o.onFund  opens a fund's own page
  * @param {SleeveLabel[] | null} [o.families]  the sleeves' keys and labels, in the order the result gives them
  * @param {PriceData | null} [o.prices]  for the price lines, the charts and the S&P 500 card
  * @returns {HTMLElement}
  */
-export function portfolioView({ result, asOf, figures, pill, families, prices = null }) {
+export function portfolioView({ result, asOf, figures, tile, onFund, families, prices = null }) {
   if (!result || !figures) return h('section', { 'data-view': 'portfolio' }, h('h2', { class: 'screen-title', text: 'Portfolio' }), h('p', { text: 'The data has not been loaded on this phone yet.' }));
   const summary = result.summary[0], facts = result.proj_facts[0], series = figures.series;
   const gain = figures.gain ?? 0, up = gain >= 0, owned = figures.funds.some((f) => f.shares > 0);
@@ -97,7 +71,7 @@ export function portfolioView({ result, asOf, figures, pill, families, prices = 
   const card = (p, alone) => {
     const f = fundNow(p.ticker);
     return fundCard({
-    p: f ? { ...p, value: f.value, gain: f.gain, gain_pct: f.gainPct } : p, pill: pill(p.ticker), scale, behind: () => fundBehind(p, asOf, prices, f), alone,
+    p: f ? { ...p, value: f.value, gain: f.gain, gain_pct: f.gainPct } : p, tile: tile(p.ticker, 40), scale, onOpen: () => onFund(p.ticker), alone,
     price: prices ? priceText(priceNow({ rows: prices.funds[p.ticker] ?? [], live: prices.live[p.ticker], after: figures.last }), prices.now) : undefined,
     });
   };

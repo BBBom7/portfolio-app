@@ -101,27 +101,28 @@ export function familyHead(r, scale) {
 }
 
 /**
- * One fund: who it is and its shares, what it is worth and its gain; then its weight against its target with its
- * gap, over a bar in its family's color. A fund not bought yet says so, with its target and its gap, and no bar.
+ * One fund: its tile, ticker, name and shares, what it is worth and its gain; then its weight against its target
+ * with its gap, over a bar in its family's color. A fund not bought yet says so, with its target and its gap, and no
+ * bar. The card opens the fund's own page.
  * The one fund of a family is its head alone, without its family's name: the family's band above it says the rest.
  * @param {object} o
  * @param {Position} o.p
- * @param {Node | null} o.pill
+ * @param {Node | null} o.tile
  * @param {number} o.scale
- * @param {() => Behind} o.behind
+ * @param {() => void} o.onOpen  opens the fund's own page
  * @param {string} [o.alone]  the family's name, when this is its one fund
  * @param {string} [o.price]  the fund's price now and its change, in words (B, 16 Dec 2026)
  * @returns {HTMLElement}
  */
-export function fundCard({ p, pill, scale, behind, alone, price }) {
+export function fundCard({ p, tile, scale, onOpen, alone, price }) {
   const gap = gapText(p.gap_usd), owned = p.shares > 0, up = (p.gain ?? 0) >= 0, whole = alone === undefined;
   const label = p.label && (whole || p.label.trim().toLowerCase() !== alone.trim().toLowerCase()) ? p.label : null;
   return h('li', { class: 'fund-card', 'data-row': p.ticker, 'data-holding': p.ticker, 'data-family': familyName(p.sleeve), 'data-owned': owned ? '' : null, 'data-alone': whole ? null : '', vars: familyVars(p.sleeve) },
-    h('button', { type: 'button', class: 'fund-button', 'aria-haspopup': 'dialog', onclick: opens(behind) },
+    h('button', { type: 'button', class: 'fund-button', onclick: () => onOpen() },
       h('span', { class: 'fund-head' },
-        h('span', { class: 'fund-id' }, pill,
+        h('span', { class: 'fund-id' }, tile,
           h('span', { class: 'fund-names' },
-            label ? h('span', { class: 'fund-label', text: label }) : null,
+            h('span', { class: 'fund-title' }, h('strong', { class: 'ticker', 'data-ticker': p.ticker, text: p.ticker }), label ? h('span', { class: 'fund-label', text: label }) : null),
             owned && h('span', { class: 'fund-shares', 'data-extra': '', text: `${shares(p.shares)} ${p.shares === 1 ? 'share' : 'shares'}` }),
             price && h('span', { class: 'fund-price', 'data-price': '', text: price }))),
         h('span', { class: 'fund-money' },

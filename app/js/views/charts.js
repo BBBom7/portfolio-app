@@ -7,7 +7,7 @@
  */
 import { h, s } from '../dom.js';
 import { usd, day, dayShort } from '../format.js';
-import { linePath, bandPaths, gainLine, gainRanges, GAIN_RANGES } from '../chart.js';
+import { linePath, bandPaths, gainLine, gainRanges, pointAt, GAIN_RANGES } from '../chart.js';
 import { figure } from './figure.js';
 import { arrow } from './icons.js';
 
@@ -20,33 +20,61 @@ const RANGE_WORDS = /** @type {Record<string, string>} */ ({ '1W': 'in 1 week', 
 const MINUS = '\u2212';
 
 /**
+ * Lets a line be read by touch (B, 18 Dec 2026, draft H): a finger on the plot, or a pressed mouse, reads the point
+ * under it, and lifting it lets go. The page still scrolls up and down from the plot: when the browser takes the
+ * touch for a scroll, the reading is let go.
+ *
+ * @param {HTMLElement} plot
+ * @param {(x: number, width: number) => void} onPoint  the finger's place from the plot's left edge, and the plot's width
+ * @param {() => void} onRelease
+ */
+export function readByTouch(plot, onPoint, onRelease) {
+  let down = false;
+  /** @param {PointerEvent} e */
+  const read = (e) => { const box = plot.getBoundingClientRect(); onPoint(e.clientX - box.left, box.width); };
+  plot.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    down = true;
+    // Capturing keeps the reading with the line when the finger leaves it; a pointer that has gone cannot be captured.
+    try { plot.setPointerCapture(e.pointerId); } catch { /* not an active pointer */ }
+    read(e);
+  });
+  plot.addEventListener('pointermove', (e) => { if (down) read(e); });
+  for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) plot.addEventListener(name, () => { if (down) { down = false; onRelease(); } });
+}
+
+/**
  * The gain line (B, 18 Dec 2026): the value less the money put in, close by close, green above the dashed line of
  * the money put in and red below it, with a chip for each range the record is long enough for. Beside the chips is
  * the range's move, which opens its inputs; over the whole record that move is the overall gain, which the screen
  * already shows, so it is not said again. The line is drawn to the width it is given on the page, and again when
- * that width changes.
+ * that width changes. It is read by touch: a finger on it moves a hairline to a day, and `onRead` is told which.
  *
  * @param {object} o
  * @param {Array<{ date: string, value: number, putIn: number }>} o.points  the engine's value series
  * @param {string} [o.range]   the range to open on
  * @param {boolean} [o.live]   the last point is the live day, not a close
  * @param {(range: string) => void} [o.onRange]  told the range chosen, so it can be kept
+ * @param {(index: number | null) => void} [o.onRead]  told the day under a finger, as its place in `points`, and null when the finger lifts
  * @returns {HTMLElement}
  */
-export function gainChart({ points, range = 'All', live = false, onRange }) {
+export function gainChart({ points, range = 'All', live = false, onRange, onRead }) {
   const offered = gainRanges(points.length), last = points[points.length - 1];
   let shown = offered.includes(range) ? range : 'All';
+  /** The point a finger holds, as its place on the line drawn; null when none does. */
+  let held = /** @type {number | null} */ (null);
   const drawing = s('svg', { class: 'gain-line', role: 'img' });
-  const plot = h('div', { class: 'gain-plot' }, drawing);
+  const plot = h('div', { class: 'gain-plot', 'data-plot': 'gain' }, drawing);
   const tag = h('span', { class: 'move-slot', 'data-move': '' });
-  const chips = offered.map((name) => h('button', { type: 'button', class: 'chip', 'data-range': name, text: name, onclick: () => { shown = name; onRange?.(name); draw(); } }));
+  const chips = offered.map((name) => h('button', { type: 'button', class: 'chip', 'data-range': name, text: name, onclick: () => { shown = name; held = null; onRange?.(name); draw(); } }));
+  const line = (/** @type {number} */ width, /** @type {number} */ height) => gainLine(points, GAIN_RANGES.find(([name]) => name === shown)?.[1] ?? Infinity, { width, height });
 
   function draw() {
     const width = plot.clientWidth, height = plot.clientHeight;
     if (!width || !height) return;   // not on the page yet
-    const g = gainLine(points, GAIN_RANGES.find(([name]) => name === shown)?.[1] ?? Infinity, { width, height });
+    const g = line(width, height);
     if (!g) return;
-    const from = points[g.first];
+    const from = points[g.first], at = held === null ? null : g.points[Math.min(held, g.points.length - 1)];
     drawing.setAttribute('viewBox', `0 0 ${width} ${height}`);
     drawing.setAttribute('data-drawn', shown);
     drawing.setAttribute('data-ends', g.ends);
@@ -62,8 +90,10 @@ export function gainChart({ points, range = 'All', live = false, onRange }) {
       s('text', { class: 'gain-name', x: g.label.x, y: g.label.y, 'text-anchor': 'middle', text: 'Put in' }),
       s('path', { class: 'gain-stroke up', d: g.line, 'clip-path': 'url(#gain-above)' }),
       s('path', { class: 'gain-stroke down', d: g.line, 'clip-path': 'url(#gain-below)' }),
-      s('circle', { class: 'gain-end halo', cx: g.end.x, cy: g.end.y, r: 9 }),
-      s('circle', { class: 'gain-end', cx: g.end.x, cy: g.end.y, r: 4.5 }));
+      // the dot at the line's end, or, while a finger holds a day, a hairline through that day and a dot on it
+      ...(at === null
+        ? [s('circle', { class: 'gain-end halo', cx: g.end.x, cy: g.end.y, r: 9 }), s('circle', { class: 'gain-end', cx: g.end.x, cy: g.end.y, r: 4.5 })]
+        : [s('path', { class: 'read-hair', 'data-read-hair': '', d: `M${at.x} 0V${height}` }), s('circle', { class: `read-dot ${at.y > g.zero ? 'down' : 'up'}`, cx: at.x, cy: at.y, r: 5.5 })]));
     for (const c of chips) c.setAttribute('aria-pressed', String(c.dataset.range === shown));
     if (g.whole) { tag.replaceChildren(); return; }
     const none = Math.abs(g.move) < 0.005, words = none ? usd(0) : `${g.move < 0 ? MINUS : '+'}${usd(Math.abs(g.move))}`, paid = last.putIn - from.putIn;
@@ -77,6 +107,17 @@ export function gainChart({ points, range = 'All', live = false, onRange }) {
       rule: 'moves',
     }), { id: 'move-range', class: `move-tag ${none ? '' : g.move < 0 ? 'loss' : 'gain'}` }));
   }
+
+  readByTouch(plot, (x, width) => {
+    const g = line(width, plot.clientHeight);
+    if (!g) return;
+    // the whole record starts on a point that is no day: nothing held, nothing put in
+    const at = pointAt(x, g.points.length, { width, first: g.whole ? 1 : 0 });
+    if (at < 0 || at === held) return;
+    held = at;
+    draw();
+    onRead?.(g.whole ? at - 1 : g.first + at);
+  }, () => { held = null; draw(); onRead?.(null); });
 
   // Drawn once it is on the page and has a width, and again when the phone is turned.
   new ResizeObserver(() => draw()).observe(plot);

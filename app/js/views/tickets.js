@@ -10,7 +10,7 @@ import { h, fill as put } from '../dom.js';
 import { icon } from './icons.js';
 import { usd, shares, day } from '../format.js';
 import { parseAsk, askCheck } from '../ask.js';
-import { fundId } from './pill.js';
+import { fundId } from './tile.js';
 import { liveTime } from '../live.js';
 /** @import { LivePrice } from '../live.js' */
 
@@ -18,6 +18,8 @@ import { liveTime } from '../live.js';
 
 /** Where and in what the plan's funds trade. The plan holds no other kind. */
 export const EXCHANGE = 'LSEETF', CURRENCY = 'USD';
+/** The exchange as a fund's page names it. */
+export const EXCHANGE_NAME = 'London';
 
 /** A price as IBKR takes it: two decimals, no sign. @param {number} n */
 const plain = (n) => n.toFixed(2);
@@ -85,7 +87,7 @@ export function footerLine(total, filled) {
  * @property {(order: Order) => void | Promise<void>} onFilled    records the order as a purchase; the list is sized again once it has
  * @property {(ticker: string) => void | Promise<void>} onUnfilled  takes that purchase back
  * @property {(ticker: string) => void} [onEdit]  opens that purchase, for a fill at another price
- * @property {(ticker: string) => Node | null} [pill]
+ * @property {(ticker: string, size?: number) => Node | null} [tile]
  * @property {(ticker: string) => LivePrice | null} [live]  the fund's live price from the owner's sheet, if any
  * @property {Date | number} [now]  the moment, for the live price's time on the phone's clock
  */
@@ -184,7 +186,7 @@ export function ordersView(o) {
     const done = h('div', { class: 'ticket-done', hidden: true }, h('span', { class: 'done-check' }, icon('check', 18)), doneText, h('span', { class: 'done-links' }, edit, undo));
 
     const el = h('article', { class: 'ticket', 'data-ticket': t, 'aria-label': name },
-      h('div', { class: 'ticket-head' }, fundId(o.pill?.(t) ?? h('strong', { text: t }), first.label), cost),
+      h('div', { class: 'ticket-head' }, fundId(o.tile?.(t, 36), t, first.label), cost),
       body, done);
 
     /** Asks before a far price is used, or stops asking. @param {string | null} text */

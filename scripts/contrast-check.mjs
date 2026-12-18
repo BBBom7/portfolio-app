@@ -2,7 +2,7 @@
 // Measures contrast over the design tokens. WCAG AA: 4.5:1 for text, 3:1 for large text and chart marks.
 //
 // Every pair below is a color as it is used: what is drawn, and what it is drawn on. A see-through color is
-// measured as it lands on what is behind it. Each ticker pill, flat since 18 Dec 2026, is measured with its white ticker.
+// measured as it lands on what is behind it. Each fund color is measured with the white mark its tile holds.
 // Edges that carry no meaning alone (a hairline, a control's outline, an empty track) are measured and shown,
 // and are held to no bar.
 //
@@ -53,7 +53,7 @@ export function readTokens() {
     if (at < 0) throw new Error(`no ${selector} rule in tokens.css`);
     return Object.fromEntries([...css.slice(css.indexOf('{', at) + 1, css.indexOf('}', at)).matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
   };
-  return { dark: block(':root'), light: block(':root[data-scheme="light"]'), ink: block(':root[data-scheme="light"] .ink-card') };
+  return { dark: block(':root'), light: block(':root[data-scheme="light"]'), ink: block(':root[data-scheme="light"] .ink-card, :root[data-scheme="light"] .over-ink') };
 }
 
 /**
@@ -67,14 +67,37 @@ export const PAIRS = [
   { fg: '--text-2', bg: '--bg', bar: 4.5, what: 'quiet text, a range chip and a fund\'s name on the page' },
   { fg: '--text-2', bg: '--surface', bar: 4.5, what: 'quiet text on a card or a sheet, the choice not in use of a switch, a past day\'s letter' },
   { fg: '--text-2', bg: '--raised', bar: 4.5, what: 'quiet text on an order ticket, a copy mark, the number of a session gone by' },
-  // the tab bar (B, 18 Dec 2026): frosted glass over whatever passes under it, the tab in use on its lens
-  { fg: '--text-2', bg: ['--bg', '--glass'], bar: 4.5, what: 'a tab\'s label and icon on the glass bar, over the page' },
-  { fg: '--text-2', bg: ['--surface', '--glass'], bar: 4.5, what: 'a tab\'s label and icon on the glass bar, over a card passing under it' },
+  // the tab bar (B, 18 Dec 2026): frosted glass over whatever passes under it, the tab in use on its lens, the
+  // others lettered at 72% of the text color. The ink card of the light scheme passes under it too.
+  { fg: '--tab-text', bg: ['--bg', '--glass'], bar: 4.5, what: 'a tab\'s label and icon on the glass bar, over the page' },
+  { fg: '--tab-text', bg: ['--surface', '--glass'], bar: 4.5, what: 'a tab\'s label and icon on the glass bar, over a card passing under it' },
+  { fg: '--tab-text', bg: ['--hero-bg', '--glass'], bar: 4.5, what: 'a tab\'s label and icon on the glass bar, over the ink card passing under it' },
   { fg: '--text', bg: ['--bg', '--glass', '--lens'], bar: 4.5, what: 'the tab in use, on its lens, over the page' },
   { fg: '--text', bg: ['--surface', '--glass', '--lens'], bar: 4.5, what: 'the tab in use, on its lens, over a card passing under it' },
-  { fg: '--text-2', bg: '--glass-solid', bar: 4.5, what: 'a tab\'s label where the bar cannot blur' },
+  { fg: '--text', bg: ['--hero-bg', '--glass', '--lens'], bar: 4.5, what: 'the tab in use, on its lens, over the ink card passing under it' },
+  { fg: '--tab-text', bg: '--glass-solid', bar: 4.5, what: 'a tab\'s label where the bar cannot blur' },
   { fg: '--text', bg: ['--glass-solid', '--lens'], bar: 4.5, what: 'the tab in use where the bar cannot blur' },
   { fg: '--text', bg: ['--bg', '--glass'], bar: 3, what: 'the dot on the Dips tab' },
+  // the top bar's glass parts (B, 18 Dec 2026, draft H), over the page and over a card passing under them. In the
+  // light scheme they take the ink card's colors while that card is behind them: those pairs are with the ink card's.
+  { fg: '--text', bg: ['--bg', '--glass'], bar: 4.5, what: 'the buying notice, "Add Purchase", Back and a pinned fund\'s ticker on glass, over the page' },
+  { fg: '--text', bg: ['--surface', '--glass'], bar: 4.5, what: 'the same lettering on glass, over a card passing under it' },
+  { fg: '--text', bg: ['--bg', '--glass', '--lens'], bar: 3, what: 'the notice\'s chevron on its lens' },
+  { fg: '--text-2', bg: ['--bg', '--glass'], bar: 4.5, what: '"Overall" and a pinned fund\'s price on glass, over the page' },
+  { fg: '--text-2', bg: ['--surface', '--glass'], bar: 4.5, what: '"Overall" and a pinned fund\'s price on glass, over a card passing under it' },
+  { fg: '--gain', bg: ['--bg', '--glass'], bar: 4.5, what: 'the pinned overall gain on glass, with its sign, over the page' },
+  { fg: '--gain', bg: ['--surface', '--glass'], bar: 4.5, what: 'the pinned overall gain on glass, over a card passing under it' },
+  { fg: '--loss', bg: ['--bg', '--glass'], bar: 4.5, what: 'the pinned overall loss on glass, with its sign, over the page' },
+  { fg: '--loss', bg: ['--surface', '--glass'], bar: 4.5, what: 'the pinned overall loss on glass, over a card passing under it' },
+  { fg: '--text', bg: '--glass-solid', bar: 4.5, what: 'the top bar\'s lettering where it cannot blur' },
+  { fg: '--text-2', bg: '--glass-solid', bar: 4.5, what: '"Overall" and a pinned fund\'s price where the bar cannot blur' },
+  { fg: '--gain', bg: '--glass-solid', bar: 4.5, what: 'the pinned overall gain where the bar cannot blur' },
+  { fg: '--loss', bg: '--glass-solid', bar: 4.5, what: 'the pinned overall loss where the bar cannot blur' },
+  // a fund's own page
+  { fg: '--gain', bg: '--surface', bar: 4.5, what: 'a gain on a card, with its sign and arrow: a fund\'s position' },
+  { fg: '--loss', bg: '--surface', bar: 4.5, what: 'a loss on a card, with its sign and arrow: a fund\'s position' },
+  { fg: '--text', bg: '--span-track', bar: 3, what: 'the mark of the last close on a range\'s track' },
+  { fg: '--text', bg: ['--surface', '--raised'], bar: 3, what: 'the target\'s mark on a fund\'s share bar, on its card' },
   { fg: '--on-accent', bg: '--accent', bar: 4.5, what: 'lettering on the brass button' },
   { fg: '--on-mark', bg: '--mark-fill', bar: 4.5, what: 'the number on the buying day' },
   { fg: '--gain', bg: '--bg', bar: 4.5, what: 'a gain on the page, with its sign: the headline, a column\'s amount, the gain line' },
@@ -118,6 +141,14 @@ export const INK_PAIRS = [
   { fg: '--text', bg: '--hero-bg', bar: 4.5, what: 'the portfolio value on the ink card' },
   { fg: '--text-2', bg: '--hero-bg', bar: 4.5, what: 'the labels, the money put in, a range chip and "Put in" on the ink card' },
   { fg: '--text', bg: ['--hero-bg', '--raised'], bar: 4.5, what: 'the range chip in use on the ink card' },
+  { fg: '--text-2', bg: ['--hero-bg', '--surface'], bar: 4.5, what: '"High", "Low" and "Average cost" on their plates, on the ink card' },
+  // the top bar while the ink card is behind it: the dark scheme's glass, lettered in the ink card's colors
+  { fg: '--text', bg: ['--hero-bg', '--glass'], bar: 4.5, what: 'the top bar\'s lettering on glass, over the ink card' },
+  { fg: '--text', bg: ['--hero-bg', '--glass', '--lens'], bar: 3, what: 'the notice\'s chevron on its lens, over the ink card' },
+  { fg: '--text-2', bg: ['--hero-bg', '--glass'], bar: 4.5, what: '"Overall" and a pinned fund\'s price on glass, over the ink card' },
+  { fg: '--gain', bg: ['--hero-bg', '--glass'], bar: 4.5, what: 'the pinned overall gain on glass, over the ink card' },
+  { fg: '--loss', bg: ['--hero-bg', '--glass'], bar: 4.5, what: 'the pinned overall loss on glass, over the ink card' },
+  { fg: '--text', bg: '--span-track', bar: 3, what: 'the mark of the last close on a range\'s track, were one drawn on the ink card' },
   { fg: '--gain', bg: '--hero-bg', bar: 4.5, what: 'a gain on the ink card, with its sign and arrow' },
   { fg: '--loss', bg: '--hero-bg', bar: 4.5, what: 'a loss on the ink card, with its sign and arrow' },
   { fg: '--chart-line', bg: ['--hero-bg', '--chart-fill'], bar: 3, what: 'the value line on the ink card, over its fill' },
@@ -150,8 +181,17 @@ export const EDGES = [
   { fg: '--mark-fill', bg: '--surface', what: 'the buying day\'s brass fill against its sheet: its ink number carries it' },
   { fg: '--mark-edge', bg: '--surface', what: 'the brass ring of a session to come, on its sheet: its number and its place carry it' },
   { fg: '--hero-bg', bg: '--bg', what: 'the ink card against the page; in the dark scheme a card\'s fill, like any other card\'s' },
+  { fg: '--col-gain-top', bg: '--bg', what: 'the lit free end of a gain\'s column: its amount is written over it' },
   { fg: '--col-gain-foot', bg: '--bg', what: 'the foot of a gain\'s column: the column falls to it from the gain color, which carries it' },
+  { fg: '--col-loss-top', bg: '--bg', what: 'the lit free end of a loss\'s column: its amount is written under it' },
   { fg: '--col-loss-foot', bg: '--bg', what: 'the foot of a loss\'s column: the column falls to it from the loss color, which carries it' },
+  { fg: '--aura-gain', bg: '--bg', what: 'the soft light behind a gain\'s headline: the headline says it' },
+  { fg: '--aura-loss', bg: '--bg', what: 'the soft light behind a loss\'s headline: the headline says it' },
+  { fg: '--span-track', bg: '--bg', what: 'a range\'s track against the page: its two ends are written over it' },
+  { fg: '--tile-lit', bg: '--fund-plain', what: 'the light on a tile\'s top corner, where no mark is drawn' },
+  { fg: '--tile-clear', bg: '--fund-plain', what: 'the middle of a tile: its own color, where the mark sits' },
+  { fg: '--tile-shade', bg: '--fund-plain', what: 'the shade at a tile\'s foot' },
+  { fg: '--lens', bg: '--glass-solid', what: 'the lens behind the tab in use, against its bar' },
   { fg: '--raised', bg: '--surface', what: 'a ticket, a chip in use or a session gone by against its sheet or card' },
   { fg: '--glass-solid', bg: '--bg', what: 'the tab bar against the page where it cannot blur: its edge and shadow set it off' },
   { fg: '--hairline', bg: '--bg', what: 'a hairline between rows' },
@@ -168,7 +208,7 @@ export const EDGES = [
 ];
 
 /**
- * @typedef {{ kind: 'pair' | 'pill' | 'edge', scheme: 'dark' | 'light' | 'ink' | 'both', fg: string, bg: string, what: string, ratio: number, bar: number | null, pass: boolean }} Row
+ * @typedef {{ kind: 'pair' | 'tile' | 'edge', scheme: 'dark' | 'light' | 'ink' | 'both', fg: string, bg: string, what: string, ratio: number, bar: number | null, pass: boolean }} Row
  * @returns {Row[]}
  */
 export function check() {
@@ -197,11 +237,14 @@ export function check() {
       rows.push({ kind: p.bar ? 'pair' : 'edge', scheme: 'ink', fg: p.fg, bg: Array.isArray(p.bg) ? p.bg.join(' under ') : p.bg, what: p.what, ratio, bar: p.bar, pass: p.bar ? ratio >= p.bar : true });
     }
   }
-  const ticker = over(tokens.dark['--on-pill'], '#000000');
+  // A fund's tile: its white mark on the fund's own color, which is what is under the mark; and, shown with no bar,
+  // the same white against the tile's lit top corner, where no mark is drawn.
+  const mark = over(tokens.dark['--on-tile'], '#000000');
   for (const [name, value] of Object.entries(tokens.dark)) {
-    if (!/^--pill-[a-z]+$/.test(name) || !/^#[0-9A-Fa-f]{6}$/.test(value)) continue;
-    const ratio = contrast(ticker, value);
-    rows.push({ kind: 'pill', scheme: 'both', fg: '--on-pill', bg: `${name}, ${value}`, what: 'a white ticker on a pill', ratio, bar: 4.5, pass: ratio >= 4.5 });
+    if (!/^--fund-[a-z]+$/.test(name) || !/^#[0-9A-Fa-f]{6}$/.test(value)) continue;
+    const ratio = contrast(mark, value);
+    rows.push({ kind: 'tile', scheme: 'both', fg: '--on-tile', bg: `${name}, ${value}`, what: 'a white mark on a fund\'s tile', ratio, bar: 4.5, pass: ratio >= 4.5 });
+    rows.push({ kind: 'edge', scheme: 'both', fg: '--on-tile', bg: `${name} under --tile-lit`, what: 'white against a tile\'s lit top corner: the mark is drawn in the middle', ratio: contrast(mark, over(tokens.dark['--tile-lit'], value)), bar: null, pass: true });
   }
   return rows;
 }
@@ -212,8 +255,8 @@ if (isMain) {
   const line = (/** @type {Row} */ r) => `${r.pass ? (r.bar ? 'pass' : '    ') : 'FAIL'}  ${r.ratio.toFixed(2).padStart(5)}:1  ${r.bar ? `needs ${String(r.bar).padEnd(3)}` : 'no bar   '}  ${r.scheme.padEnd(5)}  ${r.fg} on ${r.bg}  (${r.what})`;
   console.log('Text and chart pairs');
   for (const r of rows.filter((x) => x.kind === 'pair')) console.log(line(r));
-  console.log('\nTicker pills with their white ticker');
-  for (const r of rows.filter((x) => x.kind === 'pill')) console.log(line(r));
+  console.log('\nFund tiles with their white mark');
+  for (const r of rows.filter((x) => x.kind === 'tile')) console.log(line(r));
   console.log('\nEdges that carry no meaning alone (shown, held to no bar)');
   for (const r of rows.filter((x) => x.kind === 'edge')) console.log(line(r));
   const failed = rows.filter((r) => !r.pass);

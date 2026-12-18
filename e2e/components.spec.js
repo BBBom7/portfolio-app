@@ -3,8 +3,11 @@
 // the same engine and the same demo.
 import { test, expect } from './helpers.js';
 import { demoFiles } from '../app/js/demo.js';
-import { compute } from '../app/js/model.js';
-import { gauge, gainLine, gainRanges } from '../app/js/chart.js';
+import { compute, HOLIDAYS } from '../app/js/model.js';
+import { gauge, gainLine, gainRanges, priceLine, pointAt } from '../app/js/chart.js';
+import { rangeRows, purchaseMarks } from '../app/js/prices.js';
+import { fundRanges } from '../app/js/figures.js';
+import { MARKS, MARK_NAMES, PLAIN_MARK } from '../app/js/marks.js';
 import { valueSeries } from '../engine/moves.js';
 import { usd } from '../app/js/format.js';
 import { stepsLine } from '../app/js/views/gauge.js';
@@ -143,9 +146,9 @@ test.describe('charts', () => {
     const chart = page.locator('[data-case="gain-line"] [data-gain-chart]'), svg = chart.locator('svg.gain-line');
     await expect(svg).toHaveAttribute('data-drawn', 'All');
     const box = /** @type {{ width: number, height: number }} */ (await chart.locator('.gain-plot').boundingBox());
-    expect(box.height).toBe(112);
-    await expect(svg).toHaveAttribute('viewBox', `0 0 ${box.width} 112`);
-    const want = /** @type {NonNullable<ReturnType<typeof gainLine>>} */ (gainLine(series.points, Infinity, { width: box.width, height: 112 }));
+    expect(box.height).toBe(104);
+    await expect(svg).toHaveAttribute('viewBox', `0 0 ${box.width} 104`);
+    const want = /** @type {NonNullable<ReturnType<typeof gainLine>>} */ (gainLine(series.points, Infinity, { width: box.width, height: 104 }));
     // the same path twice, cut at the level line: the part above it in the gain color, the part below in the loss color
     expect(await svg.locator('.gain-stroke').evaluateAll((all) => all.map((p) => p.getAttribute('d')))).toEqual([want.line, want.line]);
     expect(await svg.locator('.gain-stroke.up').evaluate((el) => getComputedStyle(el).stroke)).toBe(await tokenColor(page, '--gain'));
@@ -168,7 +171,7 @@ test.describe('charts', () => {
     // a shorter range: the line is drawn again, one chip is pressed, and its move opens what is behind it
     await chart.locator('[data-range="1M"]').click();
     await expect(svg).toHaveAttribute('data-drawn', '1M');
-    const month = /** @type {NonNullable<ReturnType<typeof gainLine>>} */ (gainLine(series.points, 22, { width: box.width, height: 112 }));
+    const month = /** @type {NonNullable<ReturnType<typeof gainLine>>} */ (gainLine(series.points, 22, { width: box.width, height: 104 }));
     expect(await svg.locator('.gain-stroke.up').getAttribute('d')).toBe(month.line);
     await expect(chart.locator('.chip[aria-pressed="true"]')).toHaveText('1M');
     const words = `${month.move < 0 ? '−' : '+'}${usd(Math.abs(month.move))}`;
@@ -197,7 +200,7 @@ test.describe('charts', () => {
     await page.setViewportSize({ width: 440, height: 956 });
     await expect.poll(() => svg.getAttribute('viewBox')).not.toBe(before);
     const box = /** @type {{ width: number }} */ (await page.locator('[data-case="gain-line"] .gain-plot').boundingBox());
-    await expect(svg).toHaveAttribute('viewBox', `0 0 ${box.width} 112`);
+    await expect(svg).toHaveAttribute('viewBox', `0 0 ${box.width} 104`);
   });
 });
 
@@ -251,7 +254,7 @@ test.describe('the tab bar', () => {
     return [...document.querySelectorAll('.tab')].findIndex((t) => { const r = t.getBoundingClientRect(); return middle > r.left && middle < r.right; });
   });
 
-  test('five places on one frosted pill; the tab in use is the text color, heavier, on a lens; a labelled dot where something waits; nothing is brass', async ({ page }) => {
+  test('five places on one frosted pill; the tab in use is the text color, heavier, on a lens, the others at 72% of it; a labelled dot where something waits; nothing is brass', async ({ page }) => {
     await open(page);
     const nav = page.getByRole('navigation', { name: 'Main' });
     await expect(nav.getByRole('link')).toHaveText(['Today', 'Portfolio', 'Dips', 'Activity', 'Info']);
@@ -259,7 +262,8 @@ test.describe('the tab bar', () => {
     await expect(today).toHaveAttribute('aria-current', 'page');
     const brass = await tokenColor(page, '--accent');
     expect(await today.evaluate((el) => [getComputedStyle(el).color, getComputedStyle(el).fontWeight, getComputedStyle(/** @type {Element} */ (el.querySelector('.icon'))).strokeWidth])).toEqual([await tokenColor(page, '--text'), '600', '2.1px']);
-    expect(await other.evaluate((el) => [getComputedStyle(el).color, getComputedStyle(el).fontWeight, getComputedStyle(/** @type {Element} */ (el.querySelector('.icon'))).strokeWidth])).toEqual([await tokenColor(page, '--text-2'), '500', '1.75px']);
+    expect(await other.evaluate((el) => [getComputedStyle(el).color, getComputedStyle(el).fontWeight, getComputedStyle(/** @type {Element} */ (el.querySelector('.icon'))).strokeWidth])).toEqual([await tokenColor(page, '--tab-text'), '500', '1.75px']);
+    expect(await tokenColor(page, '--tab-text')).toBe('rgba(245, 247, 250, 0.72)');
     // no brass dot before the label, and no brass anywhere on the bar
     expect(await nav.evaluate((el, color) => [el, ...el.querySelectorAll('*')].flatMap((n) => [n, '::before', '::after'].map((part) => (typeof part === 'string' ? getComputedStyle(n, part) : getComputedStyle(n)))).filter((c) => c.color === color || c.backgroundColor === color).length, brass)).toBe(0);
     expect(await today.evaluate((el) => getComputedStyle(/** @type {Element} */ (el.querySelector('span')), '::before').content)).toBe('none');
@@ -274,14 +278,15 @@ test.describe('the tab bar', () => {
     });
     expect(pill.height).toBe(64);
     expect(pill.round).toBe(true);
-    expect(pill.fill).toBe('rgba(26, 32, 44, 0.74)');
-    expect(pill.blur).toBe('blur(28px) saturate(1.8)');
-    expect(pill.shadow).toContain('inset');   // one hairline edge, and no gloss: no gradient is drawn on the bar
+    expect(pill.fill).toBe('rgba(14, 18, 26, 0.7)');
+    expect(pill.blur).toBe('blur(12px) saturate(1.8)');
+    expect(pill.shadow).toContain('inset');   // a lit rim, and no gloss: no gradient is drawn on the bar
     expect(await nav.locator('.tab-pill, .tab-lens').evaluateAll((all) => all.map((el) => getComputedStyle(el).backgroundImage))).toEqual(['none', 'none']);
     // the lens: a soft capsule behind the tab in use, not in the reading order
     expect(await lensAt(page)).toBe(0);
     await expect(nav.locator('.tab-lens')).toHaveAttribute('aria-hidden', 'true');
-    expect(await nav.locator('.tab-lens').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgba(255, 255, 255, 0.1)');
+    // a second, smaller pane of glass with a rim of its own: two lines of light inside it, and no shadow
+    expect(await nav.locator('.tab-lens').evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).boxShadow.split('inset').length - 1, /px rgb\S* \d+px \d+px \d+px(?! inset)$/.test(getComputedStyle(el).boxShadow)])).toEqual(['rgba(255, 255, 255, 0.11)', 2, false]);
   });
 
   test('a change of tab slides the lens to the new one, keeps the bar\'s parts in place, and asks the phone for a tick', async ({ page }) => {
@@ -832,74 +837,300 @@ test.describe('components in the light color scheme', () => {
   });
 });
 
-test.describe('ticker pills', () => {
+// Fund tiles (B, 18 Dec 2026, in place of the ticker pills): a rounded square in the fund's own color, lit from above,
+// holding a white mark, with the fund's ticker written beside it.
+test.describe('fund tiles', () => {
   const draw = (/** @type {Locator} */ el) => el.evaluate((node) => {
     const s = getComputedStyle(node), box = node.getBoundingClientRect();
-    return { fill: s.backgroundColor, picture: s.backgroundImage, text: s.color, height: box.height, round: parseFloat(s.borderTopLeftRadius) >= box.height / 2, weight: s.fontWeight, tracking: s.letterSpacing, size: s.fontSize, shadow: s.boxShadow };
+    return { fill: s.backgroundColor, picture: s.backgroundImage, text: s.color, width: box.width, height: box.height, radius: s.borderTopLeftRadius, shadow: s.boxShadow };
   });
+  const funds = /** @type {Record<string, { color: string }>} */ (files.badges.funds);
+  const details = /** @type {Record<string, { mark: string }>} */ (files.prefs.fundDetails);
 
-  test('each fund is its ticker in white, in a pill of its own color; a fund the data gives no color gets the plain pill', async ({ page }) => {
+  test('each fund is a tile of its own color holding its own mark, lit from above, with its ticker written beside it; a fund the data gives no color and no mark gets the plain tile', async ({ page }) => {
     await open(page);
-    const sheet = page.locator('[data-case="pills"] .pill-sheet').first();
-    const funds = /** @type {Record<string, { color: string }>} */ (files.badges.funds);
+    const sheet = page.locator('[data-case="tiles"] .tile-sheet').first();
     for (const [ticker, b] of Object.entries(funds)) {
-      const el = sheet.locator(`[data-pill="${ticker}"]`);
-      await expect(el).toHaveText(ticker);
+      const el = sheet.locator(`[data-tile="${ticker}"]`);
       await expect(el).toHaveAttribute('data-hue', b.color);
-      // the ticker is text a screen reader reads, and nothing in a pill is a picture
-      await expect(el).not.toHaveAttribute('aria-hidden');
-      await expect(el.locator('img, svg')).toHaveCount(0);
+      await expect(el).toHaveAttribute('data-mark', details[ticker].mark);
+      // the tile is a picture beside the fund's written ticker: a screen reader skips it, and it is drawn by the app, not fetched
+      await expect(el).toHaveAttribute('aria-hidden', 'true');
+      await expect(el.locator('svg.mark-art')).toHaveCount(1);
+      await expect(el.locator('img')).toHaveCount(0);
       const drawn = await draw(el);
-      // flat since 18 Dec 2026: one color, no fall to a deep shade
-      expect(drawn.fill).toBe(await tokenColor(page, `--pill-${b.color}`));
-      expect(drawn.picture).toBe('none');
+      expect(drawn.fill).toBe(await tokenColor(page, `--fund-${b.color}`));
+      // lit from above: a little white toward its top corner and a little shade toward its foot, the same on every color
+      expect(drawn.picture).toBe('linear-gradient(155deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0) 52%, rgba(0, 0, 0, 0.28)), none');   // the light, over the color alone
       expect(drawn.text).toBe('rgb(255, 255, 255)');
-      expect(drawn.height).toBe(28);
-      expect(drawn.round).toBe(true);
-      expect(drawn.weight).toBe('650');
-      expect(parseFloat(drawn.tracking)).toBeCloseTo(0.02 * parseFloat(drawn.size), 2);
-      // no line of light, no rim and no shadow: nothing in the app has a gloss
-      expect(drawn.shadow).toBe('none');
-      // the fund's name follows the pill, in the quiet color
-      const name = el.locator('xpath=following-sibling::*[1]');
+      expect([drawn.width, drawn.height]).toEqual([36, 36]);
+      expect(drawn.radius).toBe('29%');
+      expect(drawn.shadow).toContain('inset');   // one lit line along its top
+      // the mark is white, in the middle, a little over half the tile wide
+      const mark = /** @type {{ x: number, y: number, width: number, height: number }} */ (await el.locator('svg.mark-art').boundingBox()), box = /** @type {{ x: number, y: number, width: number, height: number }} */ (await el.boundingBox());
+      expect(mark.width).toBeCloseTo(36 * 0.58, 1);
+      expect(mark.x + mark.width / 2).toBeCloseTo(box.x + 18, 1);
+      expect(mark.y + mark.height / 2).toBeCloseTo(box.y + 18, 1);
+      // the ticker is written beside the tile, as text a screen reader reads, then the fund's name in the quiet color
+      const names = el.locator('xpath=following-sibling::*[1]');
+      await expect(names.locator('[data-ticker]')).toHaveText(ticker);
+      await expect(names.locator('[data-ticker]')).not.toHaveAttribute('aria-hidden');
+      const name = names.locator('.fund-label');
       await expect(name).toHaveText(/** @type {string} */ (files.plan.find((/** @type {{ ticker: string }} */ p) => p.ticker === ticker)?.label));
       expect(await name.evaluate((n) => getComputedStyle(n).color)).toBe(await tokenColor(page, '--text-2'));
     }
-    // no two demo funds share a color
-    const fills = await sheet.locator('[data-pill]').evaluateAll((all) => all.map((n) => getComputedStyle(n).backgroundColor));
+    // no two demo funds share a color or a mark
+    const fills = await sheet.locator('[data-tile]:not([data-hue="plain"])').evaluateAll((all) => all.map((n) => getComputedStyle(n).backgroundColor));
     expect(new Set(fills).size).toBe(fills.length);
+    const marks = await sheet.locator('[data-tile]:not([data-hue="plain"])').evaluateAll((all) => all.map((n) => n.getAttribute('data-mark')));
+    expect(new Set(marks).size).toBe(marks.length);
 
-    const plain = sheet.locator('[data-pill="NEWF"]');
+    // a fund the data does not name: the plain color, and the mark of a fund in none of the three groups
+    const plain = sheet.locator('[data-tile="NEWF"]');
     await expect(plain).toHaveAttribute('data-hue', 'plain');
-    await expect(plain).toHaveText('NEWF');
-    expect((await draw(plain)).fill).toBe(await tokenColor(page, '--pill-plain'));
+    await expect(plain).toHaveAttribute('data-mark', PLAIN_MARK);
+    await expect(plain.locator('svg.mark-art *')).not.toHaveCount(0);
+    expect((await draw(plain)).fill).toBe(await tokenColor(page, '--fund-plain'));
+    await expect(plain.locator('xpath=following-sibling::*[1]').locator('[data-ticker]')).toHaveText('NEWF');
   });
 
-  test('one pill for each fund wherever it is named: target rows and order tickets', async ({ page }) => {
+  test('a tile keeps its shape at every size it is drawn at, from 28 to 48 pixels', async ({ page }) => {
+    await open(page);
+    const sizes = await page.locator('[data-case="tiles"] [data-sizes] .tile').evaluateAll((all) => all.map((n) => {
+      const box = n.getBoundingClientRect(), mark = /** @type {Element} */ (n.querySelector('svg')).getBoundingClientRect();
+      return { width: box.width, height: box.height, radius: getComputedStyle(n).borderTopLeftRadius, mark: Math.round(mark.width / box.width * 100) };
+    }));
+    expect(sizes.map((s) => s.width)).toEqual([28, 30, 36, 40, 44, 48]);
+    for (const s of sizes) expect([s.height, s.radius, s.mark]).toEqual([s.width, '29%', 58]);
+  });
+
+  test('every mark of the set is drawn, inside its tile and large enough to read', async ({ page }) => {
+    await open(page);
+    const drawn = await page.locator('[data-case="tiles"] [data-marks] .tile').evaluateAll((all) => all.map((n) => {
+      const b = /** @type {SVGGraphicsElement} */ (/** @type {unknown} */ (n.querySelector('svg'))).getBBox();
+      return { name: n.getAttribute('data-mark'), left: b.x, top: b.y, right: b.x + b.width, bottom: b.y + b.height };
+    }));
+    expect(drawn.map((d) => d.name)).toEqual(MARK_NAMES);
+    for (const d of drawn) {
+      // the shapes stay inside the 24-unit square with room for a line's own width; the longer side fills two thirds of
+      // it or more, and the shorter side half of it or more
+      expect.soft(d.left, `${d.name} left`).toBeGreaterThanOrEqual(1.5);
+      expect.soft(d.top, `${d.name} top`).toBeGreaterThanOrEqual(1.5);
+      expect.soft(d.right, `${d.name} right`).toBeLessThanOrEqual(22.5);
+      expect.soft(d.bottom, `${d.name} bottom`).toBeLessThanOrEqual(22.5);
+      expect.soft(Math.max(d.right - d.left, d.bottom - d.top), `${d.name}, its longer side`).toBeGreaterThanOrEqual(16);
+      expect.soft(Math.min(d.right - d.left, d.bottom - d.top), `${d.name}, its shorter side`).toBeGreaterThanOrEqual(12);
+    }
+  });
+
+  test('one tile and one written ticker for each fund wherever it is named: fund cards and order tickets; a fund\'s card opens that fund', async ({ page }) => {
     await open(page);
     for (const p of result.positions) {
       const row = page.locator(`[data-row="${p.ticker}"]`);
-      await expect(row.locator('[data-pill]')).toHaveText([p.ticker]);
-      // the pill is the fund's name in the row: the ticker is not written a second time
+      await expect(row.locator('[data-tile]')).toHaveCount(1);
+      await expect(row.locator('[data-tile]')).toHaveAttribute('data-tile', p.ticker);
+      await expect(row.locator('[data-ticker]')).toHaveText([p.ticker]);
+      // the ticker is written once in the row
       expect(((await row.textContent()) ?? '').split(p.ticker).length - 1).toBe(1);
     }
+    await page.locator(`[data-row="${result.positions[1].ticker}"] .fund-button`).click();
+    expect(await page.evaluate(() => /** @type {any} */ (window).opened)).toEqual([result.positions[1].ticker]);
+    await expect(page.getByRole('dialog')).toHaveCount(0);   // a card opens the fund's page, not a sheet
     await page.locator('[data-open="orders"]').click();
-    for (const o of orders) await expect(page.locator(`[data-ticket="${o.ticker}"] .ticket-head [data-pill]`)).toHaveText([o.ticker]);
-    // nothing draws a glyph tile or asks for a logo any more
-    await expect(page.locator('[data-badge], .badge, [data-glyph], [data-logo], img')).toHaveCount(0);
+    for (const o of orders) {
+      const head = page.locator(`[data-ticket="${o.ticker}"] .ticket-head`);
+      await expect(head.locator('[data-tile]')).toHaveAttribute('data-tile', o.ticker);
+      await expect(head.locator('[data-ticker]')).toHaveText([o.ticker]);
+    }
+    // the pill is gone, and nothing asks another site for a logo
+    await expect(page.locator('[data-pill], .ticker-pill, [data-badge], .badge, [data-glyph], [data-logo], img')).toHaveCount(0);
   });
 
-  test('a pill is the same in the light color scheme and on an ink card', async ({ page }) => {
+  test('a tile is the same in the light color scheme and on an ink card', async ({ page }) => {
     await open(page);
-    const read = () => page.locator('[data-case="pills"] .pill-sheet:not(.ink-card) [data-pill]:not([data-hue="plain"])').evaluateAll((all) => all.map((n) => { const s = getComputedStyle(n); return [s.backgroundColor, s.color, s.boxShadow].join(' | '); }));
-    const onInk = () => page.locator('[data-case="pills"] [data-on="ink"] [data-pill]').evaluateAll((all) => all.map((n) => { const s = getComputedStyle(n); return [s.backgroundColor, s.color, s.boxShadow].join(' | '); }));
+    const read = () => page.locator('[data-case="tiles"] .tile-sheet:not(.ink-card):not([data-sizes]):not([data-marks]) [data-tile]:not([data-hue="plain"])').evaluateAll((all) => all.map((n) => { const s = getComputedStyle(n); return [s.backgroundColor, s.backgroundImage, s.color, s.boxShadow].join(' | '); }));
+    const onInk = () => page.locator('[data-case="tiles"] [data-on="ink"] [data-tile]').evaluateAll((all) => all.map((n) => { const s = getComputedStyle(n); return [s.backgroundColor, s.backgroundImage, s.color, s.boxShadow].join(' | '); }));
     const dark = await read();
     expect(dark.length).toBe(Object.keys(files.badges.funds).length);
     expect(await onInk()).toEqual(dark);
     await open(page, '&scheme=light');
     expect(await read()).toEqual(dark);
     expect(await onInk()).toEqual(dark);
-    // in the light scheme that card is ink
-    expect(await page.locator('[data-case="pills"] [data-on="ink"]').evaluate((n) => getComputedStyle(n).backgroundColor)).toBe('rgb(11, 14, 20)');
+    // in the light scheme that card is ink, on the dark scheme's own ground
+    expect(await page.locator('[data-case="tiles"] [data-on="ink"]').evaluate((n) => getComputedStyle(n).backgroundColor)).toBe('rgb(5, 7, 11)');
+  });
+});
+
+/**
+ * A finger on a plot: down at a share of its width, moved, and lifted. The events carry what a touch carries.
+ * @param {Locator} plot
+ */
+const finger = (plot) => {
+  /** @param {string} type @param {number} share from 0 to 1 across the plot @param {number} [buttons] */
+  const send = (type, share, buttons = 1) => plot.evaluate((el, [name, at, held]) => {
+    const box = el.getBoundingClientRect();
+    el.dispatchEvent(new PointerEvent(/** @type {string} */ (name), { bubbles: true, cancelable: true, pointerId: 7, pointerType: 'touch', isPrimary: true, button: 0, buttons: /** @type {number} */ (held), clientX: box.left + box.width * /** @type {number} */ (at), clientY: box.top + box.height / 2 }));
+  }, [type, share, buttons]);
+  return { down: (/** @type {number} */ share) => send('pointerdown', share), move: (/** @type {number} */ share) => send('pointermove', share), up: () => send('pointerup', 0, 0), cancel: () => send('pointercancel', 0, 0) };
+};
+
+// A fund's price line (B, 18 Dec 2026, draft H).
+test.describe('a fund\'s price line', () => {
+  const rows = /** @type {Array<[string, number, number, string]>} */ (files.prices.funds.DEMA);
+  const average = /** @type {number} */ (result.positions.find((p) => p.ticker === 'DEMA')?.avg_price);
+  const offered = fundRanges(rows, HOLIDAYS);
+  const usdOf = (/** @type {number} */ n) => usd(n);
+
+  test('the closes over the chosen range, green over a rise and red over a fall, with the high and the low on plates, each purchase marked and the average cost dashed', async ({ page }) => {
+    await open(page);
+    const chart = page.locator('[data-case="price-line"] [data-fund-chart]'), svg = chart.locator('svg.price-line');
+    // the demo's record is longer than a year: every range is offered, and the line opens on three months
+    expect(offered.map((r) => r.name)).toEqual(['1W', '1M', '3M', '6M', 'YTD', '1Y']);
+    await expect(chart.locator('.chip')).toHaveText(offered.map((r) => r.name));
+    await expect(chart.locator('.chip[aria-pressed="true"]')).toHaveText('3M');
+    await expect(svg).toHaveAttribute('data-drawn', '3M');
+    const box = /** @type {{ width: number, height: number }} */ (await chart.locator('.price-plot').boundingBox());
+    expect(box.height).toBe(196);
+    for (const r of offered) {
+      await chart.locator(`[data-range="${r.name}"]`).click();
+      await expect(svg).toHaveAttribute('data-drawn', r.name);
+      await expect(chart.locator('.chip[aria-pressed="true"]')).toHaveText(r.name);
+      const part = rangeRows(rows, r.days), closes = part.map((row) => row[2]), words = `Average cost ${usdOf(average)}`;
+      const want = /** @type {NonNullable<ReturnType<typeof priceLine>>} */ (priceLine(closes, { width: box.width, height: 196, average, plate: words.length * 6.7 + 18 }));
+      await expect(svg.locator('.price-stroke')).toHaveAttribute('d', want.line);
+      await expect(svg.locator('.price-area')).toHaveAttribute('d', want.area);
+      // a rise is the gain color and a fall the loss color, on the line and on the dot at its end
+      await expect(svg).toHaveAttribute('data-rises', want.rises ? 'yes' : 'no');
+      const color = await tokenColor(page, want.rises ? '--gain' : '--loss');
+      expect(await svg.locator('.price-stroke').evaluate((el) => getComputedStyle(el).stroke)).toBe(color);
+      expect(await svg.locator('.price-end:not(.halo)').evaluate((el) => getComputedStyle(el).fill)).toBe(color);
+      // the range's own high and low, each on its plate
+      await expect(chart.locator('[data-plate="high"]')).toHaveText(`High ${usdOf(Math.max(...closes))}`);
+      await expect(chart.locator('[data-plate="low"]')).toHaveText(`Low ${usdOf(Math.min(...closes))}`);
+      // one hollow mark for each purchase in the range, on the line, the latest named
+      const marks = purchaseMarks(part, files.buys, 'DEMA');
+      await expect(svg.locator('[data-purchase-dot]')).toHaveCount(marks.length);
+      expect(await svg.locator('[data-purchase-dot]').evaluateAll((all) => all.map((c) => [Number(c.getAttribute('cx')), Number(c.getAttribute('cy'))]))).toEqual(marks.map((m) => [want.points[m.index].x, want.points[m.index].y]));
+      await expect(svg.locator('[data-bought]')).toHaveCount(marks.length ? 1 : 0);
+      // the average cost: a dashed level line with its plate when it falls inside the picture, and nothing when it does not
+      await expect(svg.locator('[data-average-cost]')).toHaveCount(want.average ? 1 : 0);
+      if (want.average) {
+        await expect(svg.locator('[data-average-cost]')).toHaveAttribute('d', `M0 ${want.average.y}H${box.width}`);
+        await expect(chart.locator('[data-plate="average"]')).toHaveText(words);
+        const plate = /** @type {{ x: number, y: number, height: number }} */ (await chart.locator('[data-plate="average"]').boundingBox()), plot = /** @type {{ x: number, y: number }} */ (await chart.locator('.price-plot').boundingBox());
+        expect(plate.x - plot.x).toBeCloseTo(want.average.x, 0);
+        expect(plate.y + plate.height / 2 - plot.y).toBeCloseTo(want.average.y, 0);
+      } else await expect(chart.locator('[data-plate="average"]')).toBeHidden();
+    }
+    // the demo bought twice: over a week neither purchase is in the range, over six months both are
+    expect(purchaseMarks(rangeRows(rows, 7), files.buys, 'DEMA')).toHaveLength(0);
+    expect(purchaseMarks(rangeRows(rows, 183), files.buys, 'DEMA')).toHaveLength(2);
+    // every plate stays inside the plot
+    await chart.locator('[data-range="3M"]').click();
+    const plot = /** @type {{ x: number, y: number, width: number, height: number }} */ (await chart.locator('.price-plot').boundingBox());
+    for (const plate of await chart.locator('.plate:visible').all()) {
+      const b = /** @type {{ x: number, y: number, width: number, height: number }} */ (await plate.boundingBox());
+      expect(b.x).toBeGreaterThanOrEqual(plot.x);
+      expect(b.x + b.width).toBeLessThanOrEqual(plot.x + plot.width);
+      expect(b.y).toBeGreaterThanOrEqual(plot.y);
+      expect(b.y + b.height).toBeLessThanOrEqual(plot.y + plot.height);
+    }
+  });
+
+  test('read by touch: a finger on the line moves a hairline to a day and tells that day\'s close; lifting it gives the end dot back', async ({ page }) => {
+    await open(page);
+    const chart = page.locator('[data-case="price-line"] [data-fund-chart]'), svg = chart.locator('svg.price-line'), plot = chart.locator('.price-plot');
+    const part = rangeRows(rows, 92), touch = finger(plot);
+    const box = /** @type {{ width: number }} */ (await plot.boundingBox());
+    const said = () => page.evaluate(() => /** @type {any} */ (window).read);
+    await expect(svg.locator('[data-read-hair]')).toHaveCount(0);
+    await expect(svg.locator('.price-end')).toHaveCount(2);
+    // the page scrolls up and down from the line: only a sideways move is the line's own
+    expect(await plot.evaluate((el) => getComputedStyle(el).touchAction)).toBe('pan-y');
+
+    await touch.down(0.5);
+    const at = pointAt(box.width * 0.5, part.length, { width: box.width });
+    const want = /** @type {NonNullable<ReturnType<typeof priceLine>>} */ (priceLine(part.map((r) => r[2]), { width: box.width, height: 196, average }));
+    await expect(svg.locator('[data-read-hair]')).toHaveAttribute('d', `M${want.points[at].x} 0V196`);
+    await expect(svg.locator('.read-dot')).toHaveAttribute('cx', String(want.points[at].x));
+    await expect(svg.locator('.read-dot')).toHaveAttribute('cy', String(want.points[at].y));
+    await expect(svg.locator('.price-end')).toHaveCount(0);   // the end dot gives way to the held day
+    expect(await said()).toEqual([part[at]]);
+    // moved, it follows the finger; a move within the same day says nothing twice
+    await touch.move(0.5);
+    expect(await said()).toHaveLength(1);
+    await touch.move(0);
+    await expect(svg.locator('[data-read-hair]')).toHaveAttribute('d', 'M0 0V196');
+    await touch.move(2);   // past the right edge: the last close
+    await expect(svg.locator('.read-dot')).toHaveAttribute('cx', String(want.end.x));
+    expect(await said()).toEqual([part[at], part[0], part[part.length - 1]]);
+    // lifted, the line is as it was, and the listener is told so
+    await touch.up();
+    await expect(svg.locator('[data-read-hair], .read-dot')).toHaveCount(0);
+    await expect(svg.locator('.price-end')).toHaveCount(2);
+    expect((await said()).at(-1)).toBeNull();
+    // a move with no finger down reads nothing
+    await touch.move(0.3);
+    await expect(svg.locator('[data-read-hair]')).toHaveCount(0);
+    // a touch the browser takes for a scroll is let go the same way
+    await touch.down(0.3);
+    await expect(svg.locator('[data-read-hair]')).toHaveCount(1);
+    await touch.cancel();
+    await expect(svg.locator('[data-read-hair]')).toHaveCount(0);
+  });
+
+  test('a record of a few days: the whole record is drawn, no range is offered, and no purchase or average cost is marked', async ({ page }) => {
+    await open(page);
+    const chart = page.locator('[data-case="price-line-short"] [data-fund-chart]');
+    expect(fundRanges(rows.slice(-4), HOLIDAYS)).toEqual([]);
+    await expect(chart.locator('.chip, .chart-foot')).toHaveCount(0);
+    const box = /** @type {{ width: number }} */ (await chart.locator('.price-plot').boundingBox());
+    const want = /** @type {NonNullable<ReturnType<typeof priceLine>>} */ (priceLine(rows.slice(-4).map((r) => r[2]), { width: box.width, height: 196 }));
+    await expect(chart.locator('svg .price-stroke')).toHaveAttribute('d', want.line);
+    await expect(chart.locator('[data-purchase-dot], [data-average-cost], [data-bought]')).toHaveCount(0);
+    await expect(chart.locator('[data-plate="average"]')).toBeHidden();
+  });
+});
+
+// Fund details (B, 18 Dec 2026): the mark a fund's tile wears and the fund's yearly cost.
+test.describe('fund details', () => {
+  const saved = (/** @type {Page} */ page) => page.evaluate(() => /** @type {any} */ (window).saved);
+
+  test('the marks as a grid with the one in use marked, and the yearly cost as a percent; Save hands over both', async ({ page }) => {
+    await open(page);
+    const form = page.locator('[data-case="details"] [data-details="DEMA"]');
+    const marks = form.getByRole('radiogroup', { name: 'Logo' }).getByRole('radio');
+    await expect(marks).toHaveCount(MARK_NAMES.length);
+    expect(await marks.evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')))).toEqual(MARK_NAMES.map((name) => MARKS[name].label));
+    await expect(form.getByRole('radio', { checked: true })).toHaveAttribute('data-mark-choice', 'globe');
+    // each is a target of 44 points or more, drawn as the fund's own tile would be
+    for (const b of await marks.all()) { const box = /** @type {{ width: number, height: number }} */ (await b.boundingBox()); expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44); }
+    expect(await marks.first().locator('.tile').evaluate((n) => getComputedStyle(n).backgroundColor)).toBe(await tokenColor(page, '--fund-blue'));
+    const cost = form.getByLabel('Yearly cost');
+    await expect(cost).toHaveValue('0.12');   // the demo's made-up cost
+    await expect(cost).toHaveAttribute('inputmode', 'decimal');
+
+    await form.getByRole('radio', { name: 'Ship' }).click();
+    await expect(form.getByRole('radio', { checked: true })).toHaveCount(1);
+    await expect(form.getByRole('radio', { checked: true })).toHaveAttribute('data-mark-choice', 'ship');
+    await cost.fill('0.25');
+    await form.getByRole('button', { name: 'Save' }).click();
+    expect(await saved(page)).toEqual([{ mark: 'ship', cost: 0.25 }]);
+  });
+
+  test('a cost that is not a percent from 0 to 5 is said so and saves nothing; an empty one saves the mark alone', async ({ page }) => {
+    await open(page);
+    const form = page.locator('[data-case="details"] [data-details="DEMA"]'), cost = form.getByLabel('Yearly cost');
+    for (const [typed, problem] of [['7', 'A yearly cost is between 0% and 5%.'], ['abc', 'Enter the yearly cost as a percent with up to two decimals, for example 0.20.'], ['0.123', 'Enter the yearly cost as a percent with up to two decimals, for example 0.20.']]) {
+      await cost.fill(typed);
+      await form.getByRole('button', { name: 'Save' }).click();
+      await expect(form.getByRole('alert')).toHaveText(problem);
+      await expect(cost).toBeFocused();
+    }
+    expect(await saved(page)).toEqual([]);
+    await cost.fill('');
+    await form.getByRole('button', { name: 'Save' }).click();
+    await expect(form.locator('.alert')).toBeEmpty();
+    expect(await saved(page)).toEqual([{ mark: 'globe' }]);
   });
 });

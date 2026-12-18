@@ -12,7 +12,7 @@ import { COMMIT } from './build.js';
 import { readMeta, createVault, openVault, wipe, askToPersist } from './vault.js';
 import { memoryStore } from './store.js';
 import { createGitHub, findDataRepo, tokenProblem, GitHubError } from './github.js';
-import { FILES, syncAll, readFiles, readQueue, queueOp, queuePrefs, readPendingPrefs, queuePush } from './sync.js';
+import { FILES, syncAll, readFiles, readQueue, queueOp, queuePrefs, readPendingPrefs, queuePush, mergePrefs } from './sync.js';
 import { PUSH_PUBLIC_KEY } from './config.js';
 import { alertStatus, turnOn, serverKey } from './push.js';
 import { buyingWindowIcs, FILE_NAME } from './calendar-file.js';
@@ -28,7 +28,7 @@ import { mountInstall } from './install.js';
 import { day, dayTime } from './format.js';
 import { sessionNote } from './window.js';
 import { setupScreen, tokenScreen, unlockScreen } from './views/gate.js';
-import { todayView, decide, buyNotice, dueNote, NO_ORDER } from './views/today.js';
+import { todayView, decide, buyNotice, dueNote, pinnedGain, overallBehind, NO_ORDER } from './views/today.js';
 import { dayMarks } from './views/daymarks.js';
 import { nextOrdersView } from './views/orders.js';
 import { wordmark } from './views/brand.js';
@@ -37,7 +37,15 @@ import { dipsView } from './views/dips.js';
 import { activityView, purchaseForm } from './views/activity.js';
 import { infoView } from './views/info.js';
 import { ordersView } from './views/tickets.js';
-import { pill } from './views/pill.js';
+import { tile, hueFor } from './views/tile.js';
+import { fundView } from './views/fund.js';
+import { detailsForm } from './views/details.js';
+import { fillBar, watchBar, noticePill, gainCapsule, backButton, fundCapsule, addButton } from './views/topbar.js';
+import { explain } from './views/figure.js';
+import { detailsInUse } from './figures.js';
+import { markFor } from './marks.js';
+import { priceNow } from './prices.js';
+import { usd } from './format.js';
 import { tabBar } from './views/tabbar.js';
 import { icon } from './views/icons.js';
 import { openSheet, closeSheets, sheets } from './views/sheet.js';
@@ -51,6 +59,8 @@ import { openSheet, closeSheets, sheets } from './views/sheet.js';
 /** @import { LiveView } from '../../engine/live-value.js' */
 /** @import { Tab } from './views/tabbar.js' */
 /** @import { TodayChoice } from './views/today.js' */
+/** @import { FundChoice } from './views/fund.js' */
+/** @import { FundDetail } from './figures.js' */
 
 const DEMO_FLAG = 'capitalos-demo';
 /** @type {Tab[]} */
@@ -83,6 +93,7 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
  *   stored closes otherwise, with the value day by day for the charts (17 Dec 2026)
  * @property {{ ticker?: string, how?: string } | null} draft  what the next new purchase starts with
  * @property {'dark' | 'light' | 'auto'} appearance  the chosen appearance: the file's, or a choice still waiting to be sent
+ * @property {Record<string, FundDetail>} details  each fund's mark and yearly cost: the file's, with the changes still waiting to be sent
  * @property {{ busy: boolean, again: boolean, at: string | null, offline: boolean, error: string | null, problems: string[] }} sync
  * @property {string | null} alertError  why the last tap on Turn On Alerts did not work
  * @property {{ prices: Record<string, LivePrice>, error: string | null, at: number, busy: boolean }} live  the owner's live prices, when a sheet is set
@@ -111,6 +122,10 @@ export function createApp(root) {
   let redrawWindow = /** @type {(() => void) | null} */ (null);
   /** Today's range and which gain its columns show, kept from one drawing to the next. */
   const todayChoice = /** @type {TodayChoice} */ ({ range: 'All', shown: 'overall' });
+  /** A fund page's range, kept while that page is open. */
+  const fundChoice = /** @type {FundChoice} */ ({ range: '3M' });
+  /** Where a fund's page was opened from, and how far down that screen was: Back returns there. */
+  let fundFrom = /** @type {{ route: string, y: number } | null} */ (null);
 
   const install = mountInstall({ isBusy: () => gate || Boolean(session?.queue.length), host: document.body });
 
@@ -140,11 +155,58 @@ export function createApp(root) {
   }
 
   /**
-   * A fund's ticker pill, in the color the data gives the fund.
+   * A fund's tile, in the color the data gives the fund, with the mark chosen for it or its group's.
    * @param {Session} s
-   * @returns {(ticker: string) => HTMLElement}
+   * @returns {(ticker: string, size?: number) => HTMLElement}
    */
-  const pillOf = (s) => (ticker) => pill(ticker, s.files.badges);
+  const tileOf = (s) => (ticker, size) => tile(ticker, { badges: s.files.badges, details: s.details, plan: s.files.plan }, size);
+
+  /** Opens a fund's own page, remembering the screen it is opened from. @param {string} ticker */
+  function openFund(ticker) {
+    fundFrom = { route: route(), y: window.scrollY };
+    fundChoice.range = '3M';
+    location.hash = `#fund/${ticker}`;
+  }
+
+  /** Back from a fund's page: to the screen it was opened from, where that screen was left. */
+  function leaveFund() {
+    if (fundFrom && history.length > 1) history.back();
+    else location.hash = `#${fundFrom?.route ?? 'today'}`;
+  }
+
+  /**
+   * The fund details sheet, from a fund's page: the mark its tile wears and its yearly cost.
+   * @param {Session} s
+   * @param {string} ticker
+   * @param {HTMLElement} opener
+   */
+  function openDetails(s, ticker, opener) {
+    const sheet = openSheet({
+      title: 'Fund details', opener, id: 'details',
+      content: detailsForm({
+        ticker, hue: hueFor(ticker, s.files.badges) ?? 'plain', detail: s.details[ticker] ?? {},
+        mark: markFor(ticker, s.details, (s.files.plan ?? []).find((/** @type {any} */ p) => p.ticker === ticker)?.sleeve),
+        onSave: async (detail) => { await saveDetails(ticker, detail); sheet.close(); },
+      }),
+    });
+  }
+
+  /**
+   * A fund's details, saved as a purchase is: at once on this phone, and to GitHub with the next sync. The demo
+   * keeps them until the page closes.
+   * @param {string} ticker
+   * @param {FundDetail} detail
+   */
+  async function saveDetails(ticker, detail) {
+    const s = session;
+    if (!s) return;
+    const change = { fundDetails: { [ticker]: detail } };
+    if (s.demo) s.files.prefs = mergePrefs(s.files.prefs ?? {}, change);
+    else await queuePrefs(s.store, change);
+    await settlePrefs(s);
+    draw();
+    void sync();
+  }
 
   /**
    * @param {Session} s
@@ -185,6 +247,7 @@ export function createApp(root) {
     if (!result || !action) return;
     const next = action.state === 'done' ? nextBuy(s.files, buysOf(s), now(), action.amount_usd) : null;
     const d = decide(action, result.buy_plan, result.order_total[0], HOLIDAYS, next);
+    const tiles = tileOf(s);
     const month = MONTHS[Number(d.month.slice(5, 7)) - 1], asOf = s.files.prices?.asOf ?? null;
     const marks = () => dayMarks({ today: action.today_iso, holidays: HOLIDAYS, month: d.month, session: d.buy ? sessionNote(now(), HOLIDAYS) : null, quiet: !d.buy });
     let window = marks();
@@ -195,14 +258,14 @@ export function createApp(root) {
       // the notice is drawn again with the screen, so the focus goes back to the one now on it
       onClose: () => { redrawWindow = null; /** @type {HTMLElement | null} */ (root.querySelector('[data-open-orders]'))?.focus(); },
       content: !d.buy
-        ? nextOrdersView({ line: d.detail, window, orders: next?.orders ?? [], total: next?.total, asOf, pill: pillOf(s) })
+        ? nextOrdersView({ line: d.detail, window, orders: next?.orders ?? [], total: next?.total, asOf, tile: tiles })
         : ordersView({
           month, asOf, window,
           note: [dueNote(action, HOLIDAYS), result.buy_plan.length === 0 && mine().length === 0 && NO_ORDER].filter(Boolean).join(' '),
           size: (asks) => { const r = compute(s.files, buysOf(s), now(), asks).result; return { orders: r.buy_plan, total: r.order_total[0], monthAmount: r.action[0].plan_usd }; },
           close: (ticker) => s.files.prices?.funds?.[ticker]?.at(-1)?.[2] ?? null,
           filled: mine().map((b) => /** @type {Order} */ ({ ticker: b.ticker, label: labels[b.ticker], shares: Number(b.shares), price: Number(b.price), limit: Number(b.price), cost: Number(b.shares) * Number(b.price) })),
-          pill: pillOf(s),
+          tile: tiles,
           live: (ticker) => s.live.prices[ticker] ?? null, now: now(),
           onFilled: (order) => change({ type: 'put', buy: { id: newId(), date: action.today_iso, ticker: order.ticker, shares: order.shares, price: order.limit, fee: action.fee_usd, how: 'filled' } }, true),
           onUnfilled: async (ticker) => { const b = mine().find((x) => x.ticker === ticker); if (b?.id) await change({ type: 'delete', id: b.id }, true); },
@@ -215,17 +278,24 @@ export function createApp(root) {
 
   /** @param {Session} s */
   function view(s) {
-    const at = route(), asOf = s.files.prices?.asOf ?? null, pills = pillOf(s);
+    const at = route(), asOf = s.files.prices?.asOf ?? null, tiles = tileOf(s);
     const prices = s.files.prices ? { funds: s.files.prices.funds ?? {}, spx: s.files.prices.spx ?? null, live: s.live.prices, buys: buysOf(s), now: now().getTime(), holidays: HOLIDAYS } : null;
     if (at === 'portfolio') {
-      return portfolioView({ result: s.result, asOf, figures: s.figures, pill: pills, families: s.files.sleeves ?? null, prices });
+      return portfolioView({ result: s.result, asOf, figures: s.figures, tile: tiles, onFund: openFund, families: s.files.sleeves ?? null, prices });
     }
     if (at === 'dips') {
-      return dipsView({ result: s.result, asOf, status: s.files.status ?? null, pill: pills, onBought: (ticker) => { s.draft = { ticker, how: 'bonus' }; location.hash = '#purchase/new'; } });
+      return dipsView({ result: s.result, asOf, status: s.files.status ?? null, tile: tiles, onBought: (ticker) => { s.draft = { ticker, how: 'bonus' }; location.hash = '#purchase/new'; } });
     }
     if (at === 'activity') {
       const waiting = new Set(s.queue.map((op) => (op.type === 'put' ? op.buy.id : op.id)));
-      return activityView({ buys: buysOf(s), waiting, ready: Boolean(s.files.plan), pill: pills });
+      return activityView({ buys: buysOf(s), waiting, ready: Boolean(s.files.plan), tile: tiles });
+    }
+    if (at.startsWith('fund/')) {
+      const ticker = at.slice('fund/'.length), waiting = new Set(s.queue.map((op) => (op.type === 'put' ? op.buy.id : op.id)));
+      return fundView({
+        ticker, result: s.result, figures: s.figures, asOf, prices, plan: s.files.plan ?? [], tile: tiles, detail: s.details[ticker], now: now(), holidays: HOLIDAYS,
+        waiting, choice: fundChoice, onDetails: (opener) => openDetails(s, ticker, opener),
+      });
     }
     if (at.startsWith('purchase/') && s.files.plan) {
       const id = at.slice('purchase/'.length);
@@ -254,8 +324,8 @@ export function createApp(root) {
       });
     }
     const lastClose = (/** @type {string} */ ticker) => s.files.prices?.funds?.[ticker]?.at(-1)?.[2] ?? null;
-    const live = liveUrl(s) ? liveBlock({ plan: s.files.plan ?? [], prices: s.live.prices, error: s.live.at ? s.live.error : null, close: lastClose, now: now(), pill: pills }) : null;
-    return todayView({ result: s.result, asOf, holidays: HOLIDAYS, now: now(), figures: s.figures, livePrices: s.live.prices, pill: pills, onOrders: (opener) => seeOrders(s, opener), families: s.files.sleeves ?? null, live, prices, choice: todayChoice });
+    const live = liveUrl(s) ? liveBlock({ plan: s.files.plan ?? [], prices: s.live.prices, error: s.live.at ? s.live.error : null, close: lastClose, now: now(), tile: tiles }) : null;
+    return todayView({ result: s.result, asOf, holidays: HOLIDAYS, now: now(), figures: s.figures, livePrices: s.live.prices, tile: tiles, onOrders: (opener) => seeOrders(s, opener), onFund: openFund, families: s.files.sleeves ?? null, live, prices, choice: todayChoice });
   }
 
   /** Draws the open app. A form in use is left alone unless `all` is set. @param {boolean} [all] */
@@ -265,19 +335,40 @@ export function createApp(root) {
     const at = route();
     let shell = /** @type {HTMLElement | null} */ (root.querySelector('[data-screen="app"]'));
     if (!shell) {
-      shell = h('div', { class: 'shell', 'data-screen': 'app' }, h('header'), h('ul', { class: 'notices', 'aria-label': 'Notices' }), h('main'), h('div', { class: 'under-bar', 'aria-hidden': 'true' }), h('nav', { class: 'tabs', 'aria-label': 'Main' }));
+      // The top bar's glass parts float over the page, and the page is covered behind the status bar; the name
+      // itself is the first thing on the page and leaves with it (B, 18 Dec 2026, draft H).
+      shell = h('div', { class: 'shell', 'data-screen': 'app' },
+        h('div', { class: 'over-top', 'aria-hidden': 'true' }), h('div', { class: 'topbar', 'data-topbar': '' }),
+        h('header'), h('ul', { class: 'notices', 'aria-label': 'Notices' }), h('main'), h('div', { class: 'under-bar', 'aria-hidden': 'true' }), h('nav', { class: 'tabs', 'aria-label': 'Main' }));
       show(shell, false);
       all = true;
     }
     sheets.behind = shell;
-    const [header, list, main, , nav] = /** @type {HTMLElement[]} */ ([...shell.children]);
+    const [, bar, header, list, main, under, nav] = /** @type {HTMLElement[]} */ ([...shell.children]);
     if (all || !main.querySelector('form')) fill(main, view(s));
-    // The buying notice (B, 18 Dec 2026): on Today, beside the name. It opens the orders sheet.
-    const action = s.result?.action[0], notice = action && main.querySelector(':scope > [data-view="today"]') ? buyNotice(action, HOLIDAYS) : null;
+    // A fund's own page is a full page: no name over it and no tab bar under it.
+    const fund = main.querySelector(':scope > [data-view="fund"][data-fund]')?.getAttribute('data-fund') ?? null;
+    shell.dataset.page = fund ? 'fund' : 'tabs';
+    under.hidden = nav.hidden = fund !== null;
     fill(header,
-      h('div', { class: 'name' }, wordmark(), s.demo && h('span', { class: 'mark', 'data-demo': '', text: 'Demo data' }), s.sync.busy && h('span', { class: 'mark', text: 'Syncing' })),
-      notice && h('button', { type: 'button', class: 'buy-pill', 'data-open-orders': '', 'data-window-open': notice.open, 'aria-haspopup': 'dialog', onclick: (/** @type {Event} */ e) => seeOrders(s, /** @type {HTMLElement} */ (e.currentTarget)) },
-        h('span', { 'data-fact': 'state', text: notice.text }), h('span', { class: 'go' }, icon('chevron', 16))));
+      h('div', { class: 'name' }, !fund && wordmark(), s.demo && h('span', { class: 'mark', 'data-demo': '', text: 'Demo data' }), s.sync.busy && h('span', { class: 'mark', text: 'Syncing' })));
+    // The bar's floating parts. On Today: the buying notice (B, 18 Dec 2026), which opens the orders sheet, and the
+    // overall gain once the headline has gone. On a fund's page: Back, the fund once its own headline has gone, and
+    // Add Purchase, which opens the purchase form with this fund chosen.
+    const action = s.result?.action[0], onToday = Boolean(main.querySelector(':scope > [data-view="today"]'));
+    const notice = action && onToday ? buyNotice(action, HOLIDAYS) : null, pinned = onToday ? pinnedGain(s.figures) : null;
+    if (fund) {
+      const price = priceNow({ rows: s.files.prices?.funds?.[fund] ?? [], live: s.live.prices[fund], after: s.figures?.last ?? s.files.prices?.asOf ?? null });
+      fillBar(bar, {
+        left: [backButton(leaveFund), fundCapsule(tileOf(s)(fund, 28), fund, price ? usd(price.price) : '')],
+        right: s.files.plan ? addButton(() => { s.draft = { ticker: fund }; location.hash = '#purchase/new'; }) : null,
+      });
+    } else {
+      fillBar(bar, {
+        left: [pinned && s.figures && gainCapsule(pinned, (opener) => { if (s.figures) explain(overallBehind(s.figures), opener); })],
+        right: notice && noticePill(notice, (opener) => seeOrders(s, opener)),
+      });
+    }
     fill(list, notices(s).map((n) => h('li', { class: n.calm ? 'calm' : null }, icon(n.calm ? 'clock' : 'notice', 18), h('span', { text: n.text }))));
     const dips = s.result?.dips.length ?? 0, current = TABS.some((t) => t.id === at) ? at : at.startsWith('purchase/') ? 'activity' : 'today';
     tabBar(nav, TABS.map((t) => (t.id === 'dips' && dips > 0 ? { ...t, dot: true, dotLabel: `${dips} ${dips === 1 ? 'dip' : 'dips'} open` } : t)), current);
@@ -306,20 +397,25 @@ export function createApp(root) {
       token: saved ? { repo: saved.repo, savedAt: saved.savedAt } : null,
       files: await readFiles(store), queue: await readQueue(store), result: null, problem: null,
       figures: null, draft: null, alertError: null, live: { prices: {}, error: null, at: 0, busy: false },
-      appearance: rememberedAppearance(),
+      appearance: rememberedAppearance(), details: {},
       sync: { busy: false, again: false, at: last?.at ?? null, offline: false, error: null, problems: [] },
     };
     work(s);
-    if (!demo) { await settleAppearance(s); await readDevice(); }
+    await settlePrefs(s);
+    if (!demo) await readDevice();
     return s;
   }
 
   /**
-   * The appearance in use: a choice still waiting to be sent, else the one in prefs.json, else dark.
+   * The settings in use: the appearance (a choice still waiting to be sent, else the one in prefs.json, else dark)
+   * and each fund's details (the file's, with the changes still waiting to be sent).
    * @param {Session} s
    */
-  async function settleAppearance(s) {
-    s.appearance = asAppearance((await readPendingPrefs(s.store))?.appearance ?? s.files.prefs?.appearance);
+  async function settlePrefs(s) {
+    const waiting = s.demo ? null : await readPendingPrefs(s.store);
+    s.details = detailsInUse(s.files.prefs?.fundDetails, waiting?.fundDetails);
+    if (s.demo) return;   // the demo keeps the appearance on this phone only
+    s.appearance = asAppearance(waiting?.appearance ?? s.files.prefs?.appearance);
     applyAppearance(s.appearance);
   }
 
@@ -559,7 +655,7 @@ export function createApp(root) {
         s.files = await readFiles(store);
         s.queue = await readQueue(store);
         work(s);
-        await settleAppearance(s);
+        await settlePrefs(s);
       }
     } catch (e) {
       s.sync.error = `The offline copy could not be read: ${e instanceof Error ? e.message : String(e)}`;
@@ -627,8 +723,15 @@ export function createApp(root) {
       if (gate) return;   // while locked, the alert's address waits for goToday after the unlock
       // a tap on a dip alert while the app is open and unlocked
       if (location.hash === DIP_TAP) history.replaceState(null, '', location.pathname + location.search + '#dips');
-      closeSheets(); draw(); window.scrollTo(0, 0);
+      closeSheets(); draw();
+      // Back from a fund's page returns to where the screen it was opened from was left; any other change of screen
+      // starts at its top.
+      const at = route(), onFund = at.startsWith('fund/');
+      window.scrollTo(0, fundFrom && !onFund && at === fundFrom.route ? fundFrom.y : 0);
+      if (!onFund) fundFrom = null;
     });
+    try { history.scrollRestoration = 'manual'; } catch { /* the browser keeps its own */ }
+    watchBar();
     let demo = demoInAddress();
     if (demo === null) { try { demo = localStorage.getItem(DEMO_FLAG) === '1'; } catch { demo = false; } }
     await (demo ? openDemo() : begin());

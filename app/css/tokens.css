@@ -1,6 +1,7 @@
 /*
- * CapitalOS design tokens: brass on ink, in the look of 18 Dec 2026 (draft G): soft cards with a fill and no outline,
- * the gain and its line first, and one frosted tab bar.
+ * CapitalOS design tokens: brass on ink, in the look of 18 Dec 2026 (draft G, then draft H in the "Rich" tone): soft
+ * cards with a fill and no outline, the gain and its line first, frosted glass on the controls that float over the
+ * page, and a logo tile for each fund.
  *
  * Dark is the default. The light color scheme applies when the page's root element carries data-scheme="light".
  * Every color in the app is one of these tokens: no other style sheet holds a color value, and a test keeps it so
@@ -24,44 +25,45 @@
 :root {
   color-scheme: dark;
 
-  /* The plan's table. */
-  --bg: #0A0D13;
-  --surface: #131822;
-  --raised: #1D2330;
-  --text: #F2F4F8;
-  --text-2: #9AA3B2;
-  --accent: #E7B45B;
-  --on-accent: #0A0D13;
-  --gain: #34D399;
-  --loss: #F87171;
+  /* The "Rich" tone (B, 18 Dec 2026: "richer and darkening the background"): a darker ground, and a fuller green,
+     red and brass than the plan's first table. */
+  --bg: #05070B;
+  --surface: #0F131B;
+  --raised: #1A202C;
+  --text: #F5F7FA;
+  --text-2: #8E98A9;
+  --accent: #EFB84F;
+  --on-accent: #05070B;
+  --gain: #1FDB8B;
+  --loss: #FF5C62;
   --hairline: rgb(255 255 255 / 8%);
 
   /* Brass and ink by role. In this scheme each is the brass, surface or text it always was; the light scheme
      gives the roles their own values. */
-  --brand: #E7B45B;         /* "OS" in the name */
-  --brand-dot: #E7B45B;     /* the dot that says the buying window, or its session, is open */
-  --mark-fill: #E7B45B;     /* the buying day */
-  --on-mark: #0A0D13;
-  --mark-edge: #E7B45B;     /* a session still to come */
-  --hero-bg: #131822;       /* the ink card of the light scheme; here a card like any other */
+  --brand: #EFB84F;         /* "OS" in the name */
+  --brand-dot: #EFB84F;     /* the dot that says the buying window, or its session, is open */
+  --mark-fill: #EFB84F;     /* the buying day */
+  --on-mark: #05070B;
+  --mark-edge: #EFB84F;     /* a session still to come */
+  --hero-bg: #0F131B;       /* the ink card of the light scheme; here a card like any other */
   --hero-shadow: none;
   --step-on: #2A3140;       /* a dip level that has been reached: the raised surface, with a small check */
   --on-step-on: #FFFFFF;
   --step-check: block;
-  --step-ring: #F2F4F8;     /* around the current level */
-  --step-off-text: #9AA3B2; /* a level not reached: outlined and dim */
+  --step-ring: #F5F7FA;     /* around the current level */
+  --step-off-text: #8E98A9; /* a level not reached: outlined and dim */
   --step-off-edge: rgb(255 255 255 / 22%);
   --step-current: #2A3140;  /* the current level: the reached fill, with the ring */
   --on-step-current: #FFFFFF;
-  --step-current-edge: #F2F4F8;
-  --step-off-bg: #0A0D13;   /* a level not reached: the page, under its card */
-  --bar-fill: #F2F4F8;      /* a weight drawn as a bar: the text color */
-  --panel: #0A0D13;         /* the panel that holds a dip's suggested extra: the page, under its card */
+  --step-current-edge: #F5F7FA;
+  --step-off-bg: #05070B;   /* a level not reached: the page, under its card */
+  --bar-fill: #F5F7FA;      /* a weight drawn as a bar: the text color */
+  --panel: #05070B;         /* the panel that holds a dip's suggested extra: the page, under its card */
   --card-action: #D3D7DE;   /* "I Bought Some" on a dip's card: light grey with ink lettering (B, 13 Dec 2026) */
-  --on-card-action: #0A0D13;
+  --on-card-action: #05070B;
 
   /* Families (B, 13 Dec 2026): each sleeve has a color of its own, by its key: Core blue, Growth emerald, Theme
-     violet, from the pill hues and checked as a set for color vision. A family's band is the deep shade, with white
+     violet, from the fund colors and checked as a set for color vision. A family's band is the deep shade, with white
      lettering at 7:1 or better; a fund's bar is the family's color on the family's tint; a gap under its target is
      lettered in the family's ink on that tint. The plain family is for a fund in none of the three sleeves. */
   --family-core: #1C75D6;
@@ -87,16 +89,28 @@
   --family-mark: #0B0E14;
   --chip: rgb(255 255 255 / 7%);   /* a quiet chip: a gap over or on its target */
 
-  /* The tab bar (B, 18 Dec 2026): frosted glass, the one place glass is used. The page shows through it blurred;
-     where a browser cannot blur, the bar is the solid fill. A soft lens sits behind the tab in use. One hairline
-     edge and one shadow under the bar; no gloss. */
-  --glass: rgb(26 32 44 / 74%);
-  --glass-solid: #171C27;
-  --glass-edge: inset 0 0 0 1px rgb(255 255 255 / 9%), 0 12px 32px rgb(0 0 0 / 50%);
-  --lens: rgb(255 255 255 / 10%);
-  /* A column of "Gain by fund" falls from the gain or loss color to this at its foot. */
-  --col-gain-foot: #279871;
-  --col-loss-foot: #B15355;
+  /* Glass (B, 18 Dec 2026, draft H): frosted, with a thin lit rim, on the controls that float over the page and
+     nowhere else: the top bar's parts and the tab bar. The page shows through it blurred; where a browser cannot
+     blur, the control is the solid fill. The rim is one lit line along the top, a hairline around, and one soft
+     shadow under the control. No gloss. The lens behind the tab in use is a second, smaller pane with a rim of its
+     own; a tab not in use is lettered at 72% of the text color. */
+  --glass: rgb(14 18 26 / 70%);
+  --glass-solid: #0E121A;
+  --glass-rim: inset 0 1px 0 rgb(255 255 255 / 20%), inset 0 0 0 1px rgb(255 255 255 / 7%), 0 10px 30px rgb(0 0 0 / 50%);
+  --lens: rgb(255 255 255 / 11%);
+  --lens-rim: inset 0 1px 0 rgb(255 255 255 / 20%), inset 0 0 0 1px rgb(255 255 255 / 5%);
+  --tab-text: rgb(245 247 250 / 72%);
+  /* A column of "Gain by fund" is lit at its free end and falls to its foot: the gain or loss color with a little
+     white, then the color, then 64% of it over the page. */
+  --col-gain-top: #43E19E;
+  --col-gain-foot: #168F5D;
+  --col-loss-top: #FF7075;
+  --col-loss-foot: #A53D43;
+  /* The soft light behind the headline: the gain or loss color, faint. */
+  --aura-gain: rgb(31 219 139 / 15%);
+  --aura-loss: rgb(255 92 98 / 15%);
+  /* The track of a range drawn between its low and its high. */
+  --span-track: #393E47;
 
   /* As drawn on the design canvas. Quiet parts that carry no meaning alone: a bar's empty track, the area under
      a line, the edge of an outlined control, the dashed edge of a closed day. */
@@ -108,9 +122,9 @@
   /* What dims the screen behind a sheet. */
   --scrim: rgb(0 0 0 / 60%);
 
-  /* Shapes and spacing, the same in both color schemes. Depth comes from the surface steps. Two drop shadows
-     exist, both B's: under the ink card of Portfolio and Dips in the light scheme, and under the tab bar. Spacing
-     sits on a 4-point grid. */
+  /* Shapes and spacing, the same in both color schemes. Depth comes from the surface steps. Drop shadows are few
+     and each is a token: under the ink card of Portfolio and Dips in the light scheme, under a glass control, and
+     under a fund's tile. Spacing sits on a 4-point grid. */
   --r-card: 20px;
   --r-row: 22px;    /* a row that opens a screen, an order ticket */
   --r-sheet: 28px;
@@ -119,7 +133,8 @@
   --r-small: 7px;   /* a tick box */
   --r-bar: 3px;     /* a bar, its track, a sheet's grip */
   --r-col: 10px;    /* the free end of a column */
-  --r-pill: 999px;  /* a ticker pill: fully round ends */
+  --r-tile: 29%;    /* a fund's tile, at every size: the corner of an app icon */
+  --r-pill: 999px;  /* fully round ends */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -129,27 +144,30 @@
   --space-8: 32px;
   --space-gutter: 20px;
 
-  /* Ticker pills, the same in both color schemes, on a light surface and on ink: thirteen colors, each flat (B,
-     18 Dec 2026, in place of the "Gem" pill of 12 Dec), each darker than brass, each keeping the white ticker at
-     4.5:1 or better. A pill identifies a fund and means nothing else. The plain one is for a fund the data gives
-     no color. The weight is B's, of 12 Dec 2026, and is the pill's alone. */
-  --on-pill: #FFFFFF;
-  --pill-weight: 650;
-  --pill-tracking: 0.02em;
-  --pill-blue: #1C75D6;
-  --pill-indigo: #3955B8;
-  --pill-teal: #088185;
-  --pill-green: #00873C;
-  --pill-cyan: #017EA4;
-  --pill-purple: #8A469E;
-  --pill-rose: #C94467;
-  --pill-amber: #BB5704;
-  --pill-olive: #667A28;
-  --pill-emerald: #02856A;
-  --pill-red: #CD4131;
-  --pill-magenta: #BD4292;
-  --pill-violet: #7557C9;
-  --pill-plain: #5B6472;
+  /* Fund colors, the same in both color schemes, on a light surface and on ink: thirteen, each darker than brass,
+     each keeping a white mark at 4.5:1 or better. A fund's tile is its color, lit from above (B, 18 Dec 2026, in
+     place of the flat ticker pill): a little white toward its top corner, a little shade toward its foot, one lit
+     line along its top and one soft shadow under it. A tile identifies a fund and means nothing else; the ticker is
+     always written beside or under it. The plain color is for a fund the data gives none. */
+  --on-tile: #FFFFFF;
+  --fund-blue: #1C75D6;
+  --fund-indigo: #3955B8;
+  --fund-teal: #088185;
+  --fund-green: #00873C;
+  --fund-cyan: #017EA4;
+  --fund-purple: #8A469E;
+  --fund-rose: #C94467;
+  --fund-amber: #BB5704;
+  --fund-olive: #667A28;
+  --fund-emerald: #02856A;
+  --fund-red: #CD4131;
+  --fund-magenta: #BD4292;
+  --fund-violet: #7557C9;
+  --fund-plain: #5B6472;
+  --tile-lit: rgb(255 255 255 / 24%);
+  --tile-clear: rgb(255 255 255 / 0%);
+  --tile-shade: rgb(0 0 0 / 28%);
+  --tile-rim: inset 0 1px 0 rgb(255 255 255 / 32%), inset 0 0 0 1px rgb(255 255 255 / 8%), 0 5px 12px -5px rgb(0 0 0 / 55%);
 
   /* Type, the same in both color schemes. The plan's five sizes, and the lead figure of 18 Dec 2026 (the overall
      gain on Today); tracking as drawn. Sizes and weights are separate tokens because the font shorthand would set
@@ -176,19 +194,20 @@
   color-scheme: light;
 
   /* The plan's table, but the page: B's choice of 12 Dec 2026 ("bold") sets it a step darker than the table's
-     #F6F7F9, so that white cards stand off it. */
+     #F6F7F9, so that white cards stand off it. The light scheme kept its values on 18 Dec 2026; only its ink card
+     took the dark scheme's new ones. */
   --bg: #EDEFF3;
   --surface: #FFFFFF;
   --raised: #EDEFF3;
   --text: #0B0E14;
   --text-2: #5B6472;
-  --accent: #E7B45B;      /* the one button: the dark scheme's own brass, with ink lettering */
+  --accent: #E7B45B;      /* the one button: brass, with ink lettering */
   --on-accent: #0B0E14;
   --gain: #047857;   /* not the plan's #059669, which is 3.5:1 on this background: B's choice, 12 Dec 2026 */
   --loss: #B91C1C;   /* not the table's #DC2626, which is 4.2:1 on this page: with the page a step darker (12 Dec 2026) */
   --hairline: rgb(0 0 0 / 8%);
 
-  /* Direction 8, "Ink hero card" (B, 12 Dec 2026), as draft G of 18 Dec 2026 carries it: one ink card on each
+  /* Direction 8, "Ink hero card" (B, 12 Dec 2026), as drafts G and H of 18 Dec 2026 carry it: one ink card on each
      screen, the one dark object on the light page. The buying day is brass with an ink number and sessions to come
      are ringed in brass, as in the dark scheme. The logo's brass and the dot's are deeper ones here; as a logotype
      and as decoration they are held to no contrast bar, and neither ever carries text. */
@@ -197,7 +216,7 @@
   --mark-fill: #E7B45B;
   --on-mark: #0B0E14;
   --mark-edge: #D9A54A;
-  --hero-bg: #0B0E14;
+  --hero-bg: #05070B;
   --hero-shadow: 0 18px 40px -22px rgb(11 14 20 / 60%);
   /* Dip levels (B, 12 Dec 2026, "bold"): a reached level is a light ink tint with a check, the current level solid
      ink with white lettering, a level not reached outlined on its card. */
@@ -239,10 +258,17 @@
   --chip: rgb(11 14 20 / 6%);
   --glass: rgb(255 255 255 / 80%);
   --glass-solid: #FFFFFF;
-  --glass-edge: inset 0 0 0 1px rgb(255 255 255 / 75%), 0 0 0 1px rgb(11 14 20 / 5%), 0 10px 28px rgb(11 14 20 / 14%);
+  --glass-rim: inset 0 1px 0 rgb(255 255 255 / 95%), inset 0 0 0 1px rgb(255 255 255 / 55%), 0 0 0 1px rgb(11 14 20 / 5%), 0 10px 28px rgb(11 14 20 / 16%);
   --lens: rgb(11 14 20 / 7%);
-  --col-gain-foot: #4A9C86;
-  --col-loss-foot: #C95B5C;
+  --lens-rim: inset 0 0 0 1px rgb(11 14 20 / 4%);
+  --tab-text: rgb(11 14 20 / 72%);
+  --col-gain-top: #2C8E72;
+  --col-gain-foot: #58A38F;
+  --col-loss-top: #C13737;
+  --col-loss-foot: #CC6869;
+  --aura-gain: rgb(4 120 87 / 0%);    /* the headline sits on the ink card here, which sets its own light */
+  --aura-loss: rgb(185 28 28 / 0%);
+  --span-track: #B6BAC2;
 
   /* The light counterparts of the canvas values. Not drawn on the canvas. */
   --track: #E1E4EA;
@@ -253,37 +279,46 @@
   --scrim: rgb(11 14 20 / 40%);
 }
 
-/* The ink card in the light scheme, one to a screen (B's direction 8 of 12 Dec 2026, carried on by draft G of 18 Dec
-   2026): on Today the overall gain with its line; on Portfolio the value and its line; on Dips the dip in view, the
-   deepest on opening. It is a scope: inside it each role takes the dark scheme's own value, so it is drawn as the dark
-   scheme draws it: the dark scheme's gain and loss, chart, chips and dip levels. A test holds every value here equal
-   to the dark scheme's, but for the card's own surfaces. The dark scheme has no such block: there these parts sit on
-   the page, or are cards like any other. */
-:root[data-scheme="light"] .ink-card {
+/* The ink card in the light scheme, one to a screen (B's direction 8 of 12 Dec 2026, carried on by drafts G and H of
+   18 Dec 2026): on Today the overall gain with its line; on a fund's page its price with its line; on Portfolio the
+   value and its line; on Dips the dip in view, the deepest on opening. It is a scope: inside it each role takes the
+   dark scheme's own value, so it is drawn as the dark scheme draws it: the dark scheme's surfaces, gain and loss,
+   chart, chips and dip levels. The top bar takes the same scope while the ink card is behind it, so its glass is the
+   dark scheme's there too. A test holds every value here equal to the dark scheme's, but for the card's own ground
+   and panel. The dark scheme has no such block: there these parts sit on the page, or are cards like any other. */
+:root[data-scheme="light"] .ink-card, :root[data-scheme="light"] .over-ink {
   --bg: var(--hero-bg);
-  --surface: #171C27;
-  --raised: #232A37;
+  --surface: #0F131B;
+  --raised: #1A202C;
   --panel: rgb(255 255 255 / 6%);
-  --text: #F2F4F8;
-  --text-2: #9AA3B2;
+  --text: #F5F7FA;
+  --text-2: #8E98A9;
   --hairline: rgb(255 255 255 / 8%);
   --outline: rgb(255 255 255 / 22%);
-  --gain: #34D399;
-  --loss: #F87171;
+  --gain: #1FDB8B;
+  --loss: #FF5C62;
   --chart-line: #C9CED8;
   --chart-fill: rgb(255 255 255 / 4.5%);
   --track: #232A36;
-  --bar-fill: #F2F4F8;
+  --span-track: #393E47;
+  --bar-fill: #F5F7FA;
+  --aura-gain: rgb(31 219 139 / 15%);
+  --aura-loss: rgb(255 92 98 / 15%);
+  --glass: rgb(14 18 26 / 70%);
+  --glass-solid: #0E121A;
+  --glass-rim: inset 0 1px 0 rgb(255 255 255 / 20%), inset 0 0 0 1px rgb(255 255 255 / 7%), 0 10px 30px rgb(0 0 0 / 50%);
+  --lens: rgb(255 255 255 / 11%);
+  --lens-rim: inset 0 1px 0 rgb(255 255 255 / 20%), inset 0 0 0 1px rgb(255 255 255 / 5%);
   --step-on: #2A3140;
   --on-step-on: #FFFFFF;
   --step-check: block;
-  --step-ring: #F2F4F8;
-  --step-off-text: #9AA3B2;
+  --step-ring: #F5F7FA;
+  --step-off-text: #8E98A9;
   --step-off-edge: rgb(255 255 255 / 22%);
   --step-current: #2A3140;
   --on-step-current: #FFFFFF;
-  --step-current-edge: #F2F4F8;
-  --step-off-bg: #0A0D13;
+  --step-current-edge: #F5F7FA;
+  --step-off-bg: #05070B;
   --card-action: #D3D7DE;
-  --on-card-action: #0A0D13;
+  --on-card-action: #05070B;
 }

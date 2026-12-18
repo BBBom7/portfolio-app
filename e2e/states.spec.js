@@ -11,13 +11,14 @@ const BROKEN = /NaN|undefined|Infinity|\bnull\b|Not available|\[object/;
 
 /** @param {Page} page @param {string} state */
 async function walk(page, state) {
+  test.setTimeout(90_000);   // it opens and closes every sheet of five screens and two fund pages
   for (const [name, view] of SCREENS) {
     await tab(page, name).click();
     const screen = page.locator(`[data-view="${view}"]`);
     await expect(screen).toBeVisible();
     expect(await page.locator('.shell').innerText(), `${state}, ${name}`).not.toMatch(BROKEN);
     // and in what each figure opens
-    const figures = screen.locator('.figure-button, .fund-button, .family-head, .col, .chart-button');
+    const figures = screen.locator('.figure-button, .family-head, .chart-button');
     for (let i = 0, n = await figures.count(); i < n; i++) {
       await figures.nth(i).click();
       expect(await page.getByRole('dialog').innerText(), `${state}, ${name}, figure ${i + 1}`).not.toMatch(BROKEN);
@@ -27,6 +28,24 @@ async function walk(page, state) {
     // nothing runs off the side of the narrowest phone
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `${state}, ${name}: wider than the screen`).toBeLessThanOrEqual(0);
   }
+  // and a fund's own page (18 Dec 2026), for the first fund of the plan and the last, held or not: the same checks.
+  // Its yearly cost opens the fund's details.
+  for (const { ticker } of [demo.plan[0], demo.plan[demo.plan.length - 1]]) {
+    await page.evaluate((t) => { location.hash = `#fund/${t}`; }, ticker);
+    const screen = page.locator(`[data-view="fund"][data-fund="${ticker}"]`);
+    await expect(screen).toBeVisible();
+    expect(await page.locator('.shell').innerText(), `${state}, ${ticker}`).not.toMatch(BROKEN);
+    const figures = screen.locator('.figure-button:not([data-fact="fund-cost"])');
+    for (let i = 0, n = await figures.count(); i < n; i++) {
+      await figures.nth(i).click();
+      expect(await page.getByRole('dialog').innerText(), `${state}, ${ticker}, figure ${i + 1}`).not.toMatch(BROKEN);
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `${state}, ${ticker}: wider than the screen`).toBeLessThanOrEqual(0);
+  }
+  await page.evaluate(() => { location.hash = '#today'; });
+  await expect(page.locator('[data-view="today"]')).toBeVisible();
 }
 
 /** @param {Page} page */
@@ -44,7 +63,7 @@ test.describe('before there is much to show', () => {
     github.setFile('data/holdings.json', demo.plan.map((/** @type {any} */ p) => ({ ticker: p.ticker, shares: 0 })));
     github.setFile('data/buys.json', []);
     await openApp(page);
-    // The first-run screen of the redesign is Phase 12b's (Q5). Until then Today says what is true with nothing owned:
+    // The first-run screen of the redesign is a later phase's (Q5). Until then Today says what is true with nothing owned:
     // the value, and one row for the first purchase, which opens the orders as the notice does.
     await expect(page.locator('[data-fact="state"]')).toHaveText('Buy now');   // the 10th: the window has closed
     await expect(page.locator('[data-stamp]')).toHaveText('Portfolio value');

@@ -208,7 +208,7 @@ test.describe('live prices', () => {
     await expect(page.locator('[data-stamp]')).toHaveText('Overall, live at 12:55');
     const order = () => page.locator('[data-view="today"] > *').evaluateAll((els) => els.map((el) => (el.classList.contains('live-block') ? 'live' : el.classList[0])));
     expect(await order()).toEqual(['hero', 'by-fund', 'live', 'go-rows']);
-    expect(await page.locator('[data-live="today"]').evaluate((el) => [getComputedStyle(el).borderTopWidth, getComputedStyle(el).backgroundColor])).toEqual(['0px', 'rgb(19, 24, 34)']);
+    expect(await page.locator('[data-live="today"]').evaluate((el) => [getComputedStyle(el).borderTopWidth, getComputedStyle(el).backgroundColor])).toEqual(['0px', 'rgb(15, 19, 27)']);
     await (await openOrders(page)).getByRole('button', { name: 'All Filled' }).click();
     await page.getByRole('button', { name: 'Close' }).click();
     await expect(page.locator('[data-fact="state"]')).toHaveText('Next buy on 01 Mar');
@@ -261,11 +261,19 @@ test.describe('live prices', () => {
       // a fund alone in its family shows its weight on the family's band instead of its own card
       if (await card.locator('.fund-weight strong').count()) await expect(card.locator('.fund-weight strong')).toHaveText(weight(p.weight));
     }
-    // a fund's sheet: the live price and when it traded, beside the stored close
+    // a fund's own page: the live price and when it traded, its value at that price, and the stored close it moved from
     const first = /** @type {any} */ (v.funds.find((x) => x.shares > 0));
     await view.locator(`[data-holding="${first.ticker}"] .fund-button`).click();
+    const fund = page.locator(`[data-view="fund"][data-fund="${first.ticker}"]`);
+    await expect(fund.locator('[data-fund-price]')).toHaveText(usd(first.price));
+    await expect(fund.locator('[data-live-at]')).toHaveText('Live at 12:55');
+    await expect(fund.locator('[data-fund-change]')).toContainText(/ today$/);
+    await expect(fund.locator('[data-fact="fund-value"]')).toHaveText(usd(first.value));
+    await expect(fund.locator('[data-fact="fund-previous"]')).toHaveText(usd(close(demo, first.ticker)));
+    // the price line ends on the live price, and a finger on its end reads "Live at", not a close
+    await fund.locator('[data-fact="fund-value"]').click();
     const facts = page.getByRole('dialog').locator('.fact');
-    await expect(facts.filter({ has: page.locator('dt', { hasText: /^Live at 12:55$/ }) }).locator('dd')).toHaveText(usd(first.price));
+    await expect(facts.filter({ has: page.locator('dt', { hasText: /^Price, live at 12:55$/ }) }).locator('dd')).toHaveText(usd(first.price));
     await expect(facts.filter({ has: page.locator('dt', { hasText: /^Value$/ }) }).locator('dd')).toHaveText(usd(first.value));
   });
 

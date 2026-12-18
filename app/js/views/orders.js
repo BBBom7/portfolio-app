@@ -8,7 +8,7 @@
 import { h } from '../dom.js';
 import { usd, shares, day } from '../format.js';
 import { figure } from './figure.js';
-import { fundId } from './pill.js';
+import { fundId } from './tile.js';
 
 /** @import { Order, OrderTotal } from '../../../engine/types.js' */
 
@@ -22,16 +22,16 @@ export const NEXT_NOTE = 'At today\u2019s prices, on today\u2019s holdings. The 
  * @param {Order[]} o.orders   the engine's orders for next month's amount, at the latest stored closes
  * @param {OrderTotal | null | undefined} o.total
  * @param {string | null} o.asOf   the close the prices are from
- * @param {(ticker: string) => Node | null} o.pill
+ * @param {(ticker: string, size?: number) => Node | null} o.tile
  * @returns {HTMLElement}
  */
-export function nextOrdersView({ line, window: marks, orders, total, asOf, pill }) {
+export function nextOrdersView({ line, window: marks, orders, total, asOf, tile }) {
   return h('div', { class: 'orders', 'data-orders': 'next' },
     line && h('p', { class: 'sheet-line', 'data-orders-line': '', text: line }),
     marks,
     orders.length > 0 && h('ul', { class: 'tickets' }, orders.map((o) => h('li', { class: 'ticket', 'data-next-order': o.ticker },
       h('div', { class: 'ticket-head' },
-        fundId(pill(o.ticker), o.label),
+        fundId(tile(o.ticker, 36), o.ticker, o.label),
         h('p', { class: 'order-sum' },
           figure(usd(o.cost), () => ({
             title: `${o.ticker} order`,

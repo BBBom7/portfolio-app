@@ -111,22 +111,23 @@ test('nothing turns tabular figures off or brings in another typeface', () => {
   }
 });
 
-// One more weight exists, by B's direction of 12 Dec 2026: the ticker in a pill is 650. It is a token, and only
-// the pill may use it.
-test('every weight is one of the plan\'s three, but for the ticker in a pill', () => {
-  let pills = 0;
+// The one other weight, 650 for the ticker in a pill (B, 12 Dec 2026), went with the pill on 18 Dec 2026: a ticker
+// beside its fund's tile is 600, like every other name.
+test('every weight is one of the plan\'s three', () => {
+  let found = 0;
   for (const f of sheets.filter((s) => s !== 'tokens.css')) {
     for (const r of rules(read(`app/css/${f}`))) {
       const w = value(r.body, 'font-weight');
-      if (w === 'var(--pill-weight)') { assert.equal(r.selector, '.ticker-pill', `${f}: "${r.selector}" uses the pill's weight`); pills += 1; continue; }
-      if (w !== undefined) assert.match(w, /^(?:400|500|600|var\(--type-(?:lead|hero|headline|title|body|caption)-weight\))$/, `${f}: "${r.selector}" has the weight ${w}`);
+      if (w === undefined) continue;
+      found += 1;
+      assert.match(w, /^(?:400|500|600|var\(--type-(?:lead|hero|headline|title|body|caption)-weight\))$/, `${f}: "${r.selector}" has the weight ${w}`);
     }
   }
-  assert.equal(pills, 1);
+  assert.ok(found > 40, `the scan read only ${found} weights`);
   const root = rules(read('app/css/tokens.css')).find((r) => r.selector === ':root');
   assert.ok(root);
-  assert.equal(value(root.body, '--pill-weight'), '650');
-  assert.equal(value(root.body, '--pill-tracking'), '0.02em');
+  assert.equal(value(root.body, '--pill-weight'), undefined);
+  assert.equal(value(root.body, '--pill-tracking'), undefined);
 });
 
 // Sentence case for headings and labels, as on the design canvas; Title Case only on buttons and tabs (decided

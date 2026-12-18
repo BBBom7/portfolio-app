@@ -57,10 +57,10 @@ export function byMonth(buys) {
  * @param {StoredBuy[]} o.buys       the purchases, waiting ones included
  * @param {Set<string>} o.waiting    ids not yet stored on GitHub
  * @param {boolean} o.ready          whether the plan is loaded, so a purchase can be added
- * @param {(ticker: string) => Node | null} o.pill
+ * @param {(ticker: string, size?: number) => Node | null} o.tile
  * @returns {HTMLElement}
  */
-export function activityView({ buys, waiting, ready, pill }) {
+export function activityView({ buys, waiting, ready, tile }) {
   return h('section', { 'data-view': 'activity' },
     h('h2', { class: 'screen-title', text: 'Activity' }),
     ready && h('a', { class: 'button primary', href: '#purchase/new', text: 'Add Purchase' }),
@@ -75,9 +75,10 @@ export function activityView({ buys, waiting, ready, pill }) {
         }), { id: `month-${g.ym}`, class: 'strong' })),
       h('ul', { class: 'purchases' }, g.buys.map((b) => {
         const lines = purchaseLines(b);
+        // the fund's tile sits in the row's first line, where its pill was, so the line of details keeps the row's width
         const inside = [
           h('span', { class: 'fund-names' },
-            h('span', { class: 'purchase-top' }, pill(String(b.ticker)), lines.day && h('span', { class: 'purchase-day', text: lines.day })),
+            h('span', { class: 'purchase-top' }, tile(String(b.ticker), 28), h('strong', { class: 'ticker', 'data-ticker': String(b.ticker), text: String(b.ticker) }), lines.day && h('span', { class: 'purchase-day', text: lines.day })),
             h('span', { class: 'quiet small purchase-detail', text: lines.detail })),
           h('span', { class: 'purchase-side' },
             h('strong', { text: usd(cost(b)) }),

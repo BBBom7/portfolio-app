@@ -1,9 +1,10 @@
-// Prices on screen (B, 16 Dec 2026): a price line on every fund card, a price chart behind each fund, and an S&P 500
-// card. The demo's made-up prices; the live price comes from a stand-in for Google.
+// Prices on screen (B, 16 Dec 2026): a price line on every fund card, a price chart on each fund's own page (18 Dec
+// 2026: a full page, in place of the sheet), and an S&P 500 card. The demo's made-up prices; the live price comes from a stand-in for Google.
 import { test, expect, setUp, demo, NOW } from './helpers.js';
 import { usd, percent, dayShort } from '../app/js/format.js';
 import { rangeRows, purchaseMarks } from '../app/js/prices.js';
-import { liveFigures } from '../app/js/model.js';
+import { fundRanges, yearRange } from '../app/js/figures.js';
+import { liveFigures, compute, HOLIDAYS } from '../app/js/model.js';
 import { parseLive } from '../app/js/live.js';
 
 /** @typedef {import('@playwright/test').Page} Page */
@@ -23,14 +24,15 @@ test.describe('prices on screen', () => {
     }
   });
 
-  test('a fund\'s sheet opens on its price chart: three ranges, its purchases marked, its average cost drawn', async ({ page }) => {
+  test('a fund\'s card opens its own page, on its price chart: a chip for each range, its purchases marked, its average cost drawn', async ({ page }) => {
     await page.goto('./?demo=1#portfolio');
     const ticker = 'DEMA';
     await page.locator(`[data-holding="${ticker}"] .fund-button`).click();
-    const sheet = page.getByRole('dialog');
-    const chart = sheet.locator('[data-price-chart]');
-    await expect(chart.locator('svg path.chart-line')).toHaveCount(1);
-    await expect(chart.getByRole('button')).toHaveText(['1M', '3M', '1Y']);
+    const view = page.locator(`[data-view="fund"][data-fund="${ticker}"]`);
+    const chart = view.locator('[data-fund-chart]');
+    await expect(chart.locator('svg path.price-stroke')).toHaveCount(1);
+    const offered = fundRanges(funds[ticker], HOLIDAYS);
+    await expect(chart.getByRole('button')).toHaveText(offered.map((r) => r.name));
     await expect(chart.getByRole('button', { name: '3M' })).toHaveAttribute('aria-pressed', 'true');
     const marks = (/** @type {number} */ days) => purchaseMarks(rangeRows(funds[ticker], days), demo.buys, ticker).length;
     await expect(chart.locator('[data-purchase-dot]')).toHaveCount(marks(92));
@@ -38,26 +40,28 @@ test.describe('prices on screen', () => {
     await chart.getByRole('button', { name: '1Y' }).click();
     await expect(chart.getByRole('button', { name: '1Y' })).toHaveAttribute('aria-pressed', 'true');
     await expect(chart.getByRole('button', { name: '3M' })).toHaveAttribute('aria-pressed', 'false');
-    await expect(chart.locator('.chart-span span').first()).toHaveText(dayShort(rangeRows(funds[ticker], 366)[0][0]));
+    await expect(chart.locator('svg.price-line')).toHaveAttribute('aria-label', new RegExp(` on ${dayShort(rangeRows(funds[ticker], 366)[0][0])} to `));
     await chart.getByRole('button', { name: '1M' }).click();
     await expect(chart.locator('[data-purchase-dot]')).toHaveCount(marks(31));
-    // the price and the range's figures, beside the facts the sheet always had
-    await expect(sheet.locator('[data-price-now]')).toHaveText(usd(funds[ticker].at(-1)[2]));
-    await expect(sheet.locator('dt')).toContainText(['1-year high', '1-year low', 'Shares']);
+    // the price, and the year's range under "Key figures"
+    await expect(view.locator('[data-fund-price]')).toHaveText(usd(funds[ticker].at(-1)[2]));
+    const year = /** @type {NonNullable<ReturnType<typeof yearRange>>} */ (yearRange(funds[ticker]));
+    await expect(view.locator('[data-fact="fund-year"] [data-low]')).toHaveText(usd(year.low));
+    await expect(view.locator('[data-fact="fund-year"] [data-high]')).toHaveText(usd(year.high));
   });
 
-  test('a fund\'s chart says the same one- and three-month change as the facts under it (rule 9, 17 Dec 2026)', async ({ page }) => {
+  test('a fund\'s page says the same one- and three-month change as Dips and the engine do (rule 9, 17 Dec 2026)', async ({ page }) => {
     await page.goto('./?demo=1#portfolio');
+    const positions = compute(demo, demo.buys, NOW).result.positions;
     for (const p of demo.plan) {
-      await page.locator(`[data-holding="${p.ticker}"] .fund-button`).click();
-      const sheet = page.getByRole('dialog');
-      const fact = (/** @type {string} */ name) => sheet.locator('.fact', { has: page.locator('dt', { hasText: name }) }).locator('dd');
-      await expect(fact('Three-month change')).toHaveCount(1);
-      await expect(sheet.locator('[data-range-change]')).toHaveText(await fact('Three-month change').innerText());
-      await sheet.locator('[data-price-chart]').getByRole('button', { name: '1M' }).click();
-      await expect(sheet.locator('[data-range-change]')).toHaveText(await fact('One-month change').innerText());
-      await page.keyboard.press('Escape');
-      await expect(sheet).toHaveCount(0);
+      await page.evaluate((t) => { location.hash = `#fund/${t}`; }, p.ticker);
+      const view = page.locator(`[data-view="fund"][data-fund="${p.ticker}"]`);
+      await expect(view).toBeVisible();
+      const position = /** @type {any} */ (positions.find((x) => x.ticker === p.ticker));
+      // the engine's own one- and three-month change, as the fund's sheet and Dips showed them
+      const shown = (/** @type {number} */ n) => (Math.abs(n) < 0.05 ? '0.0%' : percent(n));
+      await expect(view.locator('[data-fact="perf-1M"] b')).toHaveText(shown(position.month));
+      await expect(view.locator('[data-fact="perf-3M"] b')).toHaveText(shown(position.quarter));
     }
   });
 

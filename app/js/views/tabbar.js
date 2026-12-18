@@ -49,7 +49,7 @@ export function tick() {
 export function tabBar(nav, tabs, current) {
   let bar = /** @type {HTMLElement | null} */ (nav.querySelector(':scope > .tab-pill'));
   if (!bar || bar.dataset.tabs !== tabs.map((t) => t.id).join(' ')) {
-    bar = h('div', { class: 'tab-pill', 'data-tabs': tabs.map((t) => t.id).join(' ') },
+    bar = h('div', { class: 'tab-pill glass', 'data-tabs': tabs.map((t) => t.id).join(' ') },
       h('span', { class: 'tab-lens', 'aria-hidden': 'true' }),
       tabs.map((t) => h('a', { href: t.href, class: 'tab', 'data-tab': t.id, onclick: (/** @type {Event} */ e) => { if (/** @type {HTMLElement} */ (e.currentTarget).getAttribute('aria-current') !== 'page') tick(); } },
         icon(t.icon), h('span', { text: t.label }))));

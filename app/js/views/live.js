@@ -7,6 +7,7 @@
 import { h } from '../dom.js';
 import { usd, percent } from '../format.js';
 import { liveTime } from '../live.js';
+import { fundId } from './tile.js';
 
 /** @import { LivePrice } from '../live.js' */
 
@@ -17,14 +18,14 @@ import { liveTime } from '../live.js';
  * @param {string | null} o.error           why there are no prices to show, when there are none
  * @param {(ticker: string) => number | null} o.close  a fund's last stored close
  * @param {Date | number} o.now             the moment, for each price's time on the phone's clock
- * @param {(ticker: string) => Node | null} o.pill
+ * @param {(ticker: string, size?: number) => Node | null} o.tile
  * @returns {HTMLElement}
  */
-export function liveBlock({ plan, prices, error, close, now, pill }) {
+export function liveBlock({ plan, prices, error, close, now, tile }) {
   const rows = plan.filter((p) => prices[p.ticker]).map((p) => {
     const q = prices[p.ticker], last = close(p.ticker);
     return h('li', { class: 'live-row', 'data-live-row': p.ticker },
-      pill(p.ticker),
+      fundId(tile(p.ticker, 28), p.ticker),
       h('span', { class: 'live-price', text: usd(q.price) }),
       last ? h('span', { class: q.price >= last ? 'live-change gain' : 'live-change loss', text: percent((q.price / last - 1) * 100) }) : h('span'),
       h('span', { class: 'quiet small', text: liveTime(q.at, now) }));

@@ -17,6 +17,7 @@ const LINES = /** @type {const} */ ({
   copy: [['rect', { x: 8.5, y: 8.5, width: 11, height: 11, rx: 2.5 }], ['path', { d: 'M15.5 5.5v-.5a1.5 1.5 0 0 0-1.5-1.5H6A2.5 2.5 0 0 0 3.5 6v8A1.5 1.5 0 0 0 5 15.5h.5' }]],
   check: [['path', { d: 'M5 12.5l4.5 4.5L19 7.5' }]],
   chevron: [['path', { d: 'M9.5 6l6 6-6 6' }]],
+  back: [['path', { d: 'M14.5 6l-6 6 6 6' }]],
   // A notice that needs reading: stale prices, a job that ran other rules. Never in brass.
   notice: [['path', { d: 'M12 4.2l8.3 14.3H3.7z' }], ['path', { d: 'M12 10.2v3.8M12 16.6h.01' }]],
   clock: [['circle', { cx: 12, cy: 12, r: 8.25 }], ['path', { d: 'M12 7.5V12l3 2' }]],

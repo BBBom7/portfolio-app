@@ -8,7 +8,7 @@ import { h } from '../dom.js';
 import { usd, shares, percent, weight, day } from '../format.js';
 import { gauge } from '../chart.js';
 import { dipSteps, stepsLine, noExtraReason } from './gauge.js';
-import { fundId } from './pill.js';
+import { fundId } from './tile.js';
 import { figure } from './figure.js';
 import { icon } from './icons.js';
 
@@ -105,18 +105,18 @@ const dipBehind = (d, asOf) => {
  * @param {Result | null} o.result
  * @param {string | null} o.asOf
  * @param {Parameters<typeof heldBack>[1]} o.status
- * @param {(ticker: string) => Node | null} o.pill
+ * @param {(ticker: string, size?: number) => Node | null} o.tile
  * @param {(ticker: string) => void} o.onBought   "I Bought Some": opens a purchase for this fund
  * @returns {HTMLElement}
  */
-export function dipsView({ result, asOf, status, pill, onBought }) {
+export function dipsView({ result, asOf, status, tile, onBought }) {
   if (!result) return h('section', { 'data-view': 'dips' }, h('h2', { class: 'screen-title', text: 'Dips' }), h('p', { text: 'The data has not been loaded on this phone yet.' }));
   const dips = result.dips;
   const list = h('div', { class: 'dip-list' }, dips.map((d, i) => {
     const g = gauge(d), other = d.set_by === '1m' ? d.quarter : d.month, held = heldBack(d.ticker, status);
     // The ink card, in the light scheme: the deepest dip, first in the list, until the page scrolls.
     return h('article', { class: i === 0 ? 'card dip-full ink-card' : 'card dip-full', 'data-dip': d.ticker, 'aria-label': `${d.ticker} ${d.level_name}` },
-      fundId(pill(d.ticker), d.label, h('span', { class: 'dip-level', text: d.level_name })),
+      fundId(tile(d.ticker, 36), d.ticker, d.label, h('span', { class: 'dip-level', text: d.level_name })),
       h('div', { class: 'dip-figures' },
         h('p', { class: 'dip-drop' },
           figure(`${MINUS}${pct(d.set_drop)}`, () => dipBehind(d, asOf), { class: 'figure', id: `dip-${d.ticker}` }),
