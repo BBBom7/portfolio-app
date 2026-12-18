@@ -84,8 +84,8 @@ export function projectionCard(result) {
   h('span', { class: 'proj-head' }, h('b', { text: `${facts.years}-year projection` }), h('span', { class: 'go' }, icon('chevron', 18))),
   s('svg', { class: 'chart projection', viewBox: `0 0 ${W} 130`, 'aria-hidden': 'true', preserveAspectRatio: 'none' },
     s('path', { class: 'chart-band', d: b.band }), s('path', { class: 'chart-put-in', d: b.putIn }), s('path', { class: 'chart-line', d: b.mid })),
-  h('span', { class: 'proj-three' }, [['Low', facts.end_low, 4], ['Middle', facts.end_mid, 7], ['High', facts.end_high, 10]].map(([name, v, rate]) => h('span', { 'data-outcome': String(name).toLowerCase() }, h('small', { text: `${name}, ${rate}% a year` }), h('b', { text: dollars(Number(v)) })))),
-  h('span', { class: 'proj-note', text: `An illustration, not a forecast. The dashed line is the ${dollars(facts.put_in)} put in.` }));
+  h('span', { class: 'proj-three' }, [['Low', facts.end_low, 4], ['Middle', facts.end_mid, 7], ['High', facts.end_high, 10]].map(([name, v, rate]) => h('span', { 'data-outcome': String(name).toLowerCase() }, h('small', { text: `${name}, ${rate}%` }), h('b', { text: dollars(Number(v)) })))),
+  h('span', { class: 'proj-note', text: `Steady returns of 4%, 7% and 10% a year. An illustration, not a forecast. The dashed line is the ${dollars(facts.put_in)} put in.` }));
   return h('section', { class: 'proj-block' }, card);
 }
 
@@ -168,7 +168,7 @@ export function openProjection(result, opener = null) {
       h('div', { class: 'pr-row' }, h('span', { text: 'Years' }), years),
       h('div', { class: 'pr-row' }, h('span', { text: 'Middle return a year' }), returns),
       h('div', { class: 'pr-row' }, h('span', { text: 'Each month' }), h('div', { class: 'stepper', role: 'group', 'aria-label': 'Each month' }, less, monthly, more)),
-      h('div', { class: 'pr-row' }, h('span', { text: 'Raise the monthly amount yearly' }), raise)),
+      h('div', { class: 'pr-row' }, h('span', { text: 'Raise it each year' }), raise)),
     means, facts,
     h('p', { class: 'behind-rule', text: RULES.projection.text }), ruleLink('projection'));
   draw();

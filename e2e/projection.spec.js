@@ -33,7 +33,8 @@ test.describe('the projection', () => {
     const card = page.locator('[data-proj-card]');
     await expect(card.locator('[data-outcome] b')).toHaveText([usd(facts.end_low, 0), usd(facts.end_mid, 0), usd(facts.end_high, 0)]);
     // each outcome says its return, so a raise of the monthly amount is never read as one (B, 18 Dec 2026)
-    await expect(card.locator('[data-outcome] small')).toHaveText(['Low, 4% a year', 'Middle, 7% a year', 'High, 10% a year']);
+    await expect(card.locator('[data-outcome] small')).toHaveText(['Low, 4%', 'Middle, 7%', 'High, 10%']);
+    await expect(card.locator('.proj-note')).toHaveText(/^Steady returns of 4%, 7% and 10% a year\. /);
     await card.click();
     const sheet = page.getByRole('dialog');
     await expect(sheet.getByRole('heading', { name: '20-year projection' })).toBeVisible();
