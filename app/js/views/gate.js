@@ -1,7 +1,8 @@
 /**
  * The screens in front of the data: choosing how the app unlocks, entering the token, and unlocking.
  *
- * Every Face ID prompt is started by its own tap, because an iPhone only shows the prompt for one.
+ * Every Face ID prompt at setup is started by its own tap. On the locked screen Face ID starts by itself (B, 18 Dec
+ * 2026): since iOS 17.4 a page may start a passkey request without a tap, and a tap on Unlock is the fallback.
  *
  * @module app/views/gate
  */
@@ -10,6 +11,7 @@ import { wordmark } from './brand.js';
 import { randomBytes, keyFromSecret, keyFromPassphrase, normalizePassphrase, PBKDF2_ITERATIONS } from '../crypto.js';
 import { suggestPassphrase } from '../passphrase.js';
 import * as passkey from '../passkey.js';
+import { whenInFront } from '../lock.js';
 
 /** @import { UnlockMeta } from '../vault.js' */
 
@@ -181,20 +183,36 @@ export function unlockScreen({ meta, onUnlock, onReset }) {
     fill(body, h('label', { for: 'passphrase', text: 'Passphrase' }), input, button);
   } else {
     const id = /** @type {Uint8Array<ArrayBuffer>} */ (meta.credentialId);
-    fill(body, actionButton('Unlock', async () => {
+    /** Face ID, and the key it gives. A prompt that was cancelled or refused is marked as such. */
+    const open = async () => {
       /** @type {ArrayBuffer | null} */
       let secret;
       try {
         secret = meta.method === 'prf' ? await passkey.prf(id, /** @type {Uint8Array<ArrayBuffer>} */ (meta.prfSalt)) : await passkey.readBlob(id);
       } catch (e) {
-        throw new Error(passkey.promptProblem(e));
+        throw new Error(passkey.promptProblem(e), { cause: 'prompt' });
       }
       if (!secret) throw new Error('The passkey did not return the unlock key. It must be the one saved in Apple Passwords at setup.');
       try { await onUnlock(await keyFromSecret(secret)); } catch { throw new Error('This passkey does not open the offline copy.'); }
-    }, alert));
+    };
+    const button = actionButton('Unlock', open, alert);
+    fill(body, button);
+    // Face ID starts by itself once the locked screen is in front (B, 18 Dec 2026), once each time it is shown. A first
+    // prompt that is cancelled, or that the phone will not start without a tap, says nothing: the button is there.
+    whenInFront(async () => {
+      if (!screen.isConnected || button.disabled) return;
+      button.disabled = true;
+      try {
+        await open();
+      } catch (e) {
+        if (!(e instanceof Error) || e.cause !== 'prompt') alert.textContent = e instanceof Error ? e.message : String(e);
+      } finally {
+        button.disabled = false;
+      }
+    });
   }
 
-  return h('main', { class: 'gate', 'data-screen': 'unlock' },
+  const screen = h('main', { class: 'gate', 'data-screen': 'unlock' },
     wordmark(),
     h('h2', { text: 'Locked' }),
     body,
@@ -203,4 +221,5 @@ export function unlockScreen({ meta, onUnlock, onReset }) {
       type: 'button', class: 'plain', text: 'Start Over',
       onclick: () => { if (confirm('Erase the offline copy on this phone and set up again? The data on GitHub is not touched.')) onReset(); },
     }));
+  return screen;
 }

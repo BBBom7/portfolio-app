@@ -311,7 +311,7 @@ test.describe('the lock', () => {
 });
 
 test.describe('unlock with a passkey', () => {
-  test('a passkey with PRF unlocks the app, and unlocks it again after a reload', async ({ page, browserName }) => {
+  test('a passkey with PRF unlocks the app, and after a reload Face ID starts by itself: no tap', async ({ page, browserName }) => {
     test.skip(browserName !== 'chromium', 'Needs a passkey provider with PRF. Only Chromium\'s has it: Playwright\'s own, for all browsers, answers no extension (tried at 1.65.2).');
     await addPasskeyProvider(page, { prf: true, largeBlob: true });
     await page.goto('./');
@@ -323,13 +323,41 @@ test.describe('unlock with a passkey', () => {
     await page.getByRole('link', { name: 'Info' }).click();
     await expect(fact(page, 'token-age')).toHaveText('0 days. Expires about 10 Feb 2028.');
 
-    // closed on Status, it opens on Today after the next unlock
+    // closed on Status, it opens on Today after the next unlock; Face ID starts as the locked screen shows (B, 18 Dec
+    // 2026), so the passkey opens the app with no tap on Unlock
+    await page.reload();
+    await expect(fact(page, 'value')).toHaveText(VALUE);
+    await expect(unlockScreen(page)).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Today' })).toHaveAttribute('aria-current', 'page');
+  });
+
+  test('Face ID starts once by itself: a cancelled prompt leaves the Unlock button and says nothing, and a tap then unlocks', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'Needs a passkey provider with PRF. Only Chromium\'s has it: Playwright\'s own, for all browsers, answers no extension (tried at 1.65.2).');
+    await addPasskeyProvider(page, { prf: true, largeBlob: true });
+    await page.goto('./');
+    await page.getByRole('button', { name: 'Set Up Face ID' }).click();
+    await page.getByRole('button', { name: 'Confirm with Face ID' }).click();
+    await enterToken(page, TOKEN);
+    await expect(fact(page, 'value')).toHaveText(VALUE);
+    // from the next load on, the first Face ID prompt is cancelled, as a person turning it away would; each request is counted
+    await page.addInitScript(() => {
+      const container = /** @type {any} */ (navigator.credentials), real = container.get.bind(container);
+      const w = /** @type {any} */ (window);
+      w.prompts = 0;
+      container.get = (/** @type {any} */ o) => { w.prompts++; return w.prompts === 1 ? Promise.reject(new DOMException('The prompt was cancelled.', 'NotAllowedError')) : real(o); };
+    });
     await page.reload();
     await expect(unlockScreen(page)).toBeVisible();
-    await expect(page.getByLabel('Passphrase')).toHaveCount(0);
-    await page.getByRole('button', { name: 'Unlock' }).click();
+    await expect.poll(() => page.evaluate(() => /** @type {any} */ (window).prompts)).toBe(1);
+    const unlock = page.getByRole('button', { name: 'Unlock' });
+    await expect(unlock).toBeEnabled();
+    await expect(unlockScreen(page).locator('.alert')).toHaveText('');
+    // it does not ask again by itself
+    await page.waitForTimeout(500);
+    expect(await page.evaluate(() => /** @type {any} */ (window).prompts)).toBe(1);
+    await unlock.click();
     await expect(fact(page, 'value')).toHaveText(VALUE);
-    await expect(page.getByRole('link', { name: 'Today' })).toHaveAttribute('aria-current', 'page');
+    expect(await page.evaluate(() => /** @type {any} */ (window).prompts)).toBe(2);
   });
 
   test('without PRF, the key is stored inside the passkey and read back', async ({ page, browserName }) => {
@@ -343,8 +371,8 @@ test.describe('unlock with a passkey', () => {
     await enterToken(page, TOKEN);
     await expect(fact(page, 'value')).toHaveText(VALUE);
 
+    // Face ID starts by itself after the reload, and the key is read back from the passkey with no tap
     await page.reload();
-    await page.getByRole('button', { name: 'Unlock' }).click();
     await expect(fact(page, 'value')).toHaveText(VALUE);
   });
 

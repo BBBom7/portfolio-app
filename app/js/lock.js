@@ -40,3 +40,31 @@ export function watchBackground({ lock, doc = document, now = () => Date.now(), 
     if (shouldRelock(away, now())) lock();
   });
 }
+
+/**
+ * Runs `run` once, as soon as the app is on screen and has the focus: just after this call if it already is, or
+ * when it comes to the front. A passkey request needs both. Returns a function that cancels it.
+ * @param {() => void} run
+ * @param {object} [o]
+ * @param {Pick<Document, 'visibilityState' | 'hasFocus' | 'addEventListener' | 'removeEventListener'>} [o.doc]
+ * @param {Pick<Window, 'addEventListener' | 'removeEventListener'>} [o.win]
+ * @param {(fn: () => void) => void} [o.later]  how the first look waits for the screen that asked to be on the page
+ * @returns {() => void}
+ */
+export function whenInFront(run, { doc = document, win = window, later = (fn) => { setTimeout(fn, 0); } } = {}) {
+  let done = false;
+  const stop = () => {
+    done = true;
+    doc.removeEventListener('visibilitychange', look);
+    win.removeEventListener('focus', look);
+  };
+  function look() {
+    if (done || doc.visibilityState !== 'visible' || !doc.hasFocus()) return;
+    stop();
+    run();
+  }
+  doc.addEventListener('visibilitychange', look);
+  win.addEventListener('focus', look);
+  later(look);
+  return stop;
+}
