@@ -74,6 +74,31 @@ test('the projection band: low to high as one closed shape, the middle and the m
   assert.deepEqual(bandPaths([], { width: 100, height: 100, pad: 0 }), { max: 0, band: '', mid: '', putIn: '' });
 });
 
+// The projection's sheet (B, 18 Dec 2026, draft G): a tap or a drag chooses a year. Made-up figures.
+const { yearAt, bandPoint } = await import('../js/chart.js');
+
+test('a tap on the projection chooses the nearest year, and a finger off either end chooses that end', () => {
+  assert.equal(yearAt(0, 300, 20), 0);
+  assert.equal(yearAt(300, 300, 20), 20);
+  assert.equal(yearAt(150, 300, 20), 10);
+  assert.equal(yearAt(22, 300, 20), 1);    // 1.47 years: the nearest is 1
+  assert.equal(yearAt(23, 300, 20), 2);    // 1.53 years: the nearest is 2
+  assert.equal(yearAt(-40, 300, 30), 0);
+  assert.equal(yearAt(900, 300, 10), 10);
+  assert.equal(yearAt(50, 0, 10), 10);     // a picture not drawn yet reads the last year
+});
+
+test('the chosen year sits on the middle line, on the band\'s own scale', () => {
+  const rows = /** @type {any} */ ([{ year: 0, low: 0, mid: 0, high: 0, put_in: 0 }, { year: 1, low: 50, mid: 100, high: 200, put_in: 80 }, { year: 2, low: 60, mid: 150, high: 400, put_in: 90 }]);
+  assert.deepEqual(bandPoint(rows, 0, { width: 100, height: 100, pad: 0 }), { x: 0, y: 100 });
+  assert.deepEqual(bandPoint(rows, 1, { width: 100, height: 100, pad: 0 }), { x: 50, y: 75 });
+  assert.deepEqual(bandPoint(rows, 2, { width: 100, height: 100, pad: 10 }), { x: 100, y: 60 });
+  // the band draws the same middle line through the same point
+  const b = bandPaths(rows, { width: 100, height: 100, pad: 10 });
+  assert.ok(b.mid.endsWith('L100 60'), b.mid);
+  assert.equal(bandPoint(rows, 3, { width: 100, height: 100 }), null);
+});
+
 // The gain line and the columns (B, 18 Dec 2026). Made-up figures.
 const { smoothPath, gainRanges, gainLine, columns, GAIN_RANGES, DOTS_UNTIL } = await import('../js/chart.js');
 

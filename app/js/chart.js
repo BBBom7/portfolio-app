@@ -89,6 +89,36 @@ export function bandPaths(rows, { width, height, pad = 2 }) {
 }
 
 /**
+ * The year a finger or a tap chooses on the projection's picture (B, 18 Dec 2026, draft G): the years spread evenly
+ * from year 0 at the left edge to the last year at the right one, and the nearest is taken. Off either end it is that
+ * end.
+ *
+ * @param {number} x      the finger's place, in pixels from the picture's left edge
+ * @param {number} width  the picture's width
+ * @param {number} years  the last year drawn
+ * @returns {number} a whole year from 0 to `years`
+ */
+export function yearAt(x, width, years) {
+  if (!(width > 0) || !(years > 0)) return Math.max(0, years);
+  return Math.round(clamp(x / width, 0, 1) * years);
+}
+
+/**
+ * Where a year's middle outcome sits on the projection's picture, on the scale `bandPaths` draws it with.
+ *
+ * @param {Array<Pick<ProjectionRow, 'high' | 'mid'>>} rows  year 0 first
+ * @param {number} year
+ * @param {{ width: number, height: number, pad?: number }} box
+ * @returns {{ x: number, y: number } | null}
+ */
+export function bandPoint(rows, year, { width, height, pad = 2 }) {
+  const row = rows[year];
+  if (!row) return null;
+  const max = Math.max(...rows.map((r) => r.high)), top = max > 0 ? max : 1;
+  return { x: hundredth(rows.length === 1 ? width / 2 : (year / (rows.length - 1)) * width), y: hundredth(height - pad - (row.mid / top) * (height - 2 * pad)) };
+}
+
+/**
  * A smooth line through points that never overshoots a step between two of them (a monotone cubic), so a flat
  * stretch stays flat and a peak is never drawn higher than its own close.
  *
