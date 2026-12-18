@@ -9,7 +9,7 @@ import { rangeRows, purchaseMarks } from '../app/js/prices.js';
 import { fundRanges } from '../app/js/figures.js';
 import { MARKS, MARK_NAMES, PLAIN_MARK } from '../app/js/marks.js';
 import { valueSeries } from '../engine/moves.js';
-import { usd, dayShort } from '../app/js/format.js';
+import { usd, dayShort, daySpan } from '../app/js/format.js';
 import { stepsLine } from '../app/js/views/gauge.js';
 import { newOrderLine, footerLine } from '../app/js/views/tickets.js';
 
@@ -165,8 +165,10 @@ test.describe('charts', () => {
     await expect(svg.locator('.gain-name')).toHaveText('Put in');
     await expect(svg.locator('.gain-name')).toHaveAttribute('x', '0');
     expect(await svg.locator('.gain-end:not(.halo)').evaluate((el) => getComputedStyle(el).fill)).toBe(await tokenColor(page, '--loss'));
-    // the first and last date under the line, with the ranges between them
-    await expect(chart.locator('[data-gain-dates] .gain-day')).toHaveText([dayShort(series.points[0].date), '01 Feb']);
+    // the first and last date under the line, with the ranges between them; the demo's record crosses a year, so
+    // both carry theirs
+    await expect(chart.locator('[data-gain-dates] .gain-day')).toHaveText(daySpan(series.points[0].date, '2027-02-01'));
+    expect(daySpan(series.points[0].date, '2027-02-01')[1]).toBe('01 Feb 2027');
     await expect(chart.locator('[data-gain-dates] .chip-set .chip')).toHaveCount(gainRanges(series.points.length).length);
     await expect(svg).toHaveAttribute('aria-label', `Gain or loss from ${series.points[0].date.slice(8)} Nov 2026 to 01 Feb 2027, against the money put in`);
     // a chip for each range shorter than the record; the whole record's move is the overall gain, which is not said twice
@@ -183,7 +185,7 @@ test.describe('charts', () => {
     // a month of closes: straight from close to close, a dot on each but the last, which has the end dot
     expect(month.dotted).toBe(true);
     await expect(svg.locator('.gain-dot')).toHaveCount(month.points.length - 1);
-    await expect(chart.locator('[data-gain-dates] .gain-day').first()).toHaveText(dayShort(series.points[month.first].date));
+    await expect(chart.locator('[data-gain-dates] .gain-day').first()).toHaveText(daySpan(series.points[month.first].date, '2027-02-01')[0]);
     await expect(chart.locator('.chip[aria-pressed="true"]')).toHaveText('1M');
     const words = `${month.move < 0 ? '−' : '+'}${usd(Math.abs(month.move))}`;
     await expect(chart.locator('[data-fact="move-range"]')).toHaveText(`${words} in 1 month`);

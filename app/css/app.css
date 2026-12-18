@@ -223,7 +223,8 @@ form { display: grid; gap: 0.75rem; }
 .chip-set { display: flex; gap: 2px; }
 [data-gain-chart] > .move-slot { display: flex; justify-content: center; margin: 0; padding: 0; }
 [data-gain-chart] > .move-slot:empty { display: none; }
-.gain-line, .price-line { display: block; width: 100%; height: 100%; overflow: visible; }
+/* a fund's page and Today's line fill their plots; the S&P 500 sheet's line keeps its own size */
+.gain-line, [data-fund-chart] .price-line { display: block; width: 100%; height: 100%; overflow: visible; }
 .gain-end, .gain-dot { fill: var(--gain); }
 .gain-line[data-ends="loss"] .gain-end, .gain-line[data-ends="loss"] .gain-dot { fill: var(--loss); }
 .gain-zero { fill: none; stroke: var(--text-2); stroke-width: 1; stroke-dasharray: 3 5; opacity: 0.7; }

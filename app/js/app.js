@@ -150,7 +150,8 @@ export function createApp(root) {
     if (!canCompute(s.files)) return;
     try {
       s.result = compute(s.files, buysOf(s), now()).result;
-      s.figures = liveFigures(s.files, buysOf(s), s.live.prices);
+      // live prices count only while a sheet is set: one taken out of the settings leaves the closes
+      s.figures = liveFigures(s.files, buysOf(s), liveUrl(s) ? s.live.prices : {});
     } catch (e) { s.problem = `The figures could not be worked out: ${e instanceof Error ? e.message : String(e)}`; }
   }
 
@@ -400,6 +401,10 @@ export function createApp(root) {
       appearance: rememberedAppearance(), details: {},
       sync: { busy: false, again: false, at: last?.at ?? null, offline: false, error: null, problems: [] },
     };
+    // the last live prices read, shown at once with their own time until the sheet is read again (B, 18 Dec 2026); a
+    // price that traded before the latest stored close does not count, so an old reading changes nothing
+    const lastLive = demo ? null : await store.get('live');
+    if (liveUrl(s) && lastLive && typeof lastLive.prices === 'object' && lastLive.prices !== null) s.live.prices = lastLive.prices;
     work(s);
     await settlePrefs(s);
     if (!demo) await readDevice();
@@ -435,28 +440,38 @@ export function createApp(root) {
 
   // ---------- live prices (B, 16 Dec 2026) ----------
 
+  /** How often the sheet is read, and how soon a read that failed is tried again. */
+  const LIVE_EVERY_MS = 120000, LIVE_RETRY_MS = 15000;
+
   /** The sheet's address, from prefs.json; none in the demo. @param {Session} s */
   const liveUrl = (s) => (s.demo ? null : s.files.prefs?.livePricesUrl ?? null);
 
   /**
-   * Reads the sheet again when the last reading is more than two minutes old: Google refreshes it about every five.
+   * Reads the sheet again when the last reading is more than two minutes old: Google refreshes it about every five. A
+   * read that fails, or finds no price, keeps the last good prices, which show their own time, and is tried again in
+   * 15 seconds (B, 18 Dec 2026). A good reading is kept in the offline copy for the next opening.
    * @param {Session} s
    */
   async function refreshLive(s) {
     const url = liveUrl(s);
-    if (!url || s.live.busy || now().getTime() - s.live.at < 120000) return;
+    if (!url || s.live.busy || now().getTime() - s.live.at < LIVE_EVERY_MS) return;
     s.live.busy = true;
+    let failed = false;
     try {
       const { prices } = await fetchLive(url, { signal: s.stop.signal });
-      s.live = { ...s.live, prices, error: Object.keys(prices).length ? null : 'Live prices could not be read just now.' };
+      failed = Object.keys(prices).length === 0;
+      s.live = { ...s.live, prices: failed ? s.live.prices : prices, error: failed ? 'Live prices could not be read just now.' : null };
     } catch {
-      s.live = { ...s.live, prices: {}, error: 'Live prices could not be read just now.' };
+      failed = true;
+      s.live = { ...s.live, error: 'Live prices could not be read just now.' };
     }
-    s.live.at = now().getTime();
+    s.live.at = now().getTime() - (failed ? LIVE_EVERY_MS - LIVE_RETRY_MS : 0);
     s.live.busy = false;
+    if (failed) setTimeout(() => { if (session === s && !gate && document.visibilityState === 'visible') void refreshLive(s); }, LIVE_RETRY_MS);
+    else if (!s.demo) s.store.set('live', { prices: s.live.prices }).catch(() => { /* the next opening reads the sheet */ });
     // the value, the gain and the moves follow the prices just read, or fall back to the closes when none could be
     if (s.result) {
-      try { s.figures = liveFigures(s.files, buysOf(s), s.live.prices); } catch { /* the figures already shown stand */ }
+      try { s.figures = liveFigures(s.files, buysOf(s), liveUrl(s) ? s.live.prices : {}); } catch { /* the figures already shown stand */ }
     }
     if (session === s && !gate) draw(false);
   }

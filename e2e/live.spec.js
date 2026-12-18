@@ -1,6 +1,6 @@
 // Live prices (B, 16 Dec 2026) from the owner's published Google Sheet. A stand-in answers for Google, so no request
 // leaves the test. Made-up funds and prices.
-import { test, expect, setUp, openOrders, demo, VALUE } from './helpers.js';
+import { test, expect, setUp, openOrders, unlock, demo, VALUE } from './helpers.js';
 import { demoFiles } from '../app/js/demo.js';
 import { compute, liveFigures } from '../app/js/model.js';
 import { parseLive } from '../app/js/live.js';
@@ -170,19 +170,57 @@ test.describe('live prices', () => {
     await expect(page.locator('[data-fact="value"]')).toHaveText(VALUE);
   });
 
-  test('a sheet that fails after live figures were shown: the figures fall back to the closes and the label says so', async ({ page, github }) => {
-    // Review Focus 2 (review M2): first a sheet that counts, then a failure on the next read two minutes on
+  test('a sheet that fails after live figures were shown: the last good prices stay, with their time, the card says the read failed, and it is tried again in 15 seconds', async ({ page, github }) => {
+    // Before 18 Dec 2026 the figures fell back to the closes (review M2). B saw the figures jump from the close to the
+    // live ones and back, so the last good prices now stay: each shows its own time, and a price that traded before
+    // the latest close does not count, so they never outlive the next close.
     github.setFile('data/prefs.json', { monthly_usd: null, livePricesUrl: SHEET });
     let fail = false;
     const text = sheet(demo);
-    await google(page, () => (fail ? { status: 500, body: '' } : { status: 200, body: text }));
+    const asked = await google(page, () => (fail ? { status: 500, body: '' } : { status: 200, body: text }));
     await setUp(page, undefined, liveValue(demo, text));
     await expect(page.locator('[data-stamp]')).toHaveText('Overall, live at 12:55');
     fail = true;
     await page.clock.fastForward(3 * 60 * 1000);
     await page.getByRole('link', { name: 'Info' }).click();
     await page.getByRole('link', { name: 'Today' }).click();
-    await expect(page.locator('[data-live="today"]')).toContainText('Live prices could not be read just now.');
+    await expect(page.locator('[data-live="today"] [data-live-error]')).toHaveText('Live prices could not be read just now.');
+    await expect(page.locator('[data-live="today"] .live-row').first()).toBeVisible();
+    await expect(page.locator('[data-stamp]')).toHaveText('Overall, live at 12:55');
+    await expect(page.locator('[data-fact="value"]')).toHaveText(liveValue(demo, text));
+    // tried again 15 seconds on, not two minutes: the sheet answers, and the line under the rows goes
+    const before = asked.length;
+    fail = false;
+    await page.clock.fastForward(16 * 1000);
+    await expect.poll(() => asked.length).toBeGreaterThan(before);
+    await expect(page.locator('[data-live="today"] [data-live-error]')).toHaveCount(0);
+  });
+
+  test('the last live prices read are shown at once on the next opening, before the sheet answers', async ({ page, github }) => {
+    github.setFile('data/prefs.json', { monthly_usd: null, livePricesUrl: SHEET });
+    const text = sheet(demo);
+    await google(page, text);
+    const words = await setUp(page, undefined, liveValue(demo, text));
+    await expect(page.locator('[data-stamp]')).toHaveText('Overall, live at 12:55');
+    // the next opening: the sheet does not answer at all
+    await page.context().unroute('https://docs.google.com/**');
+    await page.context().route('https://docs.google.com/**', () => { /* never answers */ });
+    await page.reload();
+    await unlock(page, words);
+    await expect(page.locator('[data-stamp]')).toHaveText('Overall, live at 12:55');
+    await expect(page.locator('[data-fact="value"]')).toHaveText(liveValue(demo, text));
+    await expect(page.locator('[data-live="today"] .live-row').first()).toBeVisible();
+  });
+
+  test('without a sheet set, the last live prices kept are not used', async ({ page, github }) => {
+    github.setFile('data/prefs.json', { monthly_usd: null, livePricesUrl: SHEET });
+    const text = sheet(demo);
+    await google(page, text);
+    const words = await setUp(page, undefined, liveValue(demo, text));
+    // the sheet is taken out of the settings on GitHub; the next opening reads the closes only
+    github.setFile('data/prefs.json', { monthly_usd: null });
+    await page.reload();
+    await unlock(page, words);
     await expect(page.locator('[data-stamp]')).toHaveText('Overall, at the 09 Feb close');
     await expect(page.locator('[data-fact="value"]')).toHaveText(VALUE);
   });

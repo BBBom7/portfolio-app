@@ -6,7 +6,7 @@
  * @module app/views/charts
  */
 import { h, s } from '../dom.js';
-import { usd, day, dayShort } from '../format.js';
+import { usd, day, dayShort, daySpan } from '../format.js';
 import { linePath, bandPaths, gainLine, gainRanges, pointAt, GAIN_RANGES } from '../chart.js';
 import { figure } from './figure.js';
 import { arrow } from './icons.js';
@@ -81,8 +81,9 @@ export function gainChart({ points, range = 'All', live = false, onRange, onRead
     drawing.setAttribute('data-drawn', shown);
     drawing.setAttribute('data-ends', g.ends);
     drawing.setAttribute('aria-label', `Gain or loss from ${day(from.date)} to ${live ? 'now' : day(last.date)}, against the money put in`);
-    firstDay.textContent = dayShort(from.date);
-    lastDay.textContent = live ? 'Now' : dayShort(last.date);
+    const [start, end] = daySpan(from.date, last.date);
+    firstDay.textContent = start;
+    lastDay.textContent = live ? 'Now' : end;
     drawing.replaceChildren(
       // the level line of the money put in runs to the line's end, and is named at its start
       s('path', { class: 'gain-zero', d: `M0 ${g.zero}H${g.end.x}` }),

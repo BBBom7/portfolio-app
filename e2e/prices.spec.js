@@ -73,7 +73,24 @@ test.describe('prices on screen', () => {
     await expect(card).toContainText(usd(last));
     await expect(card).toContainText(`${Math.abs((last / demo.prices.spx.record - 1) * 100).toFixed(1)}% below its record`);
     await card.getByRole('button').click();
-    await expect(page.getByRole('dialog').locator('[data-price-chart] svg path.chart-line')).toHaveCount(1);
+    const sheet = page.getByRole('dialog');
+    await expect(sheet.locator('[data-price-chart] svg path.chart-line')).toHaveCount(1);
+    // each range: the line keeps its own shape, and the dates, the range's figures and the rows under them stand one
+    // under the other (B, 18 Dec 2026: a rule for a fund's page had stretched the line over them)
+    for (const range of ['1M', '3M', '1Y']) {
+      await sheet.getByRole('button', { name: range, exact: true }).click();
+      const line = /** @type {{ y: number, width: number, height: number }} */ (await sheet.locator('[data-price-chart] svg').boundingBox());
+      expect(Math.abs(line.height - (line.width * 150) / 353), range).toBeLessThan(1);
+      const span = /** @type {{ y: number, height: number }} */ (await sheet.locator('.chart-span').boundingBox());
+      const trio = /** @type {{ y: number, height: number }} */ (await sheet.locator('.trio').boundingBox());
+      const rows = /** @type {{ y: number }} */ (await sheet.locator('.fact').first().boundingBox());
+      expect(span.y, range).toBeGreaterThanOrEqual(line.y + line.height);
+      expect(trio.y, range).toBeGreaterThanOrEqual(span.y + span.height);
+      expect(rows.y, range).toBeGreaterThanOrEqual(trio.y + trio.height);
+    }
+    // the year's span crosses a year, so both dates carry theirs
+    await expect(sheet.locator('.chart-span span').first()).toHaveText(/^\d\d [A-Z][a-z]{2} \d{4}$/);
+    await expect(sheet.locator('.chart-span span').last()).toHaveText(/^\d\d [A-Z][a-z]{2} \d{4}$/);
   });
 
   test('with live prices set, a fund card shows the live price and the time it traded', async ({ page, github }) => {

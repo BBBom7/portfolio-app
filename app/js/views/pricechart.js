@@ -7,7 +7,7 @@
  */
 import { h, s, fill } from '../dom.js';
 import { linePath, priceLine as priceGeometry, pointAt } from '../chart.js';
-import { usd, percent, dayShort } from '../format.js';
+import { usd, percent, dayShort, daySpan } from '../format.js';
 import { chartSpan, readByTouch } from './charts.js';
 import { RANGES, rangeRows, rangeStats, rangeChange, purchaseMarks } from '../prices.js';
 
@@ -60,7 +60,7 @@ export function priceLead({ name, rows, now, when, buys = [], ticker = '', avera
     const marks = purchaseMarks(part, buys, ticker), change = rangeChange(rows, reading, holidays);
     fill(area,
       priceLine(part, { marks, average }, `${name}, ${label}: from ${usd(part[0][2])} on ${dayShort(st.from)} to ${usd(/** @type {PriceRow} */ (part.at(-1))[2])} on ${dayShort(st.to)}, high ${usd(st.high)}, low ${usd(st.low)}`),
-      chartSpan(dayShort(st.from), dayShort(st.to)),
+      chartSpan(...daySpan(st.from, st.to)),
       h('dl', { class: 'trio' },
         h('div', null, h('dt', { text: `${label} high` }), h('dd', { text: usd(st.high) })),
         h('div', null, h('dt', { text: `${label} low` }), h('dd', { text: usd(st.low) })),
