@@ -109,8 +109,11 @@ test.describe('before there is much to show', () => {
     await expect(page.locator('[data-fact="gain"]')).toHaveText(await page.locator('[data-col-amount]').innerText());   // one fund: its gain is the headline
     await expect(page.locator('[data-lead-line]')).toContainText('on $281 put in since 03 Feb 2027');
     await expect(page.locator('[data-row="mix"] small')).toHaveText(/ \$\d+ under target$/);
-    // five days with a price since the purchase (3 to 9 Feb): the gain line is drawn; a record that short offers no range
-    await expect(page.locator('[data-gain-chart] svg.gain-line .gain-stroke')).toHaveCount(2);
+    // five days with a price since the purchase (3 to 9 Feb): the gain line is drawn, straight from close to close with a
+    // dot on each before the last; a record that short offers no range
+    await expect(page.locator('[data-gain-chart] svg.gain-line .gain-stroke')).toHaveCount(1);
+    await expect(page.locator('[data-gain-chart] svg.gain-line .gain-dot')).toHaveCount(4);
+    await expect(page.locator('[data-gain-chart] [data-gain-dates] .gain-day')).toHaveText(['03 Feb', '09 Feb']);
     await expect(page.locator('[data-gain-chart] .chip')).toHaveCount(0);
     await tab(page, 'Portfolio').click();
     await expect(page.locator('[data-holding="DEMA"]')).toContainText('3 shares');

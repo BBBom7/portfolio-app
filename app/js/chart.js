@@ -121,13 +121,21 @@ export function smoothPath(p) {
 export const GAIN_RANGES = /** @type {Array<[string, number]>} */ ([['1W', 5], ['1M', 22], ['3M', 66], ['All', Infinity]]);
 
 /**
- * The ranges to offer for a record of `days` closes. A range as long as the record, or longer, is not offered: "All"
- * is that range. One range left is no choice, so then none is offered.
+ * Up to a month of closes, the gain line is drawn straight from close to close with a dot on each (B, 18 Dec 2026): a
+ * curve through a few closes draws moves between them that never happened. Longer, it is a smooth line without dots.
+ */
+export const DOTS_UNTIL = 23;
+
+/**
+ * The ranges to offer for a record of `days` closes. None until the record is longer than a month (B, 18 Dec 2026):
+ * before that, a week and the whole record are nearly the same days. Then a range as long as the record, or longer,
+ * is not offered: "All" is that range.
  *
  * @param {number} days
  * @returns {string[]}
  */
 export function gainRanges(days) {
+  if (days <= DOTS_UNTIL) return [];
   const fit = GAIN_RANGES.filter(([, back]) => back === Infinity || back < days - 1).map(([name]) => name);
   return fit.length > 1 ? fit : [];
 }
@@ -143,11 +151,12 @@ export function gainRanges(days) {
  * @param {number} back  closes to count back from the last; Infinity for the whole record
  * @param {{ width: number, height: number, top?: number, bottom?: number, right?: number }} box  `right` is kept
  *   clear for the dot at the line's end
- * @returns {{ whole: boolean, first: number, move: number, points: Array<{ x: number, y: number }>, line: string, shape: string, zero: number, end: { x: number, y: number }, ends: 'gain' | 'loss', label: { x: number, y: number } } | null}
- *   `first`: the place in the series of the close the range starts on; `shape`: the line closed along the level
- *   line; `zero`: the level line's height; `label`: where the level line is named, on its empty side
+ * @returns {{ whole: boolean, first: number, move: number, points: Array<{ x: number, y: number }>, line: string, dotted: boolean, zero: number, end: { x: number, y: number }, ends: 'gain' | 'loss', label: { x: number, y: number } } | null}
+ *   `first`: the place in the series of the close the range starts on; `dotted`: the range has a month of closes or
+ *   fewer, so the line is straight from close to close and each close has a dot; `zero`: the level line's height;
+ *   `label`: where the level line is named, at its start, on the side the line is not
  */
-export function gainLine(series, back, { width, height, top = 18, bottom = 18, right = 18 }) {
+export function gainLine(series, back, { width, height, top = 14, bottom = 14, right = 18 }) {
   if (series.length === 0) return null;
   const whole = !(back + 1 < series.length);
   const rows = whole ? [{ value: 0, putIn: 0 }, ...series] : series.slice(-(back + 1));
@@ -157,14 +166,17 @@ export function gainLine(series, back, { width, height, top = 18, bottom = 18, r
   /** @param {number} v */
   const yOf = (v) => hundredth(hi === lo ? height / 2 : height - bottom - ((v - lo) / (hi - lo)) * (height - top - bottom));
   const points = gains.map((v, i) => ({ x: hundredth((i / (rows.length - 1)) * (width - right)), y: yOf(v) }));
-  const line = smoothPath(points), end = points[points.length - 1], zero = yOf(0);
+  // the whole record's first point is no close: nothing held yet
+  const dotted = rows.length - (whole ? 1 : 0) <= DOTS_UNTIL;
+  const line = dotted ? points.map((p, i) => `${i ? 'L' : 'M'}${p.x} ${p.y}`).join('') : smoothPath(points);
+  const end = points[points.length - 1], zero = yOf(0);
   const far = gains.reduce((best, v, i) => (Math.abs(v) > Math.abs(gains[best]) ? i : best), 0);
   return {
     whole, first: whole ? 0 : series.length - rows.length,
     move: (last.value - start.value) - (last.putIn - start.putIn),
-    points, line, shape: `${line}L${end.x} ${zero}L0 ${zero}Z`, zero, end,
+    points, line, dotted, zero, end,
     ends: gains[gains.length - 1] < 0 ? 'loss' : 'gain',
-    label: { x: clamp(points[far].x, 38, width - 38), y: gains[far] > 0 ? zero + 17 : zero - 8 },
+    label: { x: 0, y: gains[far] > 0 ? zero + 13 : zero - 7 },
   };
 }
 

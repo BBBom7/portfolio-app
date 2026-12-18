@@ -216,15 +216,20 @@ form { display: grid; gap: 0.75rem; }
 .gain-chart { margin: 6px calc(-1 * var(--space-gutter)) 0; }
 .gain-plot, .price-plot { position: relative; touch-action: pan-y; cursor: crosshair; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .gain-plot { height: 104px; }
+/* Today's gain line sits on the page's margins, like everything under it (B, 18 Dec 2026) */
+[data-gain-chart] { margin: var(--space-3) 0 0; }
+.gain-dates { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1); margin-top: var(--space-1); font-size: 12px; font-weight: 500; line-height: 1.2; color: var(--text-2); }
+.gain-dates.chart-foot { flex-wrap: nowrap; padding: 0; margin-top: 0; }
+.chip-set { display: flex; gap: 2px; }
+[data-gain-chart] > .move-slot { display: flex; justify-content: center; margin: 0; padding: 0; }
+[data-gain-chart] > .move-slot:empty { display: none; }
 .gain-line, .price-line { display: block; width: 100%; height: 100%; overflow: visible; }
-.gain-area { fill-opacity: 0.2; }
-.gain-area.up, .gain-end { fill: var(--gain); }
-.gain-area.down, .gain-line[data-ends="loss"] .gain-end { fill: var(--loss); }
+.gain-end, .gain-dot { fill: var(--gain); }
+.gain-line[data-ends="loss"] .gain-end, .gain-line[data-ends="loss"] .gain-dot { fill: var(--loss); }
 .gain-zero { fill: none; stroke: var(--text-2); stroke-width: 1; stroke-dasharray: 3 5; opacity: 0.7; }
 .gain-name { fill: var(--text-2); font-size: 12px; font-weight: 500; }
-.gain-stroke { fill: none; stroke-width: 2.25; stroke-linecap: round; stroke-linejoin: round; }
-.gain-stroke.up { stroke: var(--gain); }
-.gain-stroke.down { stroke: var(--loss); }
+.gain-stroke { fill: none; stroke: var(--gain); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.gain-line[data-ends="loss"] .gain-stroke { stroke: var(--loss); }
 .gain-end.halo, .price-end.halo { opacity: 0.18; }
 /* The day a finger holds: a hairline through it, and a dot on the line in the line's own color. */
 .read-hair { fill: none; stroke: var(--text); stroke-width: 1; opacity: 0.4; }

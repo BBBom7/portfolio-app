@@ -9,7 +9,7 @@ import { rangeRows, purchaseMarks } from '../app/js/prices.js';
 import { fundRanges } from '../app/js/figures.js';
 import { MARKS, MARK_NAMES, PLAIN_MARK } from '../app/js/marks.js';
 import { valueSeries } from '../engine/moves.js';
-import { usd } from '../app/js/format.js';
+import { usd, dayShort } from '../app/js/format.js';
 import { stepsLine } from '../app/js/views/gauge.js';
 import { newOrderLine, footerLine } from '../app/js/views/tickets.js';
 
@@ -140,7 +140,7 @@ test.describe('charts', () => {
   });
 
   // The gain line (B, 18 Dec 2026): the value less the money put in, against the dashed line of the money put in.
-  test('the gain line is drawn to its own width: green above the money put in and red below, a dot where it ends, and a chip for each range the record is long enough for', async ({ page }) => {
+  test('the gain line is drawn to its own width: one line in the color of where it ends, a dot there, the first and last date under it, and a chip for each range the record is long enough for', async ({ page }) => {
     await open(page);
     const series = valueSeries({ plan: files.plan, prices: files.prices, holdings: files.holdings ?? [], buys: files.buys });
     const chart = page.locator('[data-case="gain-line"] [data-gain-chart]'), svg = chart.locator('svg.gain-line');
@@ -149,18 +149,25 @@ test.describe('charts', () => {
     expect(box.height).toBe(104);
     await expect(svg).toHaveAttribute('viewBox', `0 0 ${box.width} 104`);
     const want = /** @type {NonNullable<ReturnType<typeof gainLine>>} */ (gainLine(series.points, Infinity, { width: box.width, height: 104 }));
-    // the same path twice, cut at the level line: the part above it in the gain color, the part below in the loss color
-    expect(await svg.locator('.gain-stroke').evaluateAll((all) => all.map((p) => p.getAttribute('d')))).toEqual([want.line, want.line]);
-    expect(await svg.locator('.gain-stroke.up').evaluate((el) => getComputedStyle(el).stroke)).toBe(await tokenColor(page, '--gain'));
-    expect(await svg.locator('.gain-stroke.down').evaluate((el) => getComputedStyle(el).stroke)).toBe(await tokenColor(page, '--loss'));
-    expect(await svg.locator('#gain-above rect').getAttribute('height')).toBe(String(want.zero + 20));
-    expect(await svg.locator('#gain-below rect').getAttribute('y')).toBe(String(want.zero));
-    await expect(svg.locator('.gain-zero')).toHaveAttribute('d', `M0 ${want.zero}H${box.width}`);
-    await expect(svg.locator('.gain-name')).toHaveText('Put in');
-    // the dot at the end says how it ends: the demo ends a little under the money put in
+    // one line, in the color of where it ends: the demo ends a little under the money put in
     expect(want.ends).toBe('loss');
     await expect(svg).toHaveAttribute('data-ends', 'loss');
+    expect(await svg.locator('.gain-stroke').evaluateAll((all) => all.map((p) => p.getAttribute('d')))).toEqual([want.line]);
+    expect(await svg.locator('.gain-stroke').evaluate((el) => getComputedStyle(el).stroke)).toBe(await tokenColor(page, '--loss'));
+    expect(await svg.locator('.gain-stroke').evaluate((el) => getComputedStyle(el).fill)).toBe('none');
+    // no shape under the line
+    await expect(svg.locator('clipPath, .gain-area')).toHaveCount(0);
+    // a record longer than a month: a smooth line with no dot on each close
+    expect(want.dotted).toBe(false);
+    await expect(svg.locator('.gain-dot')).toHaveCount(0);
+    // the level line of the money put in stops at the line's end, and is named at its start
+    await expect(svg.locator('.gain-zero')).toHaveAttribute('d', `M0 ${want.zero}H${want.end.x}`);
+    await expect(svg.locator('.gain-name')).toHaveText('Put in');
+    await expect(svg.locator('.gain-name')).toHaveAttribute('x', '0');
     expect(await svg.locator('.gain-end:not(.halo)').evaluate((el) => getComputedStyle(el).fill)).toBe(await tokenColor(page, '--loss'));
+    // the first and last date under the line, with the ranges between them
+    await expect(chart.locator('[data-gain-dates] .gain-day')).toHaveText([dayShort(series.points[0].date), '01 Feb']);
+    await expect(chart.locator('[data-gain-dates] .chip-set .chip')).toHaveCount(gainRanges(series.points.length).length);
     await expect(svg).toHaveAttribute('aria-label', `Gain or loss from ${series.points[0].date.slice(8)} Nov 2026 to 01 Feb 2027, against the money put in`);
     // a chip for each range shorter than the record; the whole record's move is the overall gain, which is not said twice
     const offered = gainRanges(series.points.length);
@@ -172,7 +179,11 @@ test.describe('charts', () => {
     await chart.locator('[data-range="1M"]').click();
     await expect(svg).toHaveAttribute('data-drawn', '1M');
     const month = /** @type {NonNullable<ReturnType<typeof gainLine>>} */ (gainLine(series.points, 22, { width: box.width, height: 104 }));
-    expect(await svg.locator('.gain-stroke.up').getAttribute('d')).toBe(month.line);
+    expect(await svg.locator('.gain-stroke').getAttribute('d')).toBe(month.line);
+    // a month of closes: straight from close to close, a dot on each but the last, which has the end dot
+    expect(month.dotted).toBe(true);
+    await expect(svg.locator('.gain-dot')).toHaveCount(month.points.length - 1);
+    await expect(chart.locator('[data-gain-dates] .gain-day').first()).toHaveText(dayShort(series.points[month.first].date));
     await expect(chart.locator('.chip[aria-pressed="true"]')).toHaveText('1M');
     const words = `${month.move < 0 ? '−' : '+'}${usd(Math.abs(month.move))}`;
     await expect(chart.locator('[data-fact="move-range"]')).toHaveText(`${words} in 1 month`);
@@ -186,11 +197,14 @@ test.describe('charts', () => {
     await page.keyboard.press('Escape');
     // back to the whole record: the same line as before
     await chart.locator('[data-range="All"]').click();
-    expect(await svg.locator('.gain-stroke.up').getAttribute('d')).toBe(want.line);
-    // six closes, the first week: no range is offered, so there is no row of chips at all
+    expect(await svg.locator('.gain-stroke').getAttribute('d')).toBe(want.line);
+    // six closes, the first week: no range is offered, so there is no row of chips at all; a dot on each close
+    // before the last, and none on the point before the first close, where nothing was held
     const short = page.locator('[data-case="gain-line-short"] [data-gain-chart]');
-    await expect(short.locator('svg .gain-stroke')).toHaveCount(2);
+    await expect(short.locator('svg .gain-stroke')).toHaveCount(1);
+    await expect(short.locator('svg .gain-dot')).toHaveCount(5);
     await expect(short.locator('.chip, .chart-foot')).toHaveCount(0);
+    await expect(short.locator('[data-gain-dates] .gain-day')).toHaveText([dayShort(series.points[0].date), dayShort(series.points[5].date)]);
   });
 
   test('the gain line is drawn again at its new width when the screen turns', async ({ page }) => {

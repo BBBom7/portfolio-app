@@ -44,8 +44,9 @@ export function readByTouch(plot, onPoint, onRelease) {
 }
 
 /**
- * The gain line (B, 18 Dec 2026): the value less the money put in, close by close, green above the dashed line of
- * the money put in and red below it, with a chip for each range the record is long enough for. Beside the chips is
+ * The gain line (B, 18 Dec 2026): the value less the money put in, close by close, against the dashed line of the
+ * money put in, as one thin line in the color of where it ends, with the first and last date under it and a chip for
+ * each range the record is long enough for. Beside the chips is
  * the range's move, which opens its inputs; over the whole record that move is the overall gain, which the screen
  * already shows, so it is not said again. The line is drawn to the width it is given on the page, and again when
  * that width changes. It is read by touch: a finger on it moves a hairline to a day, and `onRead` is told which.
@@ -66,6 +67,7 @@ export function gainChart({ points, range = 'All', live = false, onRange, onRead
   const drawing = s('svg', { class: 'gain-line', role: 'img' });
   const plot = h('div', { class: 'gain-plot', 'data-plot': 'gain' }, drawing);
   const tag = h('span', { class: 'move-slot', 'data-move': '' });
+  const firstDay = h('span', { class: 'gain-day' }), lastDay = h('span', { class: 'gain-day' });
   const chips = offered.map((name) => h('button', { type: 'button', class: 'chip', 'data-range': name, text: name, onclick: () => { shown = name; held = null; onRange?.(name); draw(); } }));
   const line = (/** @type {number} */ width, /** @type {number} */ height) => gainLine(points, GAIN_RANGES.find(([name]) => name === shown)?.[1] ?? Infinity, { width, height });
 
@@ -79,17 +81,15 @@ export function gainChart({ points, range = 'All', live = false, onRange, onRead
     drawing.setAttribute('data-drawn', shown);
     drawing.setAttribute('data-ends', g.ends);
     drawing.setAttribute('aria-label', `Gain or loss from ${day(from.date)} to ${live ? 'now' : day(last.date)}, against the money put in`);
+    firstDay.textContent = dayShort(from.date);
+    lastDay.textContent = live ? 'Now' : dayShort(last.date);
     drawing.replaceChildren(
-      // one shape between the line and the money put in, tinted green above it and red below
-      s('defs', null,
-        s('clipPath', { id: 'gain-above' }, s('rect', { x: 0, y: -20, width, height: g.zero + 20 })),
-        s('clipPath', { id: 'gain-below' }, s('rect', { x: 0, y: g.zero, width, height: height - g.zero + 20 }))),
-      s('path', { class: 'gain-area up', d: g.shape, 'clip-path': 'url(#gain-above)' }),
-      s('path', { class: 'gain-area down', d: g.shape, 'clip-path': 'url(#gain-below)' }),
-      s('path', { class: 'gain-zero', d: `M0 ${g.zero}H${width}` }),
-      s('text', { class: 'gain-name', x: g.label.x, y: g.label.y, 'text-anchor': 'middle', text: 'Put in' }),
-      s('path', { class: 'gain-stroke up', d: g.line, 'clip-path': 'url(#gain-above)' }),
-      s('path', { class: 'gain-stroke down', d: g.line, 'clip-path': 'url(#gain-below)' }),
+      // the level line of the money put in runs to the line's end, and is named at its start
+      s('path', { class: 'gain-zero', d: `M0 ${g.zero}H${g.end.x}` }),
+      s('text', { class: 'gain-name', x: g.label.x, y: g.label.y, text: 'Put in' }),
+      // one line, in the color of where it ends; a dot on each close while the range is a month or less
+      s('path', { class: 'gain-stroke', d: g.line }),
+      ...(g.dotted ? g.points.slice(g.whole ? 1 : 0, -1).map((p) => s('circle', { class: 'gain-dot', cx: p.x, cy: p.y, r: 2.75 })) : []),
       // the dot at the line's end, or, while a finger holds a day, a hairline through that day and a dot on it
       ...(at === null
         ? [s('circle', { class: 'gain-end halo', cx: g.end.x, cy: g.end.y, r: 9 }), s('circle', { class: 'gain-end', cx: g.end.x, cy: g.end.y, r: 4.5 })]
@@ -121,7 +121,12 @@ export function gainChart({ points, range = 'All', live = false, onRange, onRead
 
   // Drawn once it is on the page and has a width, and again when the phone is turned.
   new ResizeObserver(() => draw()).observe(plot);
-  return h('div', { class: 'gain-chart', 'data-gain-chart': '' }, plot, offered.length > 0 && h('div', { class: 'chart-foot' }, chips, tag));
+  // the first and last date under the line, and the ranges between them when the record is long enough for any; a
+  // range's move takes a row of its own only while one is shown
+  const dates = offered.length > 0
+    ? [h('div', { class: 'gain-dates chart-foot', 'data-gain-dates': '' }, firstDay, h('span', { class: 'chip-set' }, chips), lastDay), tag]
+    : [h('div', { class: 'gain-dates', 'data-gain-dates': '' }, firstDay, lastDay)];
+  return h('div', { class: 'gain-chart', 'data-gain-chart': '' }, plot, ...dates);
 }
 
 /**

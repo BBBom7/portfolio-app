@@ -75,7 +75,7 @@ test('the projection band: low to high as one closed shape, the middle and the m
 });
 
 // The gain line and the columns (B, 18 Dec 2026). Made-up figures.
-const { smoothPath, gainRanges, gainLine, columns, GAIN_RANGES } = await import('../js/chart.js');
+const { smoothPath, gainRanges, gainLine, columns, GAIN_RANGES, DOTS_UNTIL } = await import('../js/chart.js');
 
 test('a smooth line passes through every point, keeps a flat stretch flat, and two points are a straight line', () => {
   assert.equal(smoothPath([{ x: 0, y: 5 }, { x: 10, y: 9 }]), 'M0 5L10 9');
@@ -90,14 +90,17 @@ test('a smooth line passes through every point, keeps a flat stretch flat, and t
   assert.ok(peak.includes('6.67 2 10 2C13.33 2'), peak);
 });
 
-test('a range as long as the record is not offered, and one range alone is no choice', () => {
+test('no range is offered until the record is longer than a month, and then none as long as the record', () => {
   assert.deepEqual(GAIN_RANGES.map((r) => r[0]), ['1W', '1M', '3M', 'All']);
+  assert.equal(DOTS_UNTIL, 23);
   assert.deepEqual(gainRanges(150), ['1W', '1M', '3M', 'All']);
   assert.deepEqual(gainRanges(68), ['1W', '1M', '3M', 'All']);
   assert.deepEqual(gainRanges(67), ['1W', '1M', 'All']);   // 66 closes back would be the whole record
-  assert.deepEqual(gainRanges(23), ['1W', 'All']);
-  assert.deepEqual(gainRanges(7), ['1W', 'All']);
-  assert.deepEqual(gainRanges(6), []);                     // the first week: "All" alone is not a choice
+  assert.deepEqual(gainRanges(24), ['1W', '1M', 'All']);   // the first day past a month
+  // a month or less: a week and the whole record are nearly the same days, so no range is offered
+  assert.deepEqual(gainRanges(23), []);
+  assert.deepEqual(gainRanges(7), []);
+  assert.deepEqual(gainRanges(6), []);
   assert.deepEqual(gainRanges(1), []);
 });
 
@@ -117,12 +120,30 @@ test('the whole record starts from nothing held, so its move is the overall gain
   assert.equal(g.end.x, 300);                                    // 18 kept clear for the end dot
   assert.equal(g.ends, 'loss');
   // the highest gain (+50) is on the top edge, the deepest loss (−15) on the bottom one
-  assert.equal(Math.min(...g.points.map((p) => p.y)), 18);
-  assert.equal(Math.max(...g.points.map((p) => p.y)), 112 - 18);
-  assert.equal(g.points[5].y, 18);
-  assert.equal(g.points[7].y, 94);
-  assert.ok(g.zero > 18 && g.zero < 94);
-  assert.ok(g.shape.startsWith(g.line) && g.shape.endsWith(`L300 ${g.zero}L0 ${g.zero}Z`));
+  assert.equal(Math.min(...g.points.map((p) => p.y)), 14);
+  assert.equal(Math.max(...g.points.map((p) => p.y)), 112 - 14);
+  assert.equal(g.points[5].y, 14);
+  assert.equal(g.points[7].y, 98);
+  assert.ok(g.zero > 14 && g.zero < 98);
+  // eight closes: straight from close to close
+  assert.equal(g.dotted, true);
+  assert.equal(g.line, g.points.map((p, i) => `${i ? 'L' : 'M'}${p.x} ${p.y}`).join(''));
+});
+
+test('up to a month of closes the line is straight with a dot on each close; longer, it is a smooth line', () => {
+  const closes = (/** @type {number} */ n) => Array.from({ length: n }, (_, i) => ({ value: 1000 + 10 * Math.sin(i), putIn: 1000 }));
+  // the whole record counts its closes, not the point before them where nothing was held
+  const month = gainLine(closes(23), Infinity, { width: 318, height: 112 });
+  assert.equal(month?.dotted, true);
+  assert.equal(month?.points.length, 24);
+  assert.ok(!month?.line.includes('C'), 'no curve through a month of closes');
+  const longer = gainLine(closes(24), Infinity, { width: 318, height: 112 });
+  assert.equal(longer?.dotted, false);
+  assert.ok(longer?.line.includes('C'), 'a smooth line past a month');
+  // a range counts its own closes: 1M is 23 closes, 3M is 67
+  const series = closes(150);
+  assert.equal(gainLine(series, 22, { width: 318, height: 112 })?.dotted, true);
+  assert.equal(gainLine(series, 66, { width: 318, height: 112 })?.dotted, false);
 });
 
 test('a shorter range starts on the close that many closes back; its move is the change in value less what was paid in since', () => {
@@ -140,18 +161,19 @@ test('a shorter range starts on the close that many closes back; its move is the
   assert.equal(gainLine(SERIES, 6, { width: 318, height: 112 })?.whole, false);
 });
 
-test('the level line is named on its empty side, where the line is farthest from it, and kept inside the plot', () => {
+test('the level line is named at its start, on the side the line is not', () => {
   const up = gainLine([{ value: 100, putIn: 100 }, { value: 140, putIn: 100 }, { value: 120, putIn: 100 }], Infinity, { width: 318, height: 112 });
   assert.ok(up);
   assert.equal(up.ends, 'gain');
-  assert.equal(up.zero, 94);                       // never below the level line: it is the bottom edge
-  assert.deepEqual(up.label, { x: 200, y: 94 + 17 });   // farthest at the second close; the name goes under the line
+  assert.equal(up.zero, 98);                       // never below the level line: it is the bottom edge
+  assert.deepEqual(up.label, { x: 0, y: 98 + 13 });     // the line is above it, so the name goes under it
   const down = gainLine([{ value: 60, putIn: 100 }, { value: 90, putIn: 100 }], Infinity, { width: 318, height: 112 });
   assert.ok(down);
-  assert.equal(down.zero, 18);
-  assert.deepEqual(down.label, { x: 150, y: 18 - 8 });  // over the line, above the deepest loss
-  const edge = gainLine([{ value: 100, putIn: 100 }, { value: 101, putIn: 100 }, { value: 190, putIn: 100 }], Infinity, { width: 318, height: 112 });
-  assert.equal(edge?.label.x, 318 - 38);
+  assert.equal(down.zero, 14);
+  assert.deepEqual(down.label, { x: 0, y: 14 - 7 });    // the line is below it, so the name goes over it
+  // the side is the one the line is farthest from: a small gain first, then a deep loss
+  const mixed = gainLine([{ value: 105, putIn: 100 }, { value: 40, putIn: 100 }], Infinity, { width: 318, height: 112 });
+  assert.equal(mixed?.label.y, /** @type {number} */ (mixed?.zero) - 7);
 });
 
 test('a record with nothing gained or lost is a level line through the middle; an empty one draws nothing', () => {

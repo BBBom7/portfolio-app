@@ -715,17 +715,17 @@ test.describe('the light color scheme', () => {
     const drawn = await style(hero);
     expect(drawn).toMatchObject({ background: CARD, color: 'rgb(245, 247, 250)', shadow: 'none' });
     expect(await hero.evaluate((el) => getComputedStyle(el).borderTopLeftRadius)).toBe('28px');
-    // it reaches 12 points from each edge of the screen, and its line runs to its own edges
+    // it reaches 12 points from each edge of the screen, and its line keeps to the card's own margins (B, 18 Dec 2026)
     const box = /** @type {{ x: number, width: number }} */ (await hero.boundingBox()), plot = /** @type {{ x: number, width: number }} */ (await hero.locator('.gain-plot').boundingBox());
     expect([box.x, box.width]).toEqual([12, 393 - 24]);
-    expect([plot.x, plot.width]).toEqual([box.x, box.width]);
+    expect([plot.x, plot.width]).toEqual([box.x + 20, box.width - 40]);
     // inside it: the dark scheme's own loss and gain, its quiet text, and its raised step under the chip in use
     expect((await style(hero.locator('.lead-figure'))).color).toBe('rgb(255, 92, 98)');   // the demo is a little under the money put in
     expect((await style(hero.locator('[data-fact="move-day"]'))).color).toBe('rgb(31, 219, 139)');
     expect((await style(hero.locator('.lead-label'))).color).toBe('rgb(142, 152, 169)');
     expect((await style(hero.getByRole('button', { name: /^Portfolio value, / }))).color).toBe('rgb(245, 247, 250)');
     await expect.poll(() => style(hero.locator('.chip[aria-pressed="true"]'))).toMatchObject({ background: 'rgb(26, 32, 44)', color: 'rgb(245, 247, 250)' });   // once its colors have settled
-    expect(await hero.locator('.gain-stroke.up').evaluate((el) => getComputedStyle(el).stroke)).toBe('rgb(31, 219, 139)');
+    expect(await hero.locator('.gain-stroke').evaluate((el) => getComputedStyle(el).stroke)).toBe('rgb(255, 92, 98)');   // the dark scheme's loss: the demo ends under the money put in
     // one ink object: the page, the notice, the columns' amounts and the rows are the light scheme's
     expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(237, 239, 243)');
     await expect(page.locator('[data-view="today"] .ink-card')).toHaveCount(1);
@@ -1061,9 +1061,9 @@ test.describe('the light color scheme', () => {
     const hero = page.locator('[data-hero]');
     const before = await style(hero);
     expect(before).toMatchObject({ background: 'rgba(0, 0, 0, 0)', shadow: 'none' });
-    // on the page, its line runs from one edge of the screen to the other
+    // on the page, its line keeps to the page's margins, like everything under it (B, 18 Dec 2026)
     const plot = /** @type {{ x: number, width: number }} */ (await hero.locator('.gain-plot').boundingBox());
-    expect([plot.x, plot.width]).toEqual([0, 393]);
+    expect([plot.x, plot.width]).toEqual([20, 353]);
     await doneForTheMonth(page);
     expect(await style(hero)).toEqual(before);
     expect((await style(hero.locator('.lead-figure'))).color).toBe('rgb(255, 92, 98)');
