@@ -153,6 +153,7 @@ export async function unlock(page, words) {
 export async function addPurchase(page, { fund = 'DEMB', shares = '4', price = '41.5', date } = {}) {
   await page.getByRole('link', { name: 'Activity' }).click();
   await page.getByRole('link', { name: 'Add Purchase' }).click();
+  await page.getByRole('button', { name: 'One order' }).click();
   if (date) await page.getByLabel('Date').fill(date);
   await page.getByLabel('Fund').selectOption(fund);
   await page.getByLabel('Shares').fill(shares);

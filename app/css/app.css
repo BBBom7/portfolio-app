@@ -840,3 +840,16 @@ button.card-action { border-color: var(--card-action); border-radius: var(--r-bu
 @media (max-width: 380px) {
   .col-amount { font-size: 12px; }
 }
+
+/* The purchase form (21 Dec 2026): From IBKR or One order, the worked-out order, and the Dip bonus switch. */
+.pick-row { display: flex; }
+.field-group { display: grid; gap: 0.75rem; }
+.field-group[hidden], .worked[hidden], .worked [hidden] { display: none; }
+.field .field-note { margin: 0; }
+.worked { display: grid; gap: 6px; padding: 14px 16px; border-radius: var(--r-card); background: var(--surface); }
+.worked strong { font-size: 17px; font-weight: 600; }
+.worked p { margin: 0; }
+[data-view="purchase"] .switch-row { padding: 0.25rem 0 0.5rem; }
+[data-view="purchase"] .switch-row .field-note { font-weight: 400; }
+input[role="switch"] { -webkit-appearance: none; appearance: none; flex: none; min-height: 0; margin: 0; padding: 0; border: 1px solid var(--outline); background: var(--surface); cursor: pointer; }
+input[role="switch"]:checked { background: var(--text); border-color: var(--text); }

@@ -307,6 +307,8 @@ export function createApp(root) {
           buy: existing, plan: s.files.plan, fee: Number(s.files.settings?.fee_per_order_usd) || 0,
           today: s.result?.action[0].today_iso ?? now().toISOString().slice(0, 10),
           draft: id === 'new' ? s.draft : null,
+          buys: buysOf(s), holdings: s.files.holdings ?? [],
+          close: (ticker) => s.files.prices?.funds?.[ticker]?.at(-1)?.[2] ?? null,
           onSave: (buy) => change({ type: 'put', buy }),
           onDelete: (buyId) => change({ type: 'delete', id: buyId }),
         });

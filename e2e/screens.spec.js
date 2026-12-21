@@ -310,7 +310,7 @@ test.describe('the month\'s orders', () => {
     await expect(page.getByLabel('Fund')).toHaveValue(ticker);
     // the purchase itself keeps the whole date and how it was recorded
     await expect(page.getByLabel('Date')).toHaveValue('2027-02-02');
-    await expect(page.getByLabel('Type')).toHaveValue('filled');
+    await expect(page.getByRole('switch', { name: /Dip bonus/ })).not.toBeChecked();
   });
 
   test('the sheet never outlives the screen under it: it is covered while the page is hidden, and gone after a lock', async ({ page }) => {
@@ -364,7 +364,7 @@ test.describe('dips', () => {
     await card.getByRole('button', { name: 'I Bought Some' }).click();
     await expect(page.locator('[data-view="purchase"]')).toBeVisible();
     await expect(page.getByLabel('Fund')).toHaveValue(d.ticker);
-    await expect(page.getByLabel('Type')).toHaveValue('bonus');
+    await expect(page.getByRole('switch', { name: /Dip bonus/ })).toBeChecked();
     // the fund is carried in the app, never in the address
     expect(page.url()).not.toContain(d.ticker);
     expect(new URL(page.url()).hash).toBe('#purchase/new');

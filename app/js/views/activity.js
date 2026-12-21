@@ -9,10 +9,10 @@ import { h } from '../dom.js';
 import { usd, shares, day, dayShort } from '../format.js';
 import { newId, purchaseProblem } from '../merge.js';
 import { figure } from './figure.js';
+import { beforeOf, orderFromRow, afterLine, boughtLine, farFromClose } from '../from-ibkr.js';
 
 /** @import { StoredBuy } from '../merge.js' */
 
-const HOW = [['manual', 'Manual'], ['filled', 'Filled'], ['bonus', 'Dip bonus']];
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 /** What a purchase cost, fee included. @param {StoredBuy} b */
@@ -92,36 +92,109 @@ export function activityView({ buys, waiting, ready, tile }) {
 }
 
 /**
+ * The purchase form (21 Dec 2026). It opens on "From IBKR": the owner copies the fund's Position and Cost Basis from
+ * IBKR's Holdings row and the order is worked out from what is already recorded, so the totals match IBKR's row.
+ * "One order" keeps the shares and the price. Both show what IBKR's row should then read. "Dip bonus" is the one
+ * kind that changes anything: a dip bonus is left out of the month's buying.
  * @param {object} o
  * @param {StoredBuy | null} o.buy            the purchase being edited, or null for a new one
  * @param {Array<{ ticker: string, label?: string }>} o.plan
  * @param {number} o.fee                      the usual fee, for a new purchase
  * @param {string} o.today                    YYYY-MM-DD
  * @param {{ ticker?: string, how?: string } | null} [o.draft]  what a new purchase starts with: "I Bought Some" on a dip
+ * @param {StoredBuy[]} [o.buys]              every purchase, for what is recorded before this one
+ * @param {Array<{ ticker?: unknown, shares?: unknown }>} [o.holdings]  shares held before any recorded purchase
+ * @param {(ticker: string) => number | null} [o.close]  the fund's latest stored close
  * @param {(buy: StoredBuy & { id: string }) => Promise<void>} o.onSave
  * @param {(id: string) => Promise<void>} o.onDelete
  * @returns {HTMLElement}
  */
-export function purchaseForm({ buy, plan, fee, today, draft = null, onSave, onDelete }) {
-  /** @param {string} id @param {string} label @param {HTMLElement} control */
-  const field = (id, label, control) => { control.id = id; return h('div', { class: 'field' }, h('label', { for: id, text: label }), control); };
+export function purchaseForm({ buy, plan, fee, today, draft = null, buys = [], holdings = [], close = () => null, onSave, onDelete }) {
+  /** @param {string} id @param {string} label @param {HTMLElement} control @param {HTMLElement | null} [note] */
+  const field = (id, label, control, note = null) => { control.id = id; return h('div', { class: 'field' }, h('label', { for: id, text: label }), control, note); };
   /** @param {Record<string, any>} props @returns {HTMLInputElement} */
   const input = (props) => /** @type {HTMLInputElement} */ (h('input', props));
+  /** @param {unknown} value */
+  const number = (value) => input({ type: 'number', inputmode: 'decimal', min: '0', step: 'any', value: value ?? '', oninput: () => draw() });
   const date = input({ type: 'date', max: today, value: buy?.date ?? today, required: true });
-  const fund = /** @type {HTMLSelectElement} */ (h('select', { required: true }, plan.map((p) => h('option', { value: p.ticker, selected: p.ticker === (buy?.ticker ?? draft?.ticker), text: p.label ? `${p.ticker} ${p.label}` : p.ticker }))));
-  const count = input({ type: 'number', inputmode: 'decimal', min: '0', step: 'any', value: buy?.shares ?? '', required: true });
-  const price = input({ type: 'number', inputmode: 'decimal', min: '0', step: 'any', value: buy?.price ?? '', required: true });
-  const fees = input({ type: 'number', inputmode: 'decimal', min: '0', step: 'any', value: buy?.fee ?? fee });
-  const how = /** @type {HTMLSelectElement} */ (h('select', null, HOW.map(([value, label]) => h('option', { value, selected: value === (buy?.how ?? draft?.how ?? 'manual'), text: label }))));
+  const fund = /** @type {HTMLSelectElement} */ (h('select', { required: true, onchange: () => { prefill(); draw(); } }, plan.map((p) => h('option', { value: p.ticker, selected: p.ticker === (buy?.ticker ?? draft?.ticker), text: p.label ? `${p.ticker} ${p.label}` : p.ticker }))));
+  const position = number(''), costBasis = number('');
+  const count = number(buy?.shares), price = number(buy?.price), fees = number(buy?.fee ?? fee);
+  const posNote = h('p', { class: 'field-note' }), costNote = h('p', { class: 'field-note' });
+  const bonus = input({ type: 'checkbox', role: 'switch', id: 'p-bonus', checked: (buy?.how ?? draft?.how) === 'bonus' });
+  const kept = buy?.how === 'filled' ? 'filled' : 'manual';
+  const bought = h('strong'), after = h('p', { class: 'quiet small' }), far = h('p', { class: 'field-note' });
+  const worked = h('div', { class: 'worked', 'data-worked': '', hidden: true }, bought, after, far);
   const alert = h('p', { class: 'alert', role: 'alert' });
   // One id for the life of this form, so a second tap on Save is the same purchase, not another one.
   const id = buy?.id ?? newId();
+  const exceptId = buy?.id ?? null;
   const save = /** @type {HTMLButtonElement} */ (h('button', { type: 'submit', class: 'primary', text: 'Save' }));
   let saving = false;
+  /** @type {'ibkr' | 'order'} */
+  let mode = 'ibkr';
+
+  const fromRow = h('div', { class: 'field-group', 'data-mode': 'ibkr' },
+    field('p-position', 'IBKR Position', position, posNote), field('p-cost', 'IBKR Cost Basis', costBasis, costNote));
+  const oneOrder = h('div', { class: 'field-group', 'data-mode': 'order', hidden: true },
+    field('p-shares', 'Shares', count), field('p-price', 'Price', price));
+  const modes = /** @type {const} */ ([['ibkr', 'From IBKR'], ['order', 'One order']]).map(([key, text]) =>
+    /** @type {HTMLButtonElement} */ (h('button', { type: 'button', 'data-entry': key, 'aria-pressed': String(key === mode), text, onclick: () => setMode(key) })));
+
+  /** @param {'ibkr' | 'order'} next */
+  function setMode(next) {
+    mode = next;
+    for (const b of modes) b.setAttribute('aria-pressed', String(b.dataset.entry === mode));
+    fromRow.hidden = mode !== 'ibkr';
+    oneOrder.hidden = mode !== 'order';
+    alert.textContent = '';
+    draw();
+  }
+
+  /** Editing: the two fields start at the fund's totals with this purchase, so only what differs from IBKR is typed. */
+  function prefill() {
+    if (!buy) { position.value = ''; costBasis.value = ''; return; }
+    if (fund.value !== buy.ticker) { position.value = ''; costBasis.value = ''; return; }
+    const all = beforeOf(fund.value, buys, holdings, null);
+    position.value = String(all.shares);
+    costBasis.value = all.cost.toFixed(2);
+  }
+
+  const num = (/** @type {HTMLInputElement} */ el) => (el.value === '' ? NaN : Number(el.value));
+  const feeNow = () => (fees.value === '' ? 0 : Number(fees.value));
+
+  /** @returns {{ shares: number, price: number, fee: number } | { problem: string }} */
+  function order() {
+    if (mode === 'order') return { shares: num(count), price: num(price), fee: feeNow() };
+    return orderFromRow({ ticker: fund.value, position: num(position), costBasis: num(costBasis), fee: feeNow(), buys, holdings, exceptId });
+  }
+
+  /** The notes and the worked card, as the fields stand. Nothing is shown until there is something to show. */
+  function draw() {
+    const before = beforeOf(fund.value, buys, holdings, exceptId);
+    posNote.textContent = `Before this purchase: ${shares(before.shares)} ${before.shares === 1 ? 'share' : 'shares'}`;
+    costNote.textContent = `Before this purchase: ${usd(before.cost)}`;
+    const o = order();
+    const ok = !('problem' in o) && o.shares > 0 && o.price > 0 && Number.isFinite(o.fee);
+    worked.hidden = !ok;
+    if (!ok || 'problem' in o) return;
+    const total = Math.round((before.cost + o.shares * o.price + o.fee) * 100) / 100;
+    bought.textContent = mode === 'ibkr' ? boughtLine(o) : '';
+    bought.hidden = mode !== 'ibkr';
+    after.textContent = afterLine(fund.value, Number((before.shares + o.shares).toFixed(6)), total);
+    far.textContent = farFromClose(o.price, close(fund.value)) ?? '';
+    far.hidden = !far.textContent;
+  }
 
   const form = /** @type {HTMLFormElement} */ (h('form', { novalidate: true },
-    field('p-date', 'Date', date), field('p-fund', 'Fund', fund), field('p-shares', 'Shares', count),
-    field('p-price', 'Price', price), field('p-fee', 'Fee', fees), field('p-how', 'Type', how),
+    h('div', { class: 'pick-row' }, h('div', { class: 'pick', role: 'group', 'aria-label': 'Entry' }, modes)),
+    field('p-date', 'Date', date), field('p-fund', 'Fund', fund),
+    fromRow, oneOrder,
+    field('p-fee', 'Fee', fees),
+    h('label', { class: 'switch-row', for: 'p-bonus' },
+      h('span', null, h('strong', { text: 'Dip bonus' }), h('span', { class: 'field-note', text: 'An extra buy on a dip. Not counted in the month\u2019s buying.' })),
+      bonus),
+    worked,
     alert,
     save,
     h('a', { class: 'button plain', href: '#activity', text: 'Cancel' }),
@@ -133,11 +206,9 @@ export function purchaseForm({ buy, plan, fee, today, draft = null, onSave, onDe
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (saving) return;
-    const next = {
-      id, date: date.value, ticker: fund.value,
-      shares: count.value === '' ? NaN : Number(count.value), price: price.value === '' ? NaN : Number(price.value),
-      fee: fees.value === '' ? 0 : Number(fees.value), how: how.value,
-    };
+    const o = order();
+    if ('problem' in o) { alert.textContent = o.problem; return; }
+    const next = { id, date: date.value, ticker: fund.value, shares: o.shares, price: o.price, fee: o.fee, how: bonus.checked ? 'bonus' : kept };
     const problem = purchaseProblem(next, plan.map((p) => p.ticker), today);
     if (problem) { alert.textContent = problem; return; }
     saving = true;
@@ -153,5 +224,7 @@ export function purchaseForm({ buy, plan, fee, today, draft = null, onSave, onDe
     }
   });
 
+  prefill();
+  draw();
   return h('section', { 'data-view': 'purchase' }, h('h2', { class: 'screen-title', text: buy ? 'Edit purchase' : 'Add purchase' }), form);
 }

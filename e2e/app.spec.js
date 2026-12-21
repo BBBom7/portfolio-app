@@ -92,6 +92,7 @@ test.describe('purchases', () => {
     // the whole row opens the purchase: there is no separate Edit
     await expect(page.locator(`[data-purchase="${id}"]`).getByRole('link')).toHaveCount(1);
     await page.locator(`[data-purchase="${id}"]`).getByRole('link').click();
+    await page.getByRole('button', { name: 'One order' }).click();
     await page.getByLabel('Shares').fill('3');
     await page.getByRole('button', { name: 'Save' }).click();
     await expect.poll(() => github.file('data/buys.json').at(-1).shares).toBe(3);
@@ -108,6 +109,7 @@ test.describe('purchases', () => {
     await setUp(page);
     await page.getByRole('link', { name: 'Activity' }).click();
     await page.getByRole('link', { name: 'Add Purchase' }).click();
+    await page.getByRole('button', { name: 'One order' }).click();
     await page.getByLabel('Shares').fill('2');
     await page.getByLabel('Price').fill('10');
     await page.evaluate(() => { const form = /** @type {HTMLFormElement} */ (document.querySelector('form')); form.requestSubmit(); form.requestSubmit(); });
@@ -133,6 +135,7 @@ test.describe('purchases', () => {
     await setUp(page);
     await page.getByRole('link', { name: 'Activity' }).click();
     await page.getByRole('link', { name: 'Add Purchase' }).click();
+    await page.getByRole('button', { name: 'One order' }).click();
     await page.getByLabel('Shares').fill('0');
     await page.getByLabel('Price').fill('10');
     await page.getByRole('button', { name: 'Save' }).click();
@@ -142,6 +145,37 @@ test.describe('purchases', () => {
     await page.getByRole('button', { name: 'Save' }).click();
     await expect(page.getByRole('alert')).toHaveText('Date: a purchase cannot be dated after today.');
     expect(github.log.some((r) => r.method === 'PUT')).toBe(false);
+  });
+
+  test('From IBKR: the fund\'s Position and Cost Basis from the broker\'s row become the order behind them, with the check line; a row that cannot be right is refused', async ({ page, github }) => {
+    await setUp(page);
+    const fund = 'DEMB', fee = demo.settings.fee_per_order_usd;
+    const mine = demo.buys.filter((/** @type {any} */ b) => b.ticker === fund);
+    const held = mine.reduce((/** @type {number} */ a, /** @type {any} */ b) => a + b.shares, 0);
+    const cost = Math.round(mine.reduce((/** @type {number} */ a, /** @type {any} */ b) => a + b.shares * b.price + b.fee, 0) * 100) / 100;
+    await page.getByRole('link', { name: 'Activity' }).click();
+    await page.getByRole('link', { name: 'Add Purchase' }).click();
+    await expect(page.getByRole('button', { name: 'From IBKR' })).toHaveAttribute('aria-pressed', 'true');
+    await page.getByLabel('Fund').selectOption(fund);
+    await expect(page.locator('#p-position + .field-note')).toHaveText(`Before this purchase: ${held} ${held === 1 ? 'share' : 'shares'}`);
+    // nothing worked out until both figures are in
+    await expect(page.locator('[data-worked]')).toBeHidden();
+    // refused: a position not above what is recorded
+    await page.getByLabel('IBKR Position').fill(String(held));
+    await page.getByLabel('IBKR Cost Basis').fill((cost + 50).toFixed(2));
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByRole('alert')).toHaveText(`IBKR’s position is not above the ${held} ${fund} shares already recorded.`);
+    expect(github.log.some((r) => r.method === 'PUT')).toBe(false);
+    // 2 more shares at $12.34 with the usual fee
+    const after = Math.round((cost + 2 * 12.34 + fee) * 100) / 100;
+    await page.getByLabel('IBKR Position').fill(String(held + 2));
+    await page.getByLabel('IBKR Cost Basis').fill(after.toFixed(2));
+    await expect(page.locator('[data-worked] strong')).toHaveText(`Bought 2 shares at $12.34, fee $${fee.toFixed(2)}`);
+    await expect(page.locator('[data-worked]')).toContainText(`${fund} after this: ${held + 2} shares`);
+    await expect(page.locator('[data-worked]')).toContainText('IBKR’s Position, Avg Price and Cost Basis should read the same.');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect.poll(() => github.file('data/buys.json').length).toBe(demo.buys.length + 1);
+    expect(github.file('data/buys.json').at(-1)).toMatchObject({ ticker: fund, shares: 2, price: 12.34, fee, how: 'manual' });
   });
 });
 
