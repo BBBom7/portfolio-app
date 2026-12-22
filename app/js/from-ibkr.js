@@ -70,7 +70,7 @@ const priceText = (n) => usd(n, Math.min(4, Math.max(2, (String(n).split('.')[1]
 
 /**
  * What IBKR's row should read once the purchase is recorded. The average is rounded half up from the cents, as IBKR
- * shows $49.30 for $295.77 over 6 shares (in binary, 49.295 rounds down).
+ * shows $62.78 for $376.65 over 6 shares (in binary, 62.775 rounds down).
  * @param {string} ticker @param {number} count @param {number} cost  fees included
  */
 export function afterLine(ticker, count, cost) {
