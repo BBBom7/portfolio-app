@@ -7,7 +7,6 @@ import { valueSeries } from '/portfolio-app/engine/moves.js';
 import { usd } from '/portfolio-app/app/js/format.js';
 import { dayMarks } from '/portfolio-app/app/js/views/daymarks.js';
 import { dipSteps, stepsLine } from '/portfolio-app/app/js/views/gauge.js';
-import { barScale } from '/portfolio-app/app/js/views/bars.js';
 import { fundCard } from '/portfolio-app/app/js/views/families.js';
 import { gainChart } from '/portfolio-app/app/js/views/charts.js';
 import { projectionCard } from '/portfolio-app/app/js/views/projection.js';
@@ -33,7 +32,7 @@ const action = result.action[0], summary = result.summary[0];
 const series = valueSeries({ plan: files.plan, prices: files.prices, holdings: files.holdings ?? [], buys });
 const close = (/** @type {string} */ t) => files.prices.funds[t]?.at(-1)?.[2] ?? null;
 /** A fund's tile, as the app draws it from the data files. @param {string} t @param {number} [size] */
-const tileOf = (t, size) => tile(t, { badges: files.badges, details: files.prefs.fundDetails, plan: files.plan }, size);
+const tileOf = (t, size) => tile(t, { details: files.prefs.fundDetails, plan: files.plan }, size);
 
 /** @param {string} name @param {...(Node | Node[] | null)} children */
 const kase = (name, ...children) => h('section', { 'data-case': name }, h('h3', { text: name }), children);
@@ -69,7 +68,6 @@ function seeOrders(e) {
   openSheet({ title: 'February orders', content: view, behind: document.getElementById('cases'), opener: /** @type {HTMLElement} */ (e.currentTarget), id: 'orders', onClose: () => { /** @type {any} */ (window).sheetClosed += 1; } });
 }
 
-const scale = barScale(result.positions);
 /** The five tabs, and the bar the tests move from one to the next. */
 const TABS = /** @type {import('/portfolio-app/app/js/views/tabbar.js').Tab[]} */ ([
   { id: 'today', label: 'Today', icon: 'today', href: '#today' },
@@ -95,19 +93,19 @@ document.getElementById('cases')?.append(
   kase('gain-line', gainChart({ points: series.points, onRange: (range) => { ranges.push(range); } })),
   kase('gain-line-short', gainChart({ points: series.points.slice(0, 6) })),
   kase('steps', ...result.dips.map((d) => h('div', { class: 'card', 'data-steps-for': d.ticker }, dipSteps(d), h('p', { class: 'steps-line', text: stepsLine(d) })))),
-  kase('targets', h('ul', { class: 'fund-list' }, result.positions.map((p) => fundCard({ p, tile: tileOf(p.ticker, 40), scale, onOpen: () => { opened.push(p.ticker); } })))),
+  kase('targets', h('ul', { class: 'fund-list' }, result.positions.map((p) => fundCard({ p, tile: tileOf(p.ticker, 40), onOpen: () => { opened.push(p.ticker); } })))),
   kase('projection', projectionCard(result)),
-  // every tile the demo has, one for a fund the data gives no color and no mark, the same tiles as they sit on an ink
+  // every tile the demo has, one for a fund in no group and with no mark, the same tiles as they sit on an ink
   // card, each size a tile is drawn at, and every mark of the set
-  kase('tiles', h('div', { class: 'tile-sheet' }, [...Object.keys(files.badges.funds), 'NEWF'].map((t) => fundId(tileOf(t), t, files.plan.find((/** @type {{ ticker: string }} */ p) => p.ticker === t)?.label))),
-    h('div', { class: 'card ink-card tile-sheet', 'data-on': 'ink' }, Object.keys(files.badges.funds).map((t) => tileOf(t))),
+  kase('tiles', h('div', { class: 'tile-sheet' }, [...files.plan.map((/** @type {{ ticker: string }} */ p) => p.ticker), 'NEWF'].map((t) => fundId(tileOf(t), t, files.plan.find((/** @type {{ ticker: string }} */ p) => p.ticker === t)?.label))),
+    h('div', { class: 'card ink-card tile-sheet', 'data-on': 'ink' }, files.plan.map((/** @type {{ ticker: string }} */ p) => tileOf(p.ticker))),
     h('div', { class: 'tile-sheet', 'data-sizes': '' }, [28, 30, 36, 40, 44, 48].map((size) => tileOf('DEMA', size))),
-    h('div', { class: 'tile-sheet', 'data-marks': '' }, MARK_NAMES.map((name) => tile('MARK', { badges: { funds: { MARK: { color: 'indigo' } } }, details: { MARK: { mark: name } } }, 44)))),
+    h('div', { class: 'tile-sheet', 'data-marks': '' }, MARK_NAMES.map((name) => tile('MARK', { details: { MARK: { mark: name } }, plan: [{ ticker: 'MARK', sleeve: 'Core' }] }, 44)))),
   // a fund's price line, with its purchases and its average cost; the same fund with a week of closes
   kase('price-line', fundChart({ ticker: 'DEMA', rows: files.prices.funds.DEMA, ranges: fundRanges(files.prices.funds.DEMA, HOLIDAYS), buys, average: result.positions.find((p) => p.ticker === 'DEMA')?.avg_price ?? null, onRead: (row) => { read.push(row); } })),
   kase('price-line-short', fundChart({ ticker: 'DEMA', rows: files.prices.funds.DEMA.slice(-4), ranges: fundRanges(files.prices.funds.DEMA.slice(-4), HOLIDAYS), buys: [] })),
   // fund details: the marks to choose from, and the yearly cost
-  kase('details', h('div', { class: 'card' }, detailsForm({ ticker: 'DEMA', hue: 'blue', mark: 'globe', detail: files.prefs.fundDetails.DEMA, onSave: async (detail) => { saved.push(detail); } }))),
+  kase('details', h('div', { class: 'card' }, detailsForm({ ticker: 'DEMA', group: 'Core', mark: 'globe', detail: files.prefs.fundDetails.DEMA, onSave: async (detail) => { saved.push(detail); } }))),
   kase('tabs', nav),
 );
 document.documentElement.setAttribute('data-ready', '');

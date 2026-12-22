@@ -99,16 +99,15 @@ test.describe('charts', () => {
     await expect(page.locator('.gauge, .gauge-fill, .gauge-tick, [data-scale]')).toHaveCount(0);
   });
 
-  test('a target bar shows the weight, the target as a line across it, and the gap in dollars', async ({ page }) => {
+  test('a target bar shows the weight, with the target as a line across its middle', async ({ page }) => {
     await open(page);
-    const scale = Math.max(...result.positions.flatMap((p) => [p.weight, p.target])) * 1.1;
     for (const p of result.positions) {
+      const scale = Math.max(p.target * 2, p.weight);   // twice the fund's target, or its weight when that is more (B, 22 Dec 2026)
       const row = page.locator(`[data-row="${p.ticker}"]`), bar = row.locator('.target-bar');
       const [fill] = await along(bar, '.bar-fill', 'right'), [mark] = await along(bar, '.bar-mark', 'middle');
       expect(Math.abs(fill - p.weight / scale * 100)).toBeLessThan(0.6);
       expect(Math.abs(mark - p.target / scale * 100)).toBeLessThan(0.6);
-      const gap = /** @type {number} */ (p.gap_usd);
-      await expect(row.locator('[data-gap]')).toHaveText(`${usd(Math.abs(gap), 0)} ${gap > 0 ? 'under' : 'over'} target`);
+      await expect(row.locator('.fund-weight')).toHaveText(`${p.weight.toFixed(1)}% of ${p.target.toFixed(1)}%`);
       await expect(bar).toHaveAttribute('aria-label', `${p.weight.toFixed(1)}% of the portfolio, against a target of ${p.target.toFixed(1)}.`.replace(/(\d)\.$/, '$1%.'));
     }
   });
@@ -150,10 +149,11 @@ test.describe('charts', () => {
     // a record longer than a month: a smooth line with no dot on each close
     expect(want.dotted).toBe(false);
     await expect(svg.locator('.gain-dot')).toHaveCount(0);
-    // the level line of the money put in stops at the line's end, and is named at its start
+    // the level line of the money put in stops at the line's end, and is named where the line leaves room (B, 22 Dec 2026)
     await expect(svg.locator('.gain-zero')).toHaveAttribute('d', `M0 ${want.zero}H${want.end.x}`);
     await expect(svg.locator('.gain-name')).toHaveText('Put in');
-    await expect(svg.locator('.gain-name')).toHaveAttribute('x', '0');
+    await expect(svg.locator('.gain-name')).toHaveAttribute('x', String(want.label.x));
+    await expect(svg.locator('.gain-name')).toHaveAttribute('y', String(want.label.y));
     expect(await svg.locator('.gain-end:not(.halo)').evaluate((el) => getComputedStyle(el).fill)).toBe(await tokenColor(page, '--loss'));
     // the first and last date under the line, with the ranges between them; the demo's record crosses a year, so
     // both carry theirs
@@ -843,29 +843,30 @@ test.describe('components in the light color scheme', () => {
   });
 });
 
-// Fund tiles (B, 18 Dec 2026, in place of the ticker pills): a rounded square in the fund's own color, lit from above,
+// Fund tiles (B, 18 Dec 2026, in place of the ticker pills): a rounded square in its group's color, lit from above,
 // holding a white mark, with the fund's ticker written beside it.
 test.describe('fund tiles', () => {
   const draw = (/** @type {Locator} */ el) => el.evaluate((node) => {
     const s = getComputedStyle(node), box = node.getBoundingClientRect();
     return { fill: s.backgroundColor, picture: s.backgroundImage, text: s.color, width: box.width, height: box.height, radius: s.borderTopLeftRadius, shadow: s.boxShadow };
   });
-  const funds = /** @type {Record<string, { color: string }>} */ (files.badges.funds);
+  /** Each fund's group, as the plan has it. */
+  const funds = /** @type {Record<string, string>} */ (Object.fromEntries(files.plan.map((/** @type {{ ticker: string, sleeve: string }} */ p) => [p.ticker, p.sleeve.toLowerCase()])));
   const details = /** @type {Record<string, { mark: string }>} */ (files.prefs.fundDetails);
 
-  test('each fund is a tile of its own color holding its own mark, lit from above, with its ticker written beside it; a fund the data gives no color and no mark gets the plain tile', async ({ page }) => {
+  test('each fund is a tile of its group\'s color holding its own mark, lit from above, with its ticker written beside it; a fund in no group and with no mark gets the plain tile', async ({ page }) => {
     await open(page);
     const sheet = page.locator('[data-case="tiles"] .tile-sheet').first();
-    for (const [ticker, b] of Object.entries(funds)) {
+    for (const [ticker, group] of Object.entries(funds)) {
       const el = sheet.locator(`[data-tile="${ticker}"]`);
-      await expect(el).toHaveAttribute('data-hue', b.color);
+      await expect(el).toHaveAttribute('data-group', group);
       await expect(el).toHaveAttribute('data-mark', details[ticker].mark);
       // the tile is a picture beside the fund's written ticker: a screen reader skips it, and it is drawn by the app, not fetched
       await expect(el).toHaveAttribute('aria-hidden', 'true');
       await expect(el.locator('svg.mark-art')).toHaveCount(1);
       await expect(el.locator('img')).toHaveCount(0);
       const drawn = await draw(el);
-      expect(drawn.fill).toBe(await tokenColor(page, `--fund-${b.color}`));
+      expect(drawn.fill).toBe(await tokenColor(page, `--family-${group}`));
       // lit from above: a little white toward its top corner and a little shade toward its foot, the same on every color
       expect(drawn.picture).toBe('linear-gradient(155deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0) 52%, rgba(0, 0, 0, 0.28)), none');   // the light, over the color alone
       expect(drawn.text).toBe('rgb(255, 255, 255)');
@@ -885,15 +886,15 @@ test.describe('fund tiles', () => {
       await expect(name).toHaveText(/** @type {string} */ (files.plan.find((/** @type {{ ticker: string }} */ p) => p.ticker === ticker)?.label));
       expect(await name.evaluate((n) => getComputedStyle(n).color)).toBe(await tokenColor(page, '--text-2'));
     }
-    // no two demo funds share a color or a mark
-    const fills = await sheet.locator('[data-tile]:not([data-hue="plain"])').evaluateAll((all) => all.map((n) => getComputedStyle(n).backgroundColor));
-    expect(new Set(fills).size).toBe(fills.length);
-    const marks = await sheet.locator('[data-tile]:not([data-hue="plain"])').evaluateAll((all) => all.map((n) => n.getAttribute('data-mark')));
+    // a color for each of the three groups, and no two demo funds share a mark
+    const fills = await sheet.locator('[data-tile]:not([data-group="other"])').evaluateAll((all) => all.map((n) => getComputedStyle(n).backgroundColor));
+    expect(new Set(fills).size).toBe(3);
+    const marks = await sheet.locator('[data-tile]:not([data-group="other"])').evaluateAll((all) => all.map((n) => n.getAttribute('data-mark')));
     expect(new Set(marks).size).toBe(marks.length);
 
     // a fund the data does not name: the plain color, and the mark of a fund in none of the three groups
     const plain = sheet.locator('[data-tile="NEWF"]');
-    await expect(plain).toHaveAttribute('data-hue', 'plain');
+    await expect(plain).toHaveAttribute('data-group', 'other');
     await expect(plain).toHaveAttribute('data-mark', PLAIN_MARK);
     await expect(plain.locator('svg.mark-art *')).not.toHaveCount(0);
     expect((await draw(plain)).fill).toBe(await tokenColor(page, '--fund-plain'));
@@ -954,10 +955,10 @@ test.describe('fund tiles', () => {
 
   test('a tile is the same in the light color scheme and on an ink card', async ({ page }) => {
     await open(page);
-    const read = () => page.locator('[data-case="tiles"] .tile-sheet:not(.ink-card):not([data-sizes]):not([data-marks]) [data-tile]:not([data-hue="plain"])').evaluateAll((all) => all.map((n) => { const s = getComputedStyle(n); return [s.backgroundColor, s.backgroundImage, s.color, s.boxShadow].join(' | '); }));
+    const read = () => page.locator('[data-case="tiles"] .tile-sheet:not(.ink-card):not([data-sizes]):not([data-marks]) [data-tile]:not([data-group="other"])').evaluateAll((all) => all.map((n) => { const s = getComputedStyle(n); return [s.backgroundColor, s.backgroundImage, s.color, s.boxShadow].join(' | '); }));
     const onInk = () => page.locator('[data-case="tiles"] [data-on="ink"] [data-tile]').evaluateAll((all) => all.map((n) => { const s = getComputedStyle(n); return [s.backgroundColor, s.backgroundImage, s.color, s.boxShadow].join(' | '); }));
     const dark = await read();
-    expect(dark.length).toBe(Object.keys(files.badges.funds).length);
+    expect(dark.length).toBe(files.plan.length);
     expect(await onInk()).toEqual(dark);
     await open(page, '&scheme=light');
     expect(await read()).toEqual(dark);
@@ -1111,7 +1112,7 @@ test.describe('fund details', () => {
     await expect(form.getByRole('radio', { checked: true })).toHaveAttribute('data-mark-choice', 'globe');
     // each is a target of 44 points or more, drawn as the fund's own tile would be
     for (const b of await marks.all()) { const box = /** @type {{ width: number, height: number }} */ (await b.boundingBox()); expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44); }
-    expect(await marks.first().locator('.tile').evaluate((n) => getComputedStyle(n).backgroundColor)).toBe(await tokenColor(page, '--fund-blue'));
+    expect(await marks.first().locator('.tile').evaluate((n) => getComputedStyle(n).backgroundColor)).toBe(await tokenColor(page, '--family-core'));
     const cost = form.getByLabel('Yearly cost');
     await expect(cost).toHaveValue('0.12');   // the demo's made-up cost
     await expect(cost).toHaveAttribute('inputmode', 'decimal');

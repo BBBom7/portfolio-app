@@ -10,15 +10,15 @@
 import { h } from '../dom.js';
 import { usd, shares, percent, day, dayShort } from '../format.js';
 import { buyingWindow } from '../window.js';
-import { figure } from './figure.js';
+import { figure, explain } from './figure.js';
 import { roll } from './roll.js';
 import { arrow, icon } from './icons.js';
 import { gainChart, VALUE_LINE_DAYS } from './charts.js';
 import { familyRows, familyName, familyVars, mixParts, mixLines } from './families.js';
 import { gapText, gapSide } from './bars.js';
-import { columns } from '../chart.js';
+import { columns, bestAndWorst } from '../chart.js';
 import { priceNow } from '../prices.js';
-import { dayReading } from '../figures.js';
+import { dayReading, feeParts, hiddenDips, bonusMonth } from '../figures.js';
 import { liveTime } from '../live.js';
 import { priceStamp } from './stamp.js';
 import { isTradingDay } from '../../../engine/index.js';
@@ -185,19 +185,54 @@ let drawnColumns = '';
  */
 
 /**
- * What is behind the overall gain: each fund's part, then the totals. The headline opens it, and so does the gain
- * pinned in the top bar.
+ * What the ranked list of funds needs from the app: a fund's tile, and its page.
+ * @typedef {object} RankParts
+ * @property {(ticker: string, size?: number) => Node | null} tile
+ * @property {(ticker: string) => void} onFund  opens a fund's own page
+ */
+
+/**
+ * Every fund from the best to the worst (B, 22 Dec 2026): its tile and ticker with what it is worth, its part as a bar
+ * from one line in the middle, and the part in words. Each opens the fund's own page.
+ * @param {Array<{ ticker: string, value: number, size: number, main: string, tone: string, side: string }>} rows
+ *   `size`: what the bar shows and the rows are ranked by; `main` and `side`: the part in words
+ * @param {string} head  what the list ranks
+ * @param {RankParts} parts
+ * @returns {HTMLElement}
+ */
+function rankList(rows, head, { tile, onFund }) {
+  const far = Math.max(0, ...rows.map((r) => Math.abs(r.size)));
+  return h('div', null,
+    h('p', { class: 'rank-head', text: head }),
+    h('ul', { class: 'rank' }, [...rows].sort((a, b) => b.size - a.size).map((r) => h('li', { 'data-rank': r.ticker }, h('button', { type: 'button', onclick: () => onFund(r.ticker) },
+      tile(r.ticker, 32),
+      h('span', { class: 'rank-name' }, h('b', { 'data-ticker': r.ticker, text: r.ticker }), h('small', { text: `${usd(r.value, 0)} now` })),
+      h('span', { class: 'rank-bar', 'data-way': r.size < 0 ? 'down' : 'up', 'aria-hidden': 'true', vars: { '--w': `${far > 0 ? (Math.abs(r.size) / far * 50).toFixed(2) : 0}%` } }, h('i')),
+      h('span', { class: 'rank-sum' }, h('b', { class: r.tone, text: r.main }), h('small', { text: r.side })))))));
+}
+
+/**
+ * What is behind the overall gain (B, 22 Dec 2026): what the prices made and what the order fees took, then every fund
+ * from the best to the worst. The headline opens it, and so does the gain pinned in the top bar.
  * @param {LiveView} figures
+ * @param {RankParts & { buys: Array<{ ticker: string, fee?: unknown }> }} o
  * @returns {Behind}
  */
-export const overallBehind = (figures) => ({
-  title: 'Gain overall',
-  inputs: [
-    ...figures.funds.filter((f) => f.shares > 0 && f.gain != null).map((f) => /** @type {[string, string]} */ ([`${f.ticker}: ${usd(f.value)} on ${usd(f.invested)} put in`, gainText(f.gain, f.gainPct)])),
-    ['Value', usd(figures.value)], ['Invested, fees included', usd(figures.invested)], ['Gain overall', gainText(figures.gain, figures.gainPct)],
-  ],
-  rule: 'totals',
-});
+export function overallBehind(figures, { buys, ...parts }) {
+  const fees = feeParts(figures, buys);
+  return {
+    title: 'Gain overall', sum: true,
+    inputs: [
+      ...(fees
+        ? /** @type {Array<[string, string, string?]>} */ ([['Price gain', moneyWords(fees.before), tone(fees.before)], [fees.orders === 1 ? 'Fee on 1 order' : `Fees on ${fees.orders} orders`, signedUsd(-fees.fees)]])
+        : /** @type {Array<[string, string, string?]>} */ ([['Value', usd(figures.value)], ['Put in', usd(figures.invested)]])),
+      ['Gain overall', gainText(figures.gain, figures.gainPct), figures.gain == null ? '' : tone(figures.gain)],
+    ],
+    more: rankList(figures.funds.flatMap((f) => (f.shares > 0 && f.gain != null
+      ? [{ ticker: f.ticker, value: f.value, size: f.gain, main: moneyWords(f.gain), tone: tone(f.gain), side: f.gainPct == null ? '' : percentWords(f.gainPct) }] : [])), fees ? 'By fund, after fees' : 'By fund', parts),
+    rule: 'totals',
+  };
+}
 
 /**
  * The overall gain as the top bar pins it: its amount with its sign, and whether it is a gain or a loss. Nothing
@@ -258,24 +293,26 @@ export function todayView({ result, asOf, holidays, now, figures, livePrices = {
 
   // The headline: the overall gain or loss, with its percent and the money put in. With nothing bought there is no
   // gain to say, and the value is the headline.
-  const lead = h('span', { class: 'lead-figure' });
-  const leadFigure = gain != null && figure(lead, () => overallBehind(figures), { id: 'gain-overall', class: 'lead-button', label: `Overall: ${moneyWords(gain)}${figures.gainPct != null ? `, ${percentWords(figures.gainPct)}` : ''}` });
+  const lead = h('span', { class: 'lead-figure' }), overall = () => overallBehind(figures, { buys: prices?.buys ?? [], tile, onFund });
+  const leadFigure = gain != null && figure(lead, overall, { id: 'gain-overall', class: 'lead-button', label: `Overall: ${moneyWords(gain)}${figures.gainPct != null ? `, ${percentWords(figures.gainPct)}` : ''}` });
 
   const move = owned.length > 0 ? figures.move : null, title = move ? dayTitle(figures, today, holidays) : '';
   const movePct = move && move.fromValue > 0 ? move.usd / move.fromValue * 100 : null;
   const moveArrow = h('span', { class: 'arrow-slot' }), moveAmount = h('span', { 'data-day-amount': '' }), movePercent = h('small', { 'data-day-pct': '' });
-  const moveFigure = move && figure([moveArrow, moveAmount, movePercent], () => ({
-    title: `Move ${lower(title)}`,
-    inputs: [
-      ...owned.map((f) => /** @type {[string, string]} */ ([f.ticker, signedUsd(f.move)])),
+  /** What is behind the move: the two values and what was paid in, then every fund by its price's move. */
+  const moveBehind = () => (!move ? overall() : {
+    title: `Move ${lower(title)}`, sum: true,
+    inputs: /** @type {Array<[string, string, string?]>} */ ([
       [figures.day ? 'Value now' : `Value on ${day(move.to)}`, usd(move.toValue)], [`Value on ${day(move.from)}`, usd(move.fromValue)],
-      ['Paid in since then', usd(move.paidIn)], ['Move', signedUsd(move.usd)],
-    ],
+      ['Paid in since then', usd(move.paidIn)], ['Move', moneyWords(move.usd), tone(move.usd)],
+    ]),
     note: figures.day
       ? `The change in value since the ${dayShort(move.from)} close, at the live prices, less what was paid in for purchases since then.`
       : 'The change in value between the two closes, less what was paid in for purchases since the first of them.',
+    more: rankList(funds.map(({ f, day: pct }) => ({ ticker: f.ticker, value: f.value, size: pct ?? 0, main: pct == null ? 'No move yet' : percentWords(pct), tone: pct == null ? '' : tone(pct, noPercent(pct)), side: moneyWords(f.move) })), 'By fund, price move', { tile, onFund }),
     rule: 'moves',
-  }), { id: 'move-day', class: 'pair-figure', label: `${title}: ${moneyWords(move.usd)}${movePct != null ? `, ${percentWords(movePct)}` : ''}` });
+  });
+  const moveFigure = move && figure([moveArrow, moveAmount, movePercent], moveBehind, { id: 'move-day', class: 'pair-figure', label: `${title}: ${moneyWords(move.usd)}${movePct != null ? `, ${percentWords(movePct)}` : ''}` });
 
   const label = h('p', { class: 'lead-label', 'data-stamp': '' });
   const leadPct = h('b', { 'data-gain-pct': '' }), leadRest = h('span'), dayTitleEl = h('dt', { 'data-day-title': '' });
@@ -342,16 +379,22 @@ export function todayView({ result, asOf, holidays, now, figures, livePrices = {
   const dayName = figures.day ? (figures.day === today ? 'Today' : dayShort(figures.day)) : dayShort(figures.last ?? asOf);
   const strip = h('ul', { class: 'cols', 'data-cols': '' }), measure = h('p', { class: 'head-line', 'data-cols-line': '' });
   const picks = /** @type {const} */ ([['overall', 'Overall'], ['day', dayName]]).map(([key, text]) => h('button', { type: 'button', 'data-show': key, text, onclick: () => { choice.shown = key; drawColumns(); } }));
+  // With more funds than fit one screen, the best three and the worst three, and a button that opens them all.
+  const all = h('button', { type: 'button', class: 'quiet-button all-funds', 'data-all-funds': '', 'aria-haspopup': 'dialog', onclick: () => explain(strip.dataset.shown === 'day' ? moveBehind() : overall(), all) });
   function drawColumns() {
     const shown = choice.shown === 'day' && dayRows.length > 0 ? 'day' : overallRows.length > 0 ? 'overall' : 'day';
-    const c = columns((shown === 'day' ? dayRows : overallRows).map((r) => ({ ...r, amount: /** @type {number} */ (shown === 'day' ? r.day : r.overall) })), { room: 80 });
+    const from = shown === 'day' ? dayRows : overallRows, pick = bestAndWorst(from.map((r) => ({ ...r, amount: /** @type {number} */ (shown === 'day' ? r.day : r.overall) })));
+    const c = columns(pick.rows, { room: 80 });
+    strip.toggleAttribute('data-cut', pick.cut);
+    all.hidden = !pick.cut;
+    all.textContent = `All ${from.length} Funds`;
     // small gains keep their cents, so the columns add up to the headline; larger ones are whole dollars
     const cents = Math.max(c.top, c.deep) < 100;
     /** @param {number} n */
     const words = (n) => (shown === 'day' ? percentWords(n) : noMoney(n) ? usd(0) : cents ? signedUsd(n) : `${n < 0 ? MINUS : '+'}${usd(Math.abs(n), 0)}`);
     for (const b of picks) b.setAttribute('aria-pressed', String(b.dataset.show === shown));
     // what the columns measure, said under the heading
-    measure.textContent = shown === 'overall' ? 'Since first bought' : `Price move ${dayName === 'Today' ? 'today' : `on ${dayName}`}`;
+    measure.textContent = pick.cut ? 'Best three, worst three' : shown === 'overall' ? 'Since first bought' : `Price move ${dayName === 'Today' ? 'today' : `on ${dayName}`}`;
     const signature = `${shown} ${c.cols.map((r) => `${r.f.ticker}:${words(r.amount)}`).join(' ')}`;
     strip.toggleAttribute('data-grow', signature !== drawnColumns);
     drawnColumns = signature;
@@ -360,7 +403,7 @@ export function todayView({ result, asOf, holidays, now, figures, livePrices = {
     strip.replaceChildren(...c.cols.map((r) => {
       const amount = h('b', { class: `col-amount ${tone(r.amount, shown === 'day' ? noPercent(r.amount) : noMoney(r.amount))}`, 'data-col-amount': '', text: words(r.amount) });
       const bar = h('i', { class: 'col-bar', vars: { '--h': `${r.height}px` } });
-      return h('li', { 'data-col': r.f.ticker },
+      return h('li', { 'data-col': r.f.ticker, },
         h('button', {
           type: 'button', class: 'col', 'aria-label': `${r.p?.label ?? r.f.ticker}, ${words(r.amount)}`, vars: { '--up': `${c.up}px`, '--down': `${c.down}px` },
           onclick: () => onFund(r.f.ticker),
@@ -376,7 +419,7 @@ export function todayView({ result, asOf, holidays, now, figures, livePrices = {
     h('div', { class: 'head-split' },
       h('div', null, h('h2', { text: 'Gain by fund' }), measure),
       overallRows.length > 0 && dayRows.length > 0 && h('div', { class: 'pick', role: 'group', 'aria-label': 'Gain shown' }, picks)),
-    strip);
+    strip, all);
   if (byFund) drawColumns();
 
   // Rows that open their screens: the open dips, with their funds' tiles, and the family furthest under its target,
@@ -384,11 +427,15 @@ export function todayView({ result, asOf, holidays, now, figures, livePrices = {
   const go = () => h('span', { class: 'go' }, icon('chevron', 20));
   const mix = summary.total > 0 ? familyRows(result, families, asOf).rows : [];
   const furthest = mix.reduce((best, r) => (r.gapUsd != null && (best == null || r.gapUsd > /** @type {number} */ (best.gapUsd)) ? r : best), /** @type {(typeof mix)[number] | null} */ (null));
+  // Dips the used bonus hides (B, 22 Dec 2026): said, so that a fund at a dip level is never passed over in silence.
+  const inDip = result.dips.length > 0 ? result.dips : hiddenDips(result);
   const rows = [
     // with nothing owned a dip suggests no extra, so its row would be one more thing beside the first purchase
-    owned.length > 0 && result.dips.length > 0 && h('a', { class: 'row', href: '#dips', 'data-row': 'dips' },
-      h('span', null, h('b', { text: `${result.dips.length} ${result.dips.length === 1 ? 'dip' : 'dips'} open` }), h('small', { text: list(result.dips.map((x) => x.ticker)) })),
-      h('span', { class: 'row-aside tiles', 'aria-hidden': 'true' }, result.dips.slice(0, 4).map((x) => tile(x.ticker, 30))), go()),
+    owned.length > 0 && inDip.length > 0 && h('a', { class: 'row', href: '#dips', 'data-row': 'dips' },
+      result.dips.length > 0
+        ? h('span', null, h('b', { text: `${inDip.length} ${inDip.length === 1 ? 'dip' : 'dips'} open` }), h('small', { text: list(inDip.map((x) => x.ticker)) }))
+        : h('span', null, h('b', { text: `${inDip.length} ${inDip.length === 1 ? 'fund' : 'funds'} in a dip` }), h('small', { text: `${bonusMonth(action.ym).month} bonus used` })),
+      h('span', { class: 'row-aside tiles', 'aria-hidden': 'true' }, inDip.slice(0, 4).map((x) => tile(x.ticker, 30))), go()),
     furthest && h('a', { class: 'row', href: '#portfolio', 'data-row': 'mix' },
       h('span', null, h('b', { text: 'Portfolio mix' }), h('small', { text: gapSide(furthest.gapUsd) === 'on' ? 'On target' : `${furthest.label} ${lower(gapText(furthest.gapUsd))}` })),
       h('span', { class: 'row-aside mini', 'data-mix-mini': '', 'aria-hidden': 'true' }, mix.filter((r) => r.weight > 0).map((r) => h('i', { 'data-family': familyName(r.key), vars: { ...familyVars(r.key), '--share': r.weight.toFixed(2) } }))), go()),

@@ -179,7 +179,7 @@ test('dark is the default, and each scheme tells the browser which one it is', (
 });
 
 test('the light scheme defines every color token the dark one does, and no other', () => {
-  // the fund colors and a tile's light are the same in both schemes, as the shapes and the type are
+  // the plain tile's color and a tile's light are the same in both schemes, as the shapes and the type are
   assert.deepEqual(Object.keys(light).sort(), Object.keys(dark).filter((n) => !/^--(?:r-|space-|type-|font$|fund-|on-tile$|tile-)/.test(n)).sort());
   // a glass control's rim and shadow, and the lens's rim: each scheme sets its own
   for (const rim of ['--glass-rim', '--lens-rim']) assert.ok(dark[rim] && light[rim] && dark[rim] !== light[rim], rim);
@@ -346,17 +346,17 @@ test('inside the light scheme\'s ink card every color is the dark scheme\'s own,
   for (const r of drawn) assert.match(r.selector, /^\[data-scheme="light"\] /, `app.css: "${r.selector}" applies in the dark scheme too`);
 });
 
-// Families (B, 13 Dec 2026): each sleeve a color of its own, from the fund colors, checked as a set for color vision
-// (blue, emerald, violet), the same in both schemes as a fund's color is. Since draft G (18 Dec 2026) a family is a
+// Families (B, 13 Dec 2026): each sleeve a color of its own, the same in both schemes: blue, teal (emerald until B picked C2
+// on 22 Dec 2026) and violet. A fund's tile is its family's color since then. Since draft G (18 Dec 2026) a family is a
 // dot and its parts of the mix's bars, not a band: the band's shades, tints, inks and chips are gone.
-test('each family has its color in both schemes, each a fund color, and the band\'s shades are gone', () => {
+test('each family has its color, the same in both schemes, and the band\'s shades are gone', () => {
   for (const f of ['core', 'growth', 'theme', 'other']) {
     assert.ok(dark[`--family-${f}`], `--family-${f}, dark`);
     assert.ok(light[`--family-${f}`], `--family-${f}, light`);
   }
-  for (const [f, hue] of [['core', 'blue'], ['growth', 'emerald'], ['theme', 'violet']]) {
-    assert.equal(dark[`--fund-${hue}`], dark[`--family-${f}`], f);
-    assert.equal(light[`--family-${f}`], dark[`--family-${f}`], `--family-${f}`);
+  for (const [f, color] of [['core', '#1C75D6'], ['growth', '#14818B'], ['theme', '#7557C9']]) {
+    assert.equal(dark[`--family-${f}`], color, `--family-${f}, dark`);
+    assert.equal(light[`--family-${f}`], color, `--family-${f}, light`);
   }
   for (const gone of Object.keys({ ...dark, ...light })) assert.doesNotMatch(gone, /^--(?:family-[a-z]+-(?:deep|tint|ink)|on-family|family-(?:track|chip|mark)|chip)$/, gone);
 });

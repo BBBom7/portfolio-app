@@ -126,10 +126,14 @@ test.describe('the moves on Today', () => {
       // behind it: the two values, what was paid in between, and the move, by the rule the weekly summary shares
       await tile.click();
       await expect(dialog(page)).toHaveAccessibleName(`Move on ${last}`);
-      // every row, in order (review M5): each owned fund's part, the two values, what was paid in between, and the move
-      const parts = liveFigures(files, files.buys, {}).funds.filter((f) => f.shares > 0);
-      await expect(dialog(page).locator('dt')).toHaveText([...parts.map((f) => f.ticker), `Value on ${dayWords(day.to)}`, `Value on ${dayWords(day.from)}`, 'Paid in since then', 'Move']);
-      await expect(dialog(page).locator('dd')).toHaveText([...parts.map((f) => signed(f.move)), usd(day.toValue), usd(day.fromValue), usd(day.paidIn), signed(day.usd)]);
+      // every row, in order (review M5): the two values, what was paid in between, and the move
+      await expect(dialog(page).locator('dt')).toHaveText([`Value on ${dayWords(day.to)}`, `Value on ${dayWords(day.from)}`, 'Paid in since then', 'Move']);
+      await expect(dialog(page).locator('dd')).toHaveText([usd(day.toValue), usd(day.fromValue), usd(day.paidIn), signed(day.usd)]);
+      // then each owned fund's part, ranked by its price's move, as the columns are (B, 22 Dec 2026)
+      const change = (/** @type {string} */ t) => { const [prev, now] = files.prices.funds[t].slice(-2); return now[2] / prev[2] - 1; };
+      const parts = liveFigures(files, files.buys, {}).funds.filter((f) => f.shares > 0).sort((a, b) => change(b.ticker) - change(a.ticker));
+      await expect(dialog(page).locator('.rank-name b')).toHaveText(parts.map((f) => f.ticker));
+      await expect(dialog(page).locator('.rank-sum small')).toHaveText(parts.map((f) => signed(f.move)));
       await expect(dialog(page).locator('a.rule-link')).toHaveText('Rule 12: Value moves');
       await close(page);
       // the month's move sits behind the value, one tap away (J2)
@@ -442,9 +446,7 @@ test.describe('the demo', () => {
 });
 
 test.describe('no picture of a fund comes from another site', () => {
-  test('nothing offers official logos, the badges file holds colors alone, and the page\'s policy refuses a picture from any other host', async ({ page, github, seen }) => {
-    // a file as the app wrote it for a day: with a logo key and an issuer's domain. It no longer passes.
-    github.setFile('data/badges.json', { funds: { ...demo.badges.funds, DEMA: { color: 'rose' } } });
+  test('nothing offers official logos, a tile is its group\'s color, and the page\'s policy refuses a picture from any other host', async ({ page, seen }) => {
     await setUp(page);
     for (const name of ['Portfolio', 'Activity', 'Dips', 'Today']) {
       await tab(page, name).click();
@@ -452,7 +454,7 @@ test.describe('no picture of a fund comes from another site', () => {
       await expect(page.locator('img, [data-badge], [data-logo]')).toHaveCount(0);
     }
     await tab(page, 'Portfolio').click();
-    await expect(page.locator('[data-holding="DEMA"] [data-tile]')).toHaveAttribute('data-hue', 'rose');
+    await expect(page.locator('[data-holding="DEMA"] [data-tile]')).toHaveAttribute('data-group', 'core');
     await tab(page, 'Info').click();
     await expect(page.getByRole('switch')).toHaveCount(0);
     await expect(page.locator('[data-view="info"]')).not.toContainText(/logo/i);
@@ -484,15 +486,18 @@ test.describe('no picture of a fund comes from another site', () => {
     expect(seen.answers.filter((a) => a.url.includes('pictures.example'))).toEqual([]);
   });
 
-  test('a badges file that still names a logo key or an issuer\'s domain is refused, and every fund keeps a tile and its ticker', async ({ page, github }) => {
-    github.setFile('data/badges.json', { logos: { key: 'pk_' + 'screenstest0001' }, funds: { ...demo.badges.funds, DEMA: { color: 'blue', domain: 'issuer-a.example' } } });
+  // The colors file (18 Dec 2026) gave each fund a color of its own until B picked a color for each group (22 Dec 2026).
+  test('the colors file a workspace still holds is not asked for, and every tile is its group\'s color', async ({ page, github }) => {
+    github.setFile('data/badges.json', { funds: { DEMA: { color: 'rose' } } });
     await setUp(page);
     await tab(page, 'Portfolio').click();
-    // the file is set aside and said so; the tiles fall back to the plain color, and nothing is asked of anyone
-    await expect(page.locator('[data-holding="DEMA"] [data-ticker]')).toHaveText('DEMA');
-    await expect(page.locator('[data-holding="DEMA"] [data-tile]')).toHaveAttribute('data-hue', 'plain');
-    await expect(page.locator('.notices')).toContainText('badges.json');
-    await expect(page.locator('img')).toHaveCount(0);
+    for (const [ticker, group, color] of [['DEMA', 'core', 'rgb(28, 117, 214)'], ['DEMC', 'growth', 'rgb(20, 129, 139)'], ['DEMF', 'theme', 'rgb(117, 87, 201)']]) {
+      const el = page.locator(`[data-holding="${ticker}"] [data-tile]`);
+      await expect(el).toHaveAttribute('data-group', group);
+      expect(await el.evaluate((n) => getComputedStyle(n).backgroundColor)).toBe(color);
+    }
+    expect(github.log.filter((r) => r.path.includes('badges'))).toEqual([]);
+    await expect(page.locator('.notices li')).toHaveCount(0);
   });
 });
 
@@ -839,11 +844,11 @@ test.describe('the light color scheme', () => {
 
   // Draft G (B, 18 Dec 2026, Q3): a family is a heading with a dot of its color over its funds' cards, in place of the
   // full color bands of 13 Dec 2026; the mix is two bars of the families' colors.
-  test('Portfolio\'s families (draft G): each a heading with its dot, share, target and gap over one white card a fund, the largest first, each with its value, shares at the price, its move, a bar in its family\'s color, its weight and gap', async ({ page }) => {
+  test('Portfolio\'s families (draft G): each a heading with its dot, share, target and gap over one white card a fund, the largest first, each on two lines: its value and gain, a bar in its family\'s color, and its weight against its target', async ({ page }) => {
     await openScreen(page, 'light', 'portfolio');
     const files = demoFiles(BUY_DAY), result = compute(files, files.buys, BUY_DAY).result;
     /** @type {Record<string, string>} */
-    const COLOR = { Core: 'rgb(28, 117, 214)', Growth: 'rgb(2, 133, 106)', Theme: 'rgb(117, 87, 201)' };
+    const COLOR = { Core: 'rgb(28, 117, 214)', Growth: 'rgb(20, 129, 139)', Theme: 'rgb(117, 87, 201)' };
     const blocks = page.locator('[data-view="portfolio"] > section.family-block');
     await expect(blocks).toHaveCount(3);
     // the mix: "Now" and "Target", a part for each family as wide as its share, the families named under them
@@ -876,31 +881,31 @@ test.describe('the light color scheme', () => {
         expect(Math.abs(button.height - outer.height)).toBeLessThanOrEqual(2);
         expect(Math.abs(button.width - outer.width)).toBeLessThanOrEqual(2);
         await expect(card.locator('[data-value]')).toHaveText(usd(p.value));
-        await expect(card.locator('[data-held]')).toHaveText(new RegExp(`^${p.shares} shares at \\$[\\d,.]+$`));
-        // the move, with its arrow and sign, never color alone
-        const move = card.locator('[data-move]');
-        if (/^0\.0%/.test(await move.innerText())) await expect(move.locator('svg')).toHaveCount(0);
-        else {
-          await expect(move.locator('svg')).toHaveCount(1);
-          expect((await style(move)).color).toMatch(/^rgb\((4, 120, 87|185, 28, 28)\)$/);
-        }
+        // the gain, with its sign, never color alone
+        const gain = card.locator('[data-gain]');
+        await expect(gain).toHaveText(`${Number(p.gain) < 0 ? '\u2212' : '+'}${usd(Math.abs(Number(p.gain)))}`);
+        expect((await style(gain)).color).toBe(Number(p.gain) < 0 ? 'rgb(185, 28, 28)' : 'rgb(4, 120, 87)');
+        // one color for a group: its dot, its funds' tiles and their bars
         expect((await style(card.locator('.bar-fill'))).background).toBe(COLOR[key]);
-        await expect(card.locator('.fund-weight')).toHaveText(`${p.weight.toFixed(1)}%Target ${p.target.toFixed(1)}%`);
+        expect((await style(card.locator('[data-tile]'))).background).toBe(COLOR[key]);
+        await expect(card.locator('.fund-weight')).toHaveText(`${p.weight.toFixed(1)}% of ${p.target.toFixed(1)}%`);
+        // two lines
+        expect(outer.height).toBeLessThanOrEqual(76);
       }
     }
-    // the gap: under the target, where the monthly money goes, in the text color; over it, quiet
-    const under = page.locator('[data-holding] [data-gap="under"]').first(), over = page.locator('[data-holding] [data-gap="over"]').first();
+    // a family's gap: under the target, where the monthly money goes, in the text color; over it, quiet
+    const under = page.locator('.family-head [data-gap="under"]').first(), over = page.locator('.family-head [data-gap="over"]').first();
     await expect(under).toHaveText(/^\$[\d,]+ under target$/);
     await expect(over).toHaveText(/^\$[\d,]+ over target$/);
     expect((await style(under)).color).toBe(INK);
     expect((await style(over)).color).toBe('rgb(91, 100, 114)');
-    // a bar the eye can read at arm's length: 8 pixels, with the target line across it
-    expect(await page.locator('[data-holding] .bar-fill').first().evaluate((el) => el.getBoundingClientRect().height)).toBe(8);
-    expect(await page.locator('[data-holding] .bar-mark').first().evaluate((el) => el.getBoundingClientRect().height)).toBe(16);
+    // the bar on a card of two lines: 6 pixels, with the target line across it
+    expect(await page.locator('[data-holding] .bar-fill').first().evaluate((el) => el.getBoundingClientRect().height)).toBe(6);
+    expect(await page.locator('[data-holding] .bar-mark').first().evaluate((el) => el.getBoundingClientRect().height)).toBe(12);
     // the dark scheme: the fund cards dark, a gap under its target in the text color
     await page.evaluate(() => { document.documentElement.dataset.scheme = 'dark'; });
     expect((await style(page.locator('[data-holding]').first())).background).toBe('rgb(15, 19, 27)');
-    expect((await style(page.locator('[data-holding] [data-gap="under"]').first())).color).toBe('rgb(245, 247, 250)');
+    expect((await style(page.locator('.family-head [data-gap="under"]').first())).color).toBe('rgb(245, 247, 250)');
   });
 
   test('once the month is done, the orders sheet shows the next buy (B, 16 Dec 2026): the engine\'s orders for next month\'s amount at today\'s prices, each opening its inputs, and no button', async ({ page }) => {

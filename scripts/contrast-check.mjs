@@ -2,7 +2,7 @@
 // Measures contrast over the design tokens. WCAG AA: 4.5:1 for text, 3:1 for large text and chart marks.
 //
 // Every pair below is a color as it is used: what is drawn, and what it is drawn on. A see-through color is
-// measured as it lands on what is behind it. Each fund color is measured with the white mark its tile holds.
+// measured as it lands on what is behind it. Each tile color is measured with the white mark its tile holds.
 // Edges that carry no meaning alone (a hairline, a control's outline, an empty track) are measured and shown,
 // and are held to no bar.
 //
@@ -232,11 +232,11 @@ export function check() {
       rows.push({ kind: p.bar ? 'pair' : 'edge', scheme: 'ink', fg: p.fg, bg: Array.isArray(p.bg) ? p.bg.join(' under ') : p.bg, what: p.what, ratio, bar: p.bar, pass: p.bar ? ratio >= p.bar : true });
     }
   }
-  // A fund's tile: its white mark on the fund's own color, which is what is under the mark; and, shown with no bar,
+  // A fund's tile: its white mark on its group's color or the plain one, which is what is under the mark; and, shown with no bar,
   // the same white against the tile's lit top corner, where no mark is drawn.
   const mark = over(tokens.dark['--on-tile'], '#000000');
   for (const [name, value] of Object.entries(tokens.dark)) {
-    if (!/^--fund-[a-z]+$/.test(name) || !/^#[0-9A-Fa-f]{6}$/.test(value)) continue;
+    if (!/^--(?:family-(?:core|growth|theme)|fund-plain)$/.test(name) || !/^#[0-9A-Fa-f]{6}$/.test(value)) continue;
     const ratio = contrast(mark, value);
     rows.push({ kind: 'tile', scheme: 'both', fg: '--on-tile', bg: `${name}, ${value}`, what: 'a white mark on a fund\'s tile', ratio, bar: 4.5, pass: ratio >= 4.5 });
     rows.push({ kind: 'edge', scheme: 'both', fg: '--on-tile', bg: `${name} under --tile-lit`, what: 'white against a tile\'s lit top corner: the mark is drawn in the middle', ratio: contrast(mark, over(tokens.dark['--tile-lit'], value)), bar: null, pass: true });

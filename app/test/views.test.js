@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { settle } from '../js/views/sheet.js';
-import { gapText, gapSide, barScale } from '../js/views/bars.js';
+import { gapText, gapSide } from '../js/views/bars.js';
 import { focusAt } from '../js/views/dips.js';
 import { FAMILY, familyName, familyVars, familyRows } from '../js/views/families.js';
 import { noExtraReason, stepsLine } from '../js/views/gauge.js';
@@ -29,11 +29,6 @@ test('a gap is said in whole dollars, under or over the target; within 50 cents 
   assert.equal(gapText(-0.49), 'On target');
   assert.equal(gapText(null), '');
   assert.equal(gapText(Number.NaN), '');
-});
-
-test('the bars in one list share a scale a little past the largest weight or target', () => {
-  assert.ok(Math.abs(barScale([{ weight: 45, target: 40 }, { weight: 5, target: 10 }]) - 49.5) < 1e-9);
-  assert.equal(barScale([]), 0);
 });
 
 test('why a dip suggests no extra: near twice its target, nothing owned yet, or an amount too small', () => {

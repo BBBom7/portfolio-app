@@ -15,15 +15,17 @@ test.describe('prices on screen', () => {
   // a live price's time is shown on the phone's own clock (17 Dec 2026): read as a phone in Muscat would
   test.use({ timezoneId: 'Asia/Muscat' });
 
-  // Draft G (18 Dec 2026): the shares held at the last close, and the close's change from the one before
-  test('every fund card on Portfolio shows its shares at the last close, and its change from the close before', async ({ page }) => {
-    await page.goto('./?demo=1#portfolio');
+  // On each fund's card from draft G (18 Dec 2026) until the cards became two lines (B, 22 Dec 2026): its own page has them
+  test('every fund\'s page shows its shares, the last close, and its change from the close before', async ({ page }) => {
+    await page.goto('./?demo=1');
     const positions = compute(demo, demo.buys, NOW).result.positions;
     for (const p of demo.plan) {
       const rows = funds[p.ticker], last = rows.at(-1), prev = rows.at(-2), held = /** @type {any} */ (positions.find((x) => x.ticker === p.ticker)).shares;
-      const card = page.locator(`[data-holding="${p.ticker}"]`), change = (last[2] / prev[2] - 1) * 100;
-      await expect(card.locator('[data-held]')).toHaveText(held > 0 ? `${shares(held)} ${held === 1 ? 'share' : 'shares'} at ${usd(last[2])}` : usd(last[2]));
-      await expect(card.locator('[data-move]')).toHaveText(`${Math.abs(change) < 0.05 ? '0.0%' : percent(change)} on ${dayShort(last[0])}`);
+      await page.evaluate((t) => { location.hash = `#fund/${t}`; }, p.ticker);
+      const view = page.locator(`[data-view="fund"][data-fund="${p.ticker}"]`), change = (last[2] / prev[2] - 1) * 100;
+      if (held > 0) await expect(view.locator('[data-fact="fund-shares"]')).toHaveText(shares(held));
+      await expect(view.locator('[data-fund-price]')).toHaveText(usd(last[2]));
+      await expect(view.locator('[data-fund-change]')).toContainText(`(${Math.abs(change) < 0.05 ? '0.0%' : percent(change)}) on ${dayShort(last[0])}`);
     }
   });
 
@@ -97,7 +99,7 @@ test.describe('prices on screen', () => {
     }
   });
 
-  test('with live prices set, a fund card shows the live price and the time it traded', async ({ page, github }) => {
+  test('with live prices set, a fund\'s card is worth its shares at the live price, and its page shows that price and its move today', async ({ page, github }) => {
     github.setFile('data/prefs.json', { monthly_usd: null, livePricesUrl: SHEET });
     const first = demo.plan[0].ticker, close = funds[first].at(-1)[2];
     const body = `Ticker,Price,Currency,Updated\n${first},${(close * 1.01).toFixed(2)},USD,2/10/2027 8:55:00`;
@@ -108,11 +110,13 @@ test.describe('prices on screen', () => {
     // the live price counts once it is read, so the value is the live one (17 Dec 2026)
     await setUp(page, undefined, usd(liveFigures(demo, demo.buys, parseLive(body).prices).value, 0));
     await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Portfolio' }).click();
-    // the card's price is the live one, its move today's; when it traded is in the value's label (B, 18 Dec 2026, draft G)
+    // the card's value is at the live price; when it traded is in the value's label (B, 18 Dec 2026, draft G)
     const live = Number((close * 1.01).toFixed(2)), held = /** @type {any} */ (compute(demo, demo.buys, NOW).result.positions.find((x) => x.ticker === first)).shares;
-    await expect(page.locator(`[data-holding="${first}"] [data-held]`)).toHaveText(`${shares(held)} shares at ${usd(live)}`);
-    await expect(page.locator(`[data-holding="${first}"] [data-move]`)).toHaveText(`${percent((live / close - 1) * 100)} today`);
+    await expect(page.locator(`[data-holding="${first}"] [data-value]`)).toHaveText(usd(held * live));
     await expect(page.locator('[data-view="portfolio"] [data-stamp]')).toHaveText('Portfolio value, live at 12:55');   // 08:55 London on the phone's clock
+    await page.locator(`[data-holding="${first}"] .fund-button`).click();
+    await expect(page.locator('[data-fund-price]')).toHaveText(usd(live));
+    await expect(page.locator('[data-fund-change]')).toContainText(`(${percent((live / close - 1) * 100)}) today`);
     void NOW;
   });
 });

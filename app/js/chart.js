@@ -184,7 +184,7 @@ export function gainRanges(days) {
  * @returns {{ whole: boolean, first: number, move: number, points: Array<{ x: number, y: number }>, line: string, dotted: boolean, zero: number, end: { x: number, y: number }, ends: 'gain' | 'loss', label: { x: number, y: number } } | null}
  *   `first`: the place in the series of the close the range starts on; `dotted`: the range has a month of closes or
  *   fewer, so the line is straight from close to close and each close has a dot; `zero`: the level line's height;
- *   `label`: where the level line is named, at its start, on the side the line is not
+ *   `label`: where the level line is named, at its start, on the side the line is not, or wherever the line leaves room
  */
 export function gainLine(series, back, { width, height, top = 14, bottom = 14, right = 18 }) {
   if (series.length === 0) return null;
@@ -206,8 +206,42 @@ export function gainLine(series, back, { width, height, top = 14, bottom = 14, r
     move: (last.value - start.value) - (last.putIn - start.putIn),
     points, line, dotted, zero, end,
     ends: gains[gains.length - 1] < 0 ? 'loss' : 'gain',
-    label: { x: 0, y: gains[far] > 0 ? zero + 13 : zero - 7 },
+    label: levelName(points, zero, { under: gains[far] > 0, end: end.x }),
   };
+}
+
+/** The word over and under the height it stands on. */
+const RISE = 10, FALL = 3;
+/**
+ * A line as points no further apart than the eye can slip a word between.
+ * @param {Array<{ x: number, y: number }>} points
+ */
+const along = (points) => points.flatMap((p, i) => {
+  const q = points[i + 1];
+  if (!q) return [p];
+  const n = Math.max(1, Math.ceil(Math.hypot(q.x - p.x, q.y - p.y) / 2));
+  return Array.from({ length: n }, (_, k) => ({ x: p.x + (q.x - p.x) * k / n, y: p.y + (q.y - p.y) * k / n }));
+});
+/**
+ * How far a point is from a box.
+ * @param {{ left: number, right: number, top: number, bottom: number }} b @param {{ x: number, y: number }} p
+ */
+const off = (b, p) => Math.hypot(Math.max(b.left - p.x, 0, p.x - b.right), Math.max(b.top - p.y, 0, p.y - b.bottom));
+
+/**
+ * Where the level line is named: at its start, on the side the line mostly is not. When the line runs through that
+ * place (B, 22 Dec 2026), on the other side, or further along the level line; when nowhere is clear, at its start.
+ * @param {Array<{ x: number, y: number }>} points
+ * @param {number} zero
+ * @param {{ under: boolean, end: number, word?: number, clear?: number }} o
+ * @returns {{ x: number, y: number }}
+ */
+function levelName(points, zero, { under, end, word = 34, clear = 2.5 }) {
+  const line = along(points), sides = under ? [zero + 13, zero - 7] : [zero - 7, zero + 13];
+  for (let x = 0; x === 0 || x + word <= end; x += 12) for (const y of sides) {
+    if (line.every((p) => off({ left: x, right: x + word, top: y - RISE, bottom: y + FALL }, p) >= clear)) return { x, y };
+  }
+  return { x: 0, y: sides[0] };
 }
 
 /**
@@ -229,6 +263,56 @@ export function columns(rows, { room = 96, label = 22 } = {}) {
     up: tenth((top / span) * room + label), down: deep > 0 ? tenth((deep / span) * room + label) : 0, top, deep,
     cols: ranked.map((r) => ({ ...r, way: /** @type {'up' | 'down'} */ (r.amount < 0 ? 'down' : 'up'), height: tenth((Math.abs(r.amount) / span) * room) })),
   };
+}
+
+/** With more funds than this, the columns show the best three and the worst three. */
+const COLUMNS_MOST = 6;
+
+/**
+ * The rows the columns show (B, 22 Dec 2026): every fund while they fit the screen, and once there are more than six
+ * the best three and the worst three, so the largest loss is never off the edge.
+ *
+ * @template {{ amount: number }} T
+ * @param {T[]} rows
+ * @returns {{ cut: boolean, rows: T[] }} best first; `cut`: some are left out
+ */
+export function bestAndWorst(rows) {
+  const ranked = [...rows].sort((a, b) => b.amount - a.amount), half = COLUMNS_MOST / 2;
+  return ranked.length > COLUMNS_MOST ? { cut: true, rows: [...ranked.slice(0, half), ...ranked.slice(-half)] } : { cut: false, rows: ranked };
+}
+
+/**
+ * Where a mark on a line is named (B, 22 Dec 2026): over it, or under it, or further out, wherever the word first stands
+ * clear of the line, of any level line and of the plates; when nowhere is clear, wherever it is clearest. The place is
+ * the middle of the word and the height it stands on.
+ *
+ * @param {{ x: number, y: number }} mark
+ * @param {{ points: Array<{ x: number, y: number }>, width: number, height: number, levels?: number[], plates?: Array<{ left: number, right: number, top: number, bottom: number }>, word?: number, clear?: number }} o
+ *   `word`: the word's width; `clear`: the room it keeps; it stays 10 points in from the picture's sides, which are its card's
+ * @returns {{ x: number, y: number }}
+ */
+export function labelSpot(mark, { points, width, height, levels = [], plates = [], word = 42, clear = 6 }) {
+  const line = along(points);
+  /** @param {{ x: number, y: number }} spot */
+  const room = (spot) => {
+    const b = { left: spot.x - word / 2, right: spot.x + word / 2, top: spot.y - RISE, bottom: spot.y + FALL };
+    return Math.min(
+      ...line.map((p) => off(b, p)),
+      ...levels.map((y) => Math.max(b.top - y, 0, y - b.bottom)),
+      ...plates.map((p) => Math.hypot(Math.max(p.left - b.right, 0, b.left - p.right), Math.max(p.top - b.bottom, 0, b.top - p.bottom))));
+  };
+  const spots = [], least = word / 2 + 10;
+  for (const away of [0, 14, 28, 42, 56]) for (const side of [0, -1, 1]) for (const y of [mark.y - 13 - away, mark.y + 21 + away]) {
+    if (y - RISE < 0 || y + FALL > height) continue;
+    spots.push({ x: hundredth(clamp(mark.x + side * (word / 2 + 8), least, width - least)), y: hundredth(y) });
+  }
+  let best = spots[0] ?? { x: clamp(mark.x, least, width - least), y: mark.y - 13 }, most = -1;
+  for (const spot of spots) {
+    const r = room(spot);
+    if (r >= clear) return spot;
+    if (r > most) { best = spot; most = r; }
+  }
+  return best;
 }
 
 /**

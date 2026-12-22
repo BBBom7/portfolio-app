@@ -9,10 +9,13 @@
 import { RANGES, rangeRows, rangeStats, rangeReading } from './prices.js';
 import { sessionNote } from './window.js';
 import { isTradingDay } from '../../engine/index.js';
+import { dips as findDips, THRESHOLDS, QUARTER_MULTIPLIER } from '../../engine/dips.js';
 import { localParts } from '../../job/calendar.js';
 import { MARKS } from './marks.js';
 
 /** @import { PriceRow } from './prices.js' */
+/** @import { Result, Dip } from '../../engine/types.js' */
+/** @import { LiveView } from '../../engine/live-value.js' */
 
 const DAY_MS = 86400000;
 /** @param {string} iso YYYY-MM-DD @param {number} days @returns {string} that many calendar days earlier */
@@ -170,3 +173,75 @@ export function detailsInUse(stored, waiting) {
   for (const [ticker, raw] of Object.entries({ ...(stored ?? {}), ...(waiting ?? {}) })) out[ticker] = cleanDetail(raw);
   return out;
 }
+
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/**
+ * The dips rule 7 holds back because the month's one dip bonus is used (B, 22 Dec 2026): funds at a dip level now that
+ * the result leaves out. The screens name them, so that they never say "No dips open" while a fund is at one. Nothing
+ * is suggested for this month: the rule is as it was, and no alert reads this.
+ *
+ * @param {Result} result
+ * @returns {Dip[]} the deepest first, as the rule orders them
+ */
+export function hiddenDips(result) {
+  if (!result.action[0]?.bonus_used) return [];
+  const open = new Set(result.dips.map((d) => d.ticker));
+  return findDips(result.positions, result.action.map((a) => ({ ...a, bonus_used: false })), result.buy_plan).filter((d) => !open.has(d.ticker));
+}
+
+/** How far of the way to its first dip level a fund has come before it counts as close, and how many are named. */
+const CLOSE_FROM = 0.5, CLOSE_MOST = 3;
+
+/**
+ * The funds closest to a dip (B, 22 Dec 2026): those more than half of the way to their first level, over one month or
+ * three, whichever is further along. A fund over its target is left out, as rule 7 leaves it out.
+ *
+ * @param {Result} result
+ * @param {Array<{ ticker: string }>} inDip  the funds already at a dip level
+ * @returns {Array<{ ticker: string, share: number, drop: number, from: number, period: '1 month' | '3 months', month: number | null, quarter: number | null }>}
+ *   `share`: the part of the way fallen, from 0 to 1; `drop`: the change so far; `from`: the drop the first level starts at
+ */
+export function nearestDips(result, inDip) {
+  const taken = new Set(inDip.map((d) => d.ticker));
+  return result.positions.filter((p) => Number(p.price) > 0 && p.status !== 'Above target' && !taken.has(p.ticker)).map((p) => {
+    const first = (THRESHOLDS[p.sleeve] ?? THRESHOLDS.Theme)[0], far = first * QUARTER_MULTIPLIER;
+    const month = -(p.month ?? 0) / first, quarter = -(p.quarter ?? 0) / far, longer = quarter > month;
+    return {
+      ticker: p.ticker, share: Math.max(month, quarter), drop: (longer ? p.quarter : p.month) ?? 0, from: longer ? far : first,
+      period: /** @type {'1 month' | '3 months'} */ (longer ? '3 months' : '1 month'), month: p.month, quarter: p.quarter,
+    };
+  }).filter((x) => x.share > CLOSE_FROM && x.share < 1).sort((a, b) => b.share - a.share).slice(0, CLOSE_MOST);
+}
+
+/**
+ * The month a dip bonus belongs to, the month after it, and the day the next bonus opens.
+ * @param {string} ym YYYY-MM
+ */
+export function bonusMonth(ym) {
+  const y = Number(ym.slice(0, 4)), m = Number(ym.slice(5, 7));
+  return { month: MONTH_NAMES[m - 1], next: MONTH_NAMES[m % 12], opens: m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01` };
+}
+
+/**
+ * What the order fees took of the overall gain (B, 22 Dec 2026): the orders of the funds owned, their fees, and the
+ * gain before them. Nothing when there is no gain to split or no fee was paid.
+ *
+ * @param {Pick<LiveView, 'gain' | 'funds'>} figures
+ * @param {Array<{ ticker: string, fee?: unknown }>} buys
+ * @returns {{ orders: number, fees: number, before: number } | null}
+ */
+export function feeParts(figures, buys) {
+  if (figures.gain == null) return null;
+  const owned = new Set(figures.funds.filter((f) => f.shares > 0).map((f) => f.ticker)), mine = buys.filter((b) => owned.has(b.ticker));
+  const fees = mine.reduce((sum, b) => sum + (Number(b.fee) || 0), 0);
+  return fees > 0 ? { orders: mine.length, fees, before: figures.gain + fees } : null;
+}
+
+/**
+ * The funds the price jobs ask to have looked at: those whose two price sources differ (B, 22 Dec 2026). A corrected
+ * close of a past day needs nothing done, so it is not one, as it stops no alert (rule 11).
+ * @param {{ review?: Array<{ symbol: string, reason?: string }> } | null | undefined} status  data/status.json
+ * @returns {string[]}
+ */
+export const reviewFunds = (status) => [...new Set((status?.review ?? []).filter((r) => r.reason === 'cross-check').map((r) => r.symbol))];

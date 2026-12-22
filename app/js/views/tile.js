@@ -1,28 +1,23 @@
 /**
- * A fund's logo tile (B, 18 Dec 2026, in place of the ticker pill): a rounded square in the fund's own color, lit
- * from above, holding a white mark. The ticker is always written beside or under it, so no mark needs a key. The
- * colors and the marks are generic. Which fund gets which color is a data file (data/badges.json) and which mark is
- * in the owner's fund details, because a fund list is personal.
+ * A fund's logo tile (B, 18 Dec 2026, in place of the ticker pill): a rounded square in its group's color (B, 22 Dec
+ * 2026, in place of a color for each fund), lit from above, holding a white mark. The ticker is always written beside or
+ * under it, so no mark needs a key. The marks are generic; which fund wears which is in the owner's fund details, because
+ * a fund list is personal.
  *
  * @module app/views/tile
  */
 import { h, s } from '../dom.js';
 import { MARKS, markFor } from '../marks.js';
-
-/** The fund colors, by name. Their values are tokens: css/tokens.css. */
-export const HUES = ['blue', 'indigo', 'teal', 'green', 'cyan', 'purple', 'rose', 'amber', 'olive', 'emerald', 'red', 'magenta', 'violet'];
+import { familyName } from './families.js';
 
 /**
- * A fund's color. A fund the file does not name, or one given a color the app cannot draw, gets none: its
- * tile is the plain one.
- *
- * @param {string} ticker
- * @param {{ funds?: Record<string, { color?: string }> } | null | undefined} file  data/badges.json
- * @returns {string | null}
+ * The token a fund's tile is colored by: its group's color, or the plain one for a fund in none of the three groups.
+ * @param {string | null | undefined} group  the fund's sleeve
+ * @returns {string}
  */
-export function hueFor(ticker, file) {
-  const fund = file?.funds && Object.hasOwn(file.funds, ticker) ? file.funds[ticker] : null;
-  return fund?.color && HUES.includes(fund.color) ? fund.color : null;
+export function tileColor(group) {
+  const family = familyName(group ?? '');
+  return family === 'other' ? '--fund-plain' : `--family-${family}`;
 }
 
 /**
@@ -36,9 +31,8 @@ export function markDrawing(name) {
 }
 
 /**
- * What a tile needs to know about the funds: their colors, their chosen marks and their groups.
+ * What a tile needs to know about the funds: their chosen marks and their groups.
  * @typedef {object} TileData
- * @property {Parameters<typeof hueFor>[1]} badges                      data/badges.json
  * @property {Record<string, { mark?: unknown }> | null} [details]      the fund details by ticker
  * @property {Array<{ ticker: string, sleeve?: string }> | null} [plan] for each fund's group
  */
@@ -53,9 +47,8 @@ export function markDrawing(name) {
  * @returns {HTMLElement}
  */
 export function tile(ticker, data, size = 36) {
-  const hue = hueFor(ticker, data.badges) ?? 'plain';
-  const mark = markFor(ticker, data.details, data.plan?.find((p) => p.ticker === ticker)?.sleeve);
-  return h('span', { class: 'tile', 'data-tile': ticker, 'data-hue': hue, 'data-mark': mark, 'aria-hidden': 'true', vars: { '--tile-color': `var(--fund-${hue})`, '--tile-size': `${size}px` } }, markDrawing(mark));
+  const group = data.plan?.find((p) => p.ticker === ticker)?.sleeve, mark = markFor(ticker, data.details, group);
+  return h('span', { class: 'tile', 'data-tile': ticker, 'data-group': familyName(group ?? ''), 'data-mark': mark, 'aria-hidden': 'true', vars: { '--tile-color': `var(${tileColor(group)})`, '--tile-size': `${size}px` } }, markDrawing(mark));
 }
 
 /**

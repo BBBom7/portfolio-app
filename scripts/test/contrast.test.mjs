@@ -1,5 +1,5 @@
 // The contrast check (Phase 4, step 10): WCAG AA, 4.5:1 for text and 3:1 for large text and chart marks, over
-// every text and chart color in both color schemes and over every fund color with the white mark its tile holds.
+// every text and chart color in both color schemes and over every tile color with the white mark its tile holds.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { contrast, over, readTokens, check, PAIRS, EDGES } from '../contrast-check.mjs';
@@ -22,7 +22,7 @@ test('every color token is either checked or named as an edge that carries no me
   const { dark, light } = readTokens();
   const colors = Object.keys(dark).filter((n) => /^#|^rgb\(|^linear-gradient/.test(dark[n]));
   assert.ok(colors.length >= 30, 'the scan found too few colors to be reading the tokens');
-  // the fund colors and the white mark on them are checked color by color: see the last test
+  // the tile colors and the white mark on them are checked color by color: see the last test
   const used = new Set(['--on-tile', ...PAIRS.flatMap((p) => [p.fg, ...(Array.isArray(p.bg) ? p.bg : [p.bg])]), ...EDGES.map((e) => e.fg), ...EDGES.map((e) => e.bg)]);
   for (const name of colors) assert.ok(used.has(name) || /^--fund-[a-z]+$/.test(name) && /^#[0-9A-F]{6}$/.test(dark[name]), `${name} is in the tokens and in no check`);
   for (const name of Object.keys(light)) if (/^#|^rgb\(/.test(light[name])) assert.ok(used.has(name), `${name} (light) is in no check`);
@@ -49,6 +49,6 @@ test('every text and chart pair passes in both color schemes', () => {
 
 test('a white mark keeps 4.5:1 on every fund\'s tile', () => {
   const tiles = check().filter((r) => r.kind === 'tile');
-  assert.equal(tiles.length, 14, 'thirteen colors and the plain one');
+  assert.equal(tiles.length, 4, 'the three groups and the plain one');
   for (const r of tiles) assert.ok(r.pass && r.ratio >= 4.5, `${r.bg}: ${r.ratio.toFixed(2)}`);
 });

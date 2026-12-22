@@ -5,7 +5,7 @@
  * @module app/views/pricechart
  */
 import { h, s, fill } from '../dom.js';
-import { priceLine as priceGeometry, pointAt } from '../chart.js';
+import { priceLine as priceGeometry, pointAt, labelSpot } from '../chart.js';
 import { usd, percent, dayShort } from '../format.js';
 import { readByTouch } from './charts.js';
 import { rangeRows, rangeStats, purchaseMarks } from '../prices.js';
@@ -85,8 +85,18 @@ export function fundChart({ ticker, rows, ranges, range = '3M', buys = [], avera
     if (!g) return;
     const first = shownRows[0], last = /** @type {PriceRow} */ (shownRows.at(-1));
     const marks = purchaseMarks(shownRows, buys, ticker).map((m) => g.points[m.index]), named = marks.at(-1);
-    // The latest purchase is named over its mark; near the right edge, where the plates and the line's end are, beside it.
-    const name = !named ? null : named.x > width - 110 ? { x: named.x - 10, y: named.y + 4, anchor: 'end' } : { x: Math.min(Math.max(named.x, 30), width - 44), y: named.y < 26 ? named.y + 22 : named.y - 12, anchor: 'middle' };
+    high.textContent = `High ${usd(g.high)}`;
+    low.textContent = `Low ${usd(g.low)}`;
+    cost.hidden = !g.average;
+    if (g.average) {
+      cost.textContent = costWords;
+      cost.style.setProperty('--plate-x', `${g.average.x}px`);
+      cost.style.setProperty('--plate-y', `${g.average.y}px`);
+    }
+    // The latest purchase is named beside its mark, wherever the word stands clear of the line, the average cost, the
+    // plates and the dot at the line's end (B, 22 Dec 2026: over the mark alone, the line ran through it).
+    const plates = [high, low, cost].filter((p) => !p.hidden).map((p) => ({ left: p.offsetLeft, right: p.offsetLeft + p.offsetWidth, top: p.offsetTop, bottom: p.offsetTop + p.offsetHeight }));
+    const name = !named ? null : labelSpot(named, { points: g.points, width, height, levels: g.average ? [g.average.y] : [], plates: [...plates, { left: g.end.x - 9, right: g.end.x + 9, top: g.end.y - 9, bottom: g.end.y + 9 }] });
     const at = held === null ? null : g.points[Math.min(held, g.points.length - 1)];
     drawing.setAttribute('viewBox', `0 0 ${width} ${height}`);
     drawing.setAttribute('data-drawn', shown);
@@ -99,18 +109,10 @@ export function fundChart({ ticker, rows, ranges, range = '3M', buys = [], avera
       g.average && s('path', { class: 'gain-zero', 'data-average-cost': '', d: `M0 ${g.average.y}H${width}` }),
       s('path', { class: 'price-stroke', d: g.line }),
       marks.map((m) => s('circle', { class: 'price-mark', 'data-purchase-dot': '', cx: m.x, cy: m.y, r: 4 })),
-      name && s('text', { class: 'gain-name', 'data-bought': '', x: name.x, y: name.y, 'text-anchor': name.anchor, text: 'Bought' }),
+      name && s('text', { class: 'gain-name', 'data-bought': '', x: name.x, y: name.y, 'text-anchor': 'middle', text: 'Bought' }),
       ...(at === null
         ? [s('circle', { class: 'price-end halo', cx: g.end.x, cy: g.end.y, r: 9 }), s('circle', { class: 'price-end', cx: g.end.x, cy: g.end.y, r: 4.5 })]
         : [s('path', { class: 'read-hair', 'data-read-hair': '', d: `M${at.x} 0V${height}` }), s('circle', { class: 'read-dot price-dot', cx: at.x, cy: at.y, r: 5.5 })]));
-    high.textContent = `High ${usd(g.high)}`;
-    low.textContent = `Low ${usd(g.low)}`;
-    cost.hidden = !g.average;
-    if (g.average) {
-      cost.textContent = costWords;
-      cost.style.setProperty('--plate-x', `${g.average.x}px`);
-      cost.style.setProperty('--plate-y', `${g.average.y}px`);
-    }
     for (const c of chips) c.setAttribute('aria-pressed', String(c.dataset.range === shown));
   }
 

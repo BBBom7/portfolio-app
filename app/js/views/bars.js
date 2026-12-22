@@ -28,7 +28,9 @@ export function gapSide(gapUsd) {
 }
 
 /**
- * The weight a full bar stands for: a little more than the largest weight or target in the list.
- * @param {Array<{ weight: number, target: number }>} rows
+ * The weight a full bar stands for (B, 22 Dec 2026): twice the fund's target, or its weight when that is more. The
+ * target's mark is then in the middle, so a bar short of it is under and one past it is over. The same on a fund's card and
+ * on its own page: until then 3.0% filled 8% of one and 80% of the other.
+ * @param {{ weight: number, target: number }} p
  */
-export const barScale = (rows) => Math.max(0, ...rows.flatMap((r) => [r.weight, r.target])) * 1.1;
+export const shareScale = (p) => Math.max(p.target * 2, p.weight);

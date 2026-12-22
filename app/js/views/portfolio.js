@@ -1,7 +1,7 @@
 /**
  * Portfolio (B, 18 Dec 2026, draft G in draft H's look): what is held, against the target. The value and the money
  * put in, with the mix now against the target as two bars of the families' colors; each family as a heading with its
- * share, target and gap, over one card for each of its funds; the S&P 500 as one row; and the projection as a card that
+ * share, target and gap, over a two-line card for each fund held (B, 22 Dec 2026); the S&P 500 as one row; and the projection as a card that
  * opens its own sheet. In the light scheme the value and the mix are the screen's one ink card.
  *
  * @module app/views/portfolio
@@ -11,8 +11,8 @@ import { usd, percent, day, dayShort } from '../format.js';
 import { figure, explain } from './figure.js';
 import { roll } from './roll.js';
 import { icon } from './icons.js';
-import { barScale, gapText } from './bars.js';
-import { familyHead, fundCard, familyRows, mixParts, mixLines } from './families.js';
+import { gapText } from './bars.js';
+import { familyHead, fundCard, waitingCard, familyRows, mixParts, mixLines } from './families.js';
 import { priceNow, seriesGaps } from '../prices.js';
 import { marketLead } from './pricechart.js';
 import { liveTime } from '../live.js';
@@ -116,19 +116,21 @@ export function portfolioView({ result, asOf, figures, tile, onFund, families, p
     h('div', { class: 'lead-slot', 'data-pin-after': '' }, figure(hero, () => valueBehind(figures, stamp), { class: 'lead-button', label: `Portfolio value, ${usd(figures.value, 0)}` })),
     putIn, mix);
 
-  // Each family: its heading, then one card for each of its funds, the largest first.
-  const scale = barScale(result.positions);
-  /** @param {typeof result.positions} list */
-  const cards = (list) => h('ul', { class: 'fund-list' }, [...list].sort((a, b) => b.value - a.value || b.target - a.target).map((p) => {
-    const f = fundNow(p.ticker);
-    return fundCard({
-      p: f ? { ...p, value: f.value, gain: f.gain, gain_pct: f.gainPct } : p, tile: tile(p.ticker, 40), scale, onOpen: () => onFund(p.ticker),
-      now: prices ? priceNow({ rows: prices.funds[p.ticker] ?? [], live: prices.live[p.ticker], after: figures.last }) : null,
-    });
-  }));
+  // Each family: its heading, then one card for each of its funds, the largest first. Once anything is held, the funds
+  // of a family not bought yet share one card (B, 22 Dec 2026); before that each has its own, with its target.
+  /** @param {typeof result.positions} list @param {string} family */
+  const cards = (list, family) => {
+    const ordered = [...list].sort((a, b) => b.value - a.value || b.target - a.target), waiting = ordered.filter((p) => !(p.shares > 0)), shared = owned && waiting.length > 1;
+    return h('ul', { class: 'fund-list' },
+      ordered.filter((p) => !shared || p.shares > 0).map((p) => {
+        const f = fundNow(p.ticker);
+        return fundCard({ p: f ? { ...p, value: f.value, gain: f.gain, gain_pct: f.gainPct } : p, tile: tile(p.ticker, 40), onOpen: () => onFund(p.ticker) });
+      }),
+      shared && waitingCard({ funds: waiting, family, tile, onFund }));
+  };
   const groups = [
-    ...rows.map((r) => h('section', { class: 'family-block', 'aria-label': r.label, 'data-family-block': r.key }, familyHead(r), cards(result.positions.filter((p) => p.sleeve === r.key)))),
-    loose.length > 0 && h('section', { class: 'family-block', 'aria-label': 'Other funds' }, cards(loose)),
+    ...rows.map((r) => h('section', { class: 'family-block', 'aria-label': r.label, 'data-family-block': r.key }, familyHead(r), cards(result.positions.filter((p) => p.sleeve === r.key), r.key))),
+    loose.length > 0 && h('section', { class: 'family-block', 'aria-label': 'Other funds' }, cards(loose, '')),
   ];
 
   // The S&P 500 as one row (draft G), which opens its price sheet.

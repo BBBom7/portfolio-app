@@ -62,11 +62,12 @@
   --card-action: #D3D7DE;   /* "I Bought Some" on a dip's card: light grey with ink lettering (B, 13 Dec 2026) */
   --on-card-action: #05070B;
 
-  /* Families (B, 13 Dec 2026): each sleeve has a color of its own, by its key: Core blue, Growth emerald, Theme
-     violet, from the fund colors and checked as a set for color vision. Since draft G (18 Dec 2026) it is a family's
-     dot, its part of the mix's bars, and its funds' bars. The plain family is for a fund in none of the three sleeves. */
+  /* Families (B, 13 Dec 2026): each sleeve has a color of its own, by its key: Core blue, Growth teal, Theme violet.
+     It is a family's dot, its part of the mix's bars, its funds' bars and, since B picked C2 (22 Dec 2026, in place of
+     thirteen fund colors and an emerald Growth), its funds' tiles, so a color names a group and nothing else. Each keeps
+     a white mark at 4.5:1 or better. The plain family is for a fund in none of the three sleeves. */
   --family-core: #1C75D6;
-  --family-growth: #02856A;
+  --family-growth: #14818B;
   --family-theme: #7557C9;
   --family-other: #8A93A3;
 
@@ -125,25 +126,11 @@
   --space-8: 32px;
   --space-gutter: 20px;
 
-  /* Fund colors, the same in both color schemes, on a light surface and on ink: thirteen, each darker than brass,
-     each keeping a white mark at 4.5:1 or better. A fund's tile is its color, lit from above (B, 18 Dec 2026, in
-     place of the flat ticker pill): a little white toward its top corner, a little shade toward its foot, one lit
-     line along its top and one soft shadow under it. A tile identifies a fund and means nothing else; the ticker is
-     always written beside or under it. The plain color is for a fund the data gives none. */
+  /* A fund's tile, the same in both color schemes: its group's color, lit from above (B, 18 Dec 2026, in place of the
+     flat ticker pill): a little white toward its top corner, a little shade toward its foot, one lit line along its top
+     and one soft shadow under it. The ticker is always written beside or under it, and the mark tells one fund of a
+     group from the next. The plain color is for a fund in none of the three groups. */
   --on-tile: #FFFFFF;
-  --fund-blue: #1C75D6;
-  --fund-indigo: #3955B8;
-  --fund-teal: #088185;
-  --fund-green: #00873C;
-  --fund-cyan: #017EA4;
-  --fund-purple: #8A469E;
-  --fund-rose: #C94467;
-  --fund-amber: #BB5704;
-  --fund-olive: #667A28;
-  --fund-emerald: #02856A;
-  --fund-red: #CD4131;
-  --fund-magenta: #BD4292;
-  --fund-violet: #7557C9;
   --fund-plain: #5B6472;
   --tile-lit: rgb(255 255 255 / 24%);
   --tile-clear: rgb(255 255 255 / 0%);
@@ -216,7 +203,7 @@
   --card-action: #0B0E14;   /* on a white card: ink with white lettering */
   --on-card-action: #FFFFFF;
   --family-core: #1C75D6;
-  --family-growth: #02856A;
+  --family-growth: #14818B;
   --family-theme: #7557C9;
   --family-other: #5B6472;
   --glass: rgb(255 255 255 / 80%);

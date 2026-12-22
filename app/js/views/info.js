@@ -11,6 +11,7 @@ import { openSheet } from './sheet.js';
 import { RULES, ruleLink } from './figure.js';
 import { icon } from './icons.js';
 import { APPEARANCES } from '../appearance.js';
+import { reviewFunds } from '../figures.js';
 
 /**
  * @typedef {object} InfoFacts
@@ -78,7 +79,7 @@ const navRow = (name, open, { value, id, dialog = true } = {}) => h('li', null, 
  */
 export function infoView(f, actions) {
   const s = f.status;
-  const review = (s?.review ?? []).map((r) => r.symbol);
+  const review = reviewFunds(s);
   const current = APPEARANCES.find((a) => a.value === f.appearance) ?? APPEARANCES[0];
 
   /** @param {HTMLElement} opener */

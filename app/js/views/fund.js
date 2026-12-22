@@ -17,11 +17,11 @@ import { figure, explain } from './figure.js';
 import { arrow, icon } from './icons.js';
 import { fundChart } from './pricechart.js';
 import { familyVars } from './families.js';
-import { gapText } from './bars.js';
+import { gapText, shareScale } from './bars.js';
 import { purchaseLines } from './activity.js';
 import { targetBar } from '../chart.js';
 import { priceNow } from '../prices.js';
-import { fundRanges, yearRange, sessionWords, costText } from '../figures.js';
+import { fundRanges, yearRange, sessionWords, costText, hiddenDips, bonusMonth } from '../figures.js';
 import { liveTime } from '../live.js';
 import { EXCHANGE_NAME, CURRENCY } from './tickets.js';
 
@@ -113,15 +113,15 @@ export function fundView({ ticker, result, figures, asOf, prices, plan, tile, de
     priceEl, moveEl,
     lineRows.length > 1 && fundChart({ ticker, rows: lineRows, ranges, range: choice.range, buys: prices.buys, average: owned ? p.avg_price : null, onRead: showPrice, onRange: (range) => { choice.range = range; } }));
 
-  // The dip this fund is on: one row that opens Dips.
-  const dip = result.dips.find((d) => d.ticker === ticker);
-  const dipRow = dip && h('a', { class: 'row', href: '#dips', 'data-row': 'dip' },
-    h('span', null, h('b', { text: dip.level_name }), h('small', { text: dip.no_extra ? 'On Dips' : 'On Dips, with a suggested extra buy' })), h('span', { class: 'go' }, icon('chevron', 20)));
+  // The dip this fund is on: one row that opens Dips. It is said after the month's bonus is used too.
+  const dip = result.dips.find((d) => d.ticker === ticker), waitingDip = dip ? null : hiddenDips(result).find((d) => d.ticker === ticker), anyDip = dip ?? waitingDip;
+  const dipRow = anyDip && h('a', { class: 'row', href: '#dips', 'data-row': 'dip' },
+    h('span', null, h('b', { text: anyDip.level_name }), h('small', { text: !dip ? `On Dips, ${bonusMonth(result.action[0].ym).month} bonus used` : dip.no_extra ? 'On Dips' : 'On Dips, with a suggested extra buy' })), h('span', { class: 'go' }, icon('chevron', 20)));
 
   // The position, for a fund that is held. Its value and gain are at the price now; its share, target and gap stay
   // on the closes, as the orders use them (B, 17 Dec 2026).
   const priceWords = f?.live ? liveAt.toLowerCase() : `close ${dayShort(f?.date ?? asOf)}`;
-  const bar = targetBar({ weight: p.weight, target: p.target }, Math.max(p.weight, p.target) * 1.25);
+  const bar = targetBar({ weight: p.weight, target: p.target }, shareScale(p));
   const bought = mine.map((b) => /** @type {[string, string]} */ ([`${day(b.date)}: ${shares(Number(b.shares))} at ${usd(Number(b.price))}, fee ${usd(Number(b.fee) || 0)}`, usd(cost(b))]));
   /** A row of the position that opens its inputs. @param {string} key @param {string} shown @param {() => Behind} behind @param {string} id */
   const fact = (key, shown, behind, id) => h('div', null, h('dt', { text: key }), h('dd', null, figure(shown, behind, { id, label: `${key}: ${shown}` })));

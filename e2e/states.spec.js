@@ -99,7 +99,9 @@ test.describe('before there is much to show', () => {
     await tab(page, 'Portfolio').click();
     await expect(page.locator('[data-mix="weight"], [data-fact="gain"]')).toHaveCount(0);   // nothing held: no mix now, no money put in
     await expect(page.locator('[data-holding]')).toHaveCount(demo.plan.length);
-    await expect(page.locator('[data-holding]').first()).toContainText('Not bought yet');
+    // each says its target; no fund shares a card before anything is held
+    await expect(page.locator('[data-holding]').first()).toContainText(`Not bought yet, target ${demo.plan[0].target.toFixed(1)}%`);
+    await expect(page.locator('[data-waiting]')).toHaveCount(0);
     await tab(page, 'Activity').click();
     await expect(page.locator('[data-purchase]')).toHaveCount(0);
     await expect(page.locator('[data-month]')).toHaveCount(0);
@@ -126,7 +128,11 @@ test.describe('before there is much to show', () => {
     await expect(page.locator('[data-gain-chart] [data-gain-dates] .gain-day')).toHaveText(['03 Feb', '09 Feb']);
     await expect(page.locator('[data-gain-chart] .chip')).toHaveCount(0);
     await tab(page, 'Portfolio').click();
-    await expect(page.locator('[data-holding="DEMA"]')).toContainText('3 shares');
+    await expect(page.locator('[data-holding="DEMA"] .fund-weight')).toHaveText(`100.0% of ${demo.plan[0].target.toFixed(1)}%`);
+    // the one other fund of its group keeps its own card; the three of the last group share one
+    await expect(page.locator('[data-holding="DEMB"]')).toContainText('Not bought yet');
+    await expect(page.locator('[data-waiting]')).toHaveCount(1);
+    await expect(page.locator('[data-waiting] .tickers')).toHaveText('DEMD, DEME, DEMF');
     await tab(page, 'Activity').click();
     await expect(page.locator('[data-purchase]')).toHaveCount(1);
     await expect(page.locator('[data-fact="month-2027-02"]')).toHaveText('$281.30');

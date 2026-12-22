@@ -38,7 +38,7 @@ import { dipsView } from './views/dips.js';
 import { activityView, purchaseForm } from './views/activity.js';
 import { infoView } from './views/info.js';
 import { ordersView } from './views/tickets.js';
-import { tile, hueFor } from './views/tile.js';
+import { tile } from './views/tile.js';
 import { fundView } from './views/fund.js';
 import { detailsForm } from './views/details.js';
 import { fillBar, watchBar, noticePill, gainCapsule, valueCapsule, backButton, fundCapsule, addButton } from './views/topbar.js';
@@ -157,11 +157,11 @@ export function createApp(root) {
   }
 
   /**
-   * A fund's tile, in the color the data gives the fund, with the mark chosen for it or its group's.
+   * A fund's tile, in its group's color, with the mark chosen for it or its group's.
    * @param {Session} s
    * @returns {(ticker: string, size?: number) => HTMLElement}
    */
-  const tileOf = (s) => (ticker, size) => tile(ticker, { badges: s.files.badges, details: s.details, plan: s.files.plan }, size);
+  const tileOf = (s) => (ticker, size) => tile(ticker, { details: s.details, plan: s.files.plan }, size);
 
   /** Opens a fund's own page, remembering the screen it is opened from. @param {string} ticker */
   function openFund(ticker) {
@@ -183,11 +183,11 @@ export function createApp(root) {
    * @param {HTMLElement} opener
    */
   function openDetails(s, ticker, opener) {
+    const group = (s.files.plan ?? []).find((/** @type {any} */ p) => p.ticker === ticker)?.sleeve;
     const sheet = openSheet({
       title: 'Fund details', opener, id: 'details',
       content: detailsForm({
-        ticker, hue: hueFor(ticker, s.files.badges) ?? 'plain', detail: s.details[ticker] ?? {},
-        mark: markFor(ticker, s.details, (s.files.plan ?? []).find((/** @type {any} */ p) => p.ticker === ticker)?.sleeve),
+        ticker, group, mark: markFor(ticker, s.details, group), detail: s.details[ticker] ?? {},
         onSave: async (detail) => { await saveDetails(ticker, detail); sheet.close(); },
       }),
     });
@@ -372,7 +372,7 @@ export function createApp(root) {
     } else {
       fillBar(bar, {
         left: [
-          pinned && s.figures && gainCapsule(pinned, (opener) => { if (s.figures) explain(overallBehind(s.figures), opener); }),
+          pinned && s.figures && gainCapsule(pinned, (opener) => { if (s.figures) explain(overallBehind(s.figures, { buys: buysOf(s), tile: tileOf(s), onFund: openFund }), opener); }),
           onPortfolio && worth !== null && valueCapsule(worth, (opener) => { if (s.figures) explain(valueBehind(s.figures, priceStamp(s.figures, s.live.prices, now(), s.files.prices?.asOf ?? null).text), opener); }),
         ],
         right: notice && noticePill(notice, (opener) => seeOrders(s, opener)),

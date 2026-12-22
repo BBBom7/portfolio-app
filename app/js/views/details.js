@@ -7,7 +7,7 @@
  */
 import { h } from '../dom.js';
 import { MARKS, MARK_NAMES } from '../marks.js';
-import { markDrawing } from './tile.js';
+import { markDrawing, tileColor } from './tile.js';
 import { readCost, COST_MAX } from '../figures.js';
 
 /** @import { FundDetail } from '../figures.js' */
@@ -17,18 +17,18 @@ import { readCost, COST_MAX } from '../figures.js';
  *
  * @param {object} o
  * @param {string} o.ticker
- * @param {string} o.hue          the fund's color, by name
+ * @param {string | undefined} o.group  the fund's sleeve, whose color its tile takes
  * @param {string} o.mark         the mark the fund wears now: the one chosen, or its group's
  * @param {FundDetail} o.detail   what is stored for the fund
  * @param {(detail: FundDetail) => Promise<void>} o.onSave
  * @returns {HTMLElement}
  */
-export function detailsForm({ ticker, hue, mark, detail, onSave }) {
+export function detailsForm({ ticker, group, mark, detail, onSave }) {
   let chosen = mark;
   const marks = MARK_NAMES.map((name) => h('button', {
     type: 'button', class: 'mark-choice', role: 'radio', 'data-mark-choice': name, 'aria-label': MARKS[name].label, 'aria-checked': String(name === chosen),
     onclick: () => { chosen = name; for (const b of marks) b.setAttribute('aria-checked', String(b.dataset.markChoice === chosen)); },
-  }, h('span', { class: 'tile', 'aria-hidden': 'true', vars: { '--tile-color': `var(--fund-${hue})`, '--tile-size': '44px' } }, markDrawing(name))));
+  }, h('span', { class: 'tile', 'aria-hidden': 'true', vars: { '--tile-color': `var(${tileColor(group)})`, '--tile-size': '44px' } }, markDrawing(name))));
   const cost = /** @type {HTMLInputElement} */ (h('input', { id: 'fund-cost', type: 'text', inputmode: 'decimal', autocomplete: 'off', placeholder: '0.00', value: detail.cost == null ? '' : detail.cost.toFixed(2), 'aria-describedby': 'fund-cost-note' }));
   const alert = h('p', { class: 'alert', role: 'alert' });
   const save = /** @type {HTMLButtonElement} */ (h('button', { type: 'submit', class: 'primary', text: 'Save' }));

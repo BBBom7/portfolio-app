@@ -4,6 +4,7 @@ import { test, expect, setUp, openOrders, unlock, demo, VALUE } from './helpers.
 import { demoFiles } from '../app/js/demo.js';
 import { compute, liveFigures } from '../app/js/model.js';
 import { parseLive } from '../app/js/live.js';
+import { feeParts } from '../app/js/figures.js';
 import { usd, percent, weight } from '../app/js/format.js';
 
 /** @typedef {import('@playwright/test').Page} Page */
@@ -150,13 +151,21 @@ test.describe('live prices', () => {
     await page.locator('[data-fact="move-day"]').click();
     const sheetDialog = page.getByRole('dialog');
     await expect(sheetDialog).toHaveAccessibleName('Move today');
-    for (const f of v.funds.filter((x) => x.shares > 0)) await expect(sheetDialog.locator('.fact', { has: page.locator('dt', { hasText: new RegExp(`^${f.ticker}$`) }) }).locator('dd')).toHaveText(signed(f.move));
+    for (const f of v.funds.filter((x) => x.shares > 0)) await expect(sheetDialog.locator(`[data-rank="${f.ticker}"] .rank-sum small`)).toHaveText(Math.abs(f.move) < 0.005 ? usd(0) : signed(f.move));
+    await expect(sheetDialog.locator('dd').last()).toHaveText(signed(move.usd));
     await sheetDialog.getByRole('button', { name: 'Close' }).click();
-    // behind the headline: each owned fund's value on what was put in, and its gain (the spec's "What B sees", review M3)
+    // behind the headline: what the prices made and the fees took, then each owned fund's value and gain, best first (B, 22 Dec 2026)
     await page.locator('[data-fact="gain-overall"]').click();
     await expect(sheetDialog).toHaveAccessibleName('Gain overall');
-    await expect(sheetDialog.locator('dt')).toHaveText([...owned.map((f) => `${f.ticker}: ${usd(f.value)} on ${usd(f.invested)} put in`), 'Value', 'Invested, fees included', 'Gain overall']);
-    await expect(sheetDialog.locator('dd').first()).toHaveText(`${signed(/** @type {number} */ (owned[0].gain))} (${percent(owned[0].gainPct)})`);
+    const fees = /** @type {NonNullable<ReturnType<typeof feeParts>>} */ (feeParts(v, demo.buys));
+    await expect(sheetDialog.locator('dt')).toHaveText(['Price gain', `Fees on ${fees.orders} orders`, 'Gain overall']);
+    await expect(sheetDialog.locator('dd')).toHaveText([signed(fees.before), signed(-fees.fees), `${signed(/** @type {number} */ (v.gain))} (${percent(v.gainPct)})`]);
+    await expect(sheetDialog.locator('[data-rank]')).toHaveCount(owned.length);
+    for (const f of owned) {
+      const row = sheetDialog.locator(`[data-rank="${f.ticker}"]`);
+      await expect(row.locator('.rank-name small')).toHaveText(`${usd(f.value, 0)} now`);
+      await expect(row.locator('.rank-sum')).toHaveText(`${signed(/** @type {number} */ (f.gain))}${percent(f.gainPct)}`);
+    }
   });
 
   test('before the open, a sheet dated the last close changes nothing: the closes, and the label says so', async ({ page, github }) => {
@@ -301,7 +310,7 @@ test.describe('live prices', () => {
       const card = view.locator(`[data-holding="${f.ticker}"]`);
       await expect(card.locator('[data-value]')).toHaveText(usd(f.value));
       const p = /** @type {any} */ (closes.find((x) => x.ticker === f.ticker));
-      await expect(card.locator('.fund-weight strong')).toHaveText(weight(p.weight));
+      await expect(card.locator('.fund-weight')).toHaveText(`${weight(p.weight)} of ${weight(p.target)}`);
     }
     // a fund's own page: the live price and when it traded, its value at that price, and the stored close it moved from
     const first = /** @type {any} */ (v.funds.find((x) => x.shares > 0));

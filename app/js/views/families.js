@@ -2,22 +2,20 @@
  * Families: the three sleeves, each with a color of its own (B, 13 Dec 2026). On Portfolio (B, 18 Dec 2026, draft G)
  * a family is a heading with a dot in its color, its share, target and gap, over its funds' cards, and the mix is two
  * bars of the families' colors. A family's color follows its sleeve key, never its place or its label, so a renamed
- * sleeve keeps its color. In a fund's card the family's color is its bar; the fund's own color stays in its tile.
+ * sleeve keeps its color. In a fund's card the family's color is its tile and its bar.
  * Today's "Portfolio mix" row names the family furthest under its target from the same rows.
  *
  * @module app/views/families
  */
 import { h } from '../dom.js';
-import { usd, shares, percent, weight, dayShort } from '../format.js';
+import { usd, percent, weight, dayShort } from '../format.js';
 import { targetBar } from '../chart.js';
-import { gapText, gapSide } from './bars.js';
+import { gapText, gapSide, shareScale } from './bars.js';
 import { explain } from './figure.js';
-import { arrow } from './icons.js';
 import { SLEEVES } from '../../../engine/sleeves.js';
 
 /** @import { Behind } from './figure.js' */
 /** @import { Position, Result, SleeveLabel } from '../../../engine/types.js' */
-/** @import { PriceNow } from '../prices.js' */
 
 /** The color of each family, by its sleeve key. A fund whose sleeve is none of these is drawn in the plain color. */
 export const FAMILY = /** @type {Record<string, string>} */ ({ Core: 'core', Growth: 'growth', Theme: 'theme' });
@@ -35,11 +33,11 @@ export function familyVars(key) {
 const opens = (behind) => (/** @type {Event} */ e) => explain(behind(), /** @type {HTMLElement} */ (e.currentTarget));
 
 /**
- * A weight against its target as a bar, the target a line across it.
- * @param {number} w @param {number} target @param {number} scale
+ * A weight against its target as a bar, the target a line across it, on the scale every share is drawn to.
+ * @param {number} w @param {number} target
  */
-function bar(w, target, scale) {
-  const b = targetBar({ weight: w, target }, scale);
+function bar(w, target) {
+  const b = targetBar({ weight: w, target }, shareScale({ weight: w, target }));
   return h('span', { class: 'target-bar', role: 'img', 'aria-label': `${weight(w)} of the portfolio, against a target of ${weight(target)}.`, vars: { '--fill': `${b.fill}%`, '--mark': `${b.mark}%` } },
     h('span', { class: 'bar-track' }), h('span', { class: 'bar-fill' }), h('span', { class: 'bar-mark' }));
 }
@@ -96,39 +94,69 @@ export function familyHead(r) {
     gap && h('span', { class: 'family-gap', 'data-gap': gapSide(r.gapUsd), text: gap }));
 }
 
-/** A move in percent with its sign, and whether it is a gain, a loss or neither (one that shows as 0.0%). @param {number} n */
-const moveTone = (n) => (Math.abs(n) < 0.05 ? '' : n < 0 ? 'loss' : 'gain');
+const MINUS = '\u2212';
+/** A share against its target, in words. @param {{ weight: number, target: number }} p */
+const shareWords = (p) => (p.target > 0 ? `${weight(p.weight)} of ${weight(p.target)}` : `${weight(p.weight)}, no target`);
+/** The gap on the right of a card: its dollars over which side of the target it is on. @param {number | null | undefined} gapUsd */
+function gapSideLines(gapUsd) {
+  const side = gapSide(gapUsd);
+  if (side === null) return null;
+  return h('span', { class: 'fund-side', 'data-gap': side }, side === 'on' ? h('small', { text: 'On target' }) : [h('strong', { text: usd(Math.abs(Number(gapUsd)), 0) }), h('small', { text: `${side} target` })]);
+}
 
 /**
- * One fund on Portfolio (B, 18 Dec 2026, draft G): its tile, ticker and name, and what it is worth; its shares at the
- * price now, and the price's move; a bar in its family's color with its target as a mark across it; its share of the
- * portfolio against its target, and its gap. A fund not bought yet says so, with its price, its target and its gap,
- * and no bar. The card opens the fund's own page.
+ * One fund on Portfolio, on two lines (B, 22 Dec 2026): its tile; its ticker and name over its share as a bar against
+ * the target; its value over its gain. A fund not bought yet says so, with its target and its gap, and no bar. The card
+ * opens the fund's own page, which has its shares, its price and its gap.
  * @param {object} o
  * @param {Position} o.p
  * @param {Node | null} o.tile
- * @param {number} o.scale  the weight a full bar stands for, the same for every fund
  * @param {() => void} o.onOpen  opens the fund's own page
- * @param {PriceNow | null} [o.now]  the fund's price now and its move: live while it counts, else the last close
  * @returns {HTMLElement}
  */
-export function fundCard({ p, tile, scale, onOpen, now = null }) {
-  const gap = gapText(p.gap_usd), owned = p.shares > 0;
-  const price = now?.price ?? p.price;
-  const held = owned ? `${shares(p.shares)} ${p.shares === 1 ? 'share' : 'shares'} at ${usd(price)}` : usd(price);
-  const move = now?.change ?? null, over = now ? (now.source === 'live' ? 'today' : `on ${dayShort(now.date)}`) : '';
+export function fundCard({ p, tile, onOpen }) {
+  const owned = p.shares > 0, gain = p.gain ?? null, none = gain == null || Math.abs(gain) < 0.005;
   return h('li', { class: 'fund-card', 'data-row': p.ticker, 'data-holding': p.ticker, 'data-family': familyName(p.sleeve), 'data-owned': owned ? '' : null, vars: familyVars(p.sleeve) },
-    h('button', { type: 'button', class: 'fund-button', onclick: () => onOpen() },
-      h('span', { class: 'fund-top' }, tile,
+    h('button', { type: 'button', class: 'fund-button', onclick: () => onOpen() }, tile,
+      h('span', { class: 'fund-lines' },
         h('span', { class: 'fund-names' }, h('strong', { class: 'ticker', 'data-ticker': p.ticker, text: p.ticker }), p.label ? h('span', { class: 'fund-label', text: p.label }) : null),
-        owned ? h('strong', { class: 'fund-value', 'data-value': '', text: usd(p.value) }) : h('span', { class: 'fund-value quiet', 'data-extra': '', text: 'Not bought yet' })),
-      h('span', { class: 'fund-held', 'data-price': '' },
-        h('span', { 'data-held': '', text: held }),
-        move != null && h('span', { class: `fund-move ${moveTone(move)}`.trim(), 'data-move': '' }, moveTone(move) && arrow(move < 0 ? 'down' : 'up'), `${Math.abs(move) < 0.05 ? '0.0%' : percent(move)} ${over}`)),
-      owned && bar(p.weight, p.target, scale),
-      h('span', { class: 'fund-foot' },
-        h('span', { class: 'fund-weight' }, owned && h('strong', { text: weight(p.weight) }), h('small', { text: `Target ${weight(p.target)}` })),
-        gap && h('span', { class: 'fund-gap', 'data-gap': gapSide(p.gap_usd), text: gap }))));
+        owned
+          ? h('span', { class: 'fund-share' }, bar(p.weight, p.target), h('small', { class: 'fund-weight', text: shareWords(p) }))
+          : h('small', { 'data-extra': '', text: `Not bought yet, target ${weight(p.target)}` })),
+      owned
+        ? h('span', { class: 'fund-side' }, h('strong', { 'data-value': '', text: usd(p.value) }), gain != null && h('small', { class: none ? null : gain < 0 ? 'loss' : 'gain', 'data-gain': '', text: none ? usd(0) : `${gain < 0 ? MINUS : '+'}${usd(Math.abs(gain))}` }))
+        : gapSideLines(p.gap_usd)));
+}
+
+/**
+ * The funds of a family not bought yet, as one card (B, 22 Dec 2026): their tiles and tickers, and how far under their
+ * targets they are together. It opens the list of them, each opening its own page.
+ * @param {object} o
+ * @param {Position[]} o.funds
+ * @param {string} o.family  a sleeve key
+ * @param {(ticker: string, size?: number) => Node | null} o.tile
+ * @param {(ticker: string) => void} o.onFund  opens a fund's own page
+ * @returns {HTMLElement}
+ */
+export function waitingCard({ funds, family, tile, onFund }) {
+  const under = funds.reduce((sum, p) => sum + Math.max(0, p.gap_usd ?? 0), 0), names = funds.map((p) => p.ticker).join(', ');
+  return h('li', { class: 'fund-card', 'data-waiting': '', 'data-family': familyName(family) },
+    h('button', {
+      type: 'button', class: 'fund-button shared', 'aria-haspopup': 'dialog',
+      onclick: (/** @type {Event} */ e) => explain({
+        title: 'Not bought yet', inputs: [],
+        more: h('ul', { class: 'fund-list on-sheet' }, funds.map((p) => h('li', { class: 'fund-card', 'data-waiting-fund': p.ticker },
+          h('button', { type: 'button', class: 'fund-button', onclick: () => onFund(p.ticker) }, tile(p.ticker, 40),
+            h('span', { class: 'fund-lines' },
+              h('span', { class: 'fund-names' }, h('strong', { class: 'ticker', 'data-ticker': p.ticker, text: p.ticker }), p.label ? h('span', { class: 'fund-label', text: p.label }) : null),
+              h('small', { text: `Target ${weight(p.target)}` })),
+            gapSideLines(p.gap_usd))))),
+        rule: 'funds',
+      }, /** @type {HTMLElement} */ (e.currentTarget)),
+    },
+    h('span', { class: 'row-aside tiles', 'aria-hidden': 'true' }, funds.slice(0, 3).map((p) => tile(p.ticker, 34))),
+    h('span', { class: 'fund-lines' }, h('strong', { class: 'ticker', text: 'Not bought yet' }), h('small', { class: 'tickers', text: names })),
+    gapSideLines(under)));
 }
 
 /**

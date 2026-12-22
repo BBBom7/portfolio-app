@@ -504,7 +504,7 @@ test.describe('what leaves the phone, and what stays readable on it', () => {
     github.setFile('data/plan.json', demo.plan.map((/** @type {any} */ p) => ({ ...p, label: `Marker ${p.ticker} Zeta` })));
     github.setFile('data/settings.json', { ...demo.settings, monthly_usd: 7654321 });
     github.setFile('data/buys.json', [...demo.buys, { id: 'uniquemarkerid000001', date: '2027-02-09', ticker: 'DEMA', shares: 31337, price: 9876.54321, fee: 2, how: 'manual' }]);
-    github.setFile('data/badges.json', { funds: { ...demo.badges.funds, ZQ9MARKER: { color: 'rose' } } });
+    github.setFile('data/prefs.json', { ...demo.prefs, fundDetails: { ...demo.prefs.fundDetails, ZQ9MARKER: { mark: 'globe' } } });
     await page.goto('./');
     await choosePassphrase(page);
     await enterToken(page, token);
@@ -519,7 +519,7 @@ test.describe('what leaves the phone, and what stays readable on it', () => {
     const boxes = dump.databases.find((/** @type {any} */ d) => d.db === 'capitalos' && d.store === 'boxes');
     const meta = dump.databases.find((/** @type {any} */ d) => d.db === 'capitalos' && d.store === 'meta');
     expect(dump.databases).toHaveLength(2);
-    expect(boxes.entries.map((/** @type {any} */ e) => e[0]).sort()).toEqual(['check', 'file:alerts', 'file:badges', 'file:buys', 'file:holdings', 'file:plan', 'file:prefs', 'file:prices', 'file:push', 'file:settings', 'file:sleeves', 'file:status', 'queue', 'sync', 'token'].sort());
+    expect(boxes.entries.map((/** @type {any} */ e) => e[0]).sort()).toEqual(['check', 'file:alerts', 'file:buys', 'file:holdings', 'file:plan', 'file:prefs', 'file:prices', 'file:push', 'file:settings', 'file:sleeves', 'file:status', 'queue', 'sync', 'token'].sort());
     for (const [, value] of boxes.entries) expect(Object.keys(JSON.parse(value)).sort()).toEqual(['data', 'iv']);
     expect(meta.entries.map((/** @type {any} */ e) => e[0])).toEqual(['unlock']);
     expect(Object.keys(JSON.parse(meta.entries[0][1])).sort()).toEqual(['createdAt', 'iterations', 'method', 'salt']);
@@ -533,7 +533,7 @@ test.describe('what leaves the phone, and what stays readable on it', () => {
     for (const mark of marks.slice(0, 10)) expect(everything, `"${mark}" is readable`).not.toContain(mark);
     // the demo's own words are in the app's code, which the cache holds; they must not be in the stored data
     const stored = JSON.stringify(dump.databases) + dump.local + dump.session;
-    for (const mark of [...marks, 'DEMA', '"ticker"', 'monthly_usd', 'portfolio-data', 'asOf', 'ZQ9MARKER', '"color"', '"funds"']) expect(stored, `"${mark}" is readable in the offline copy`).not.toContain(mark);
+    for (const mark of [...marks, 'DEMA', '"ticker"', 'monthly_usd', 'portfolio-data', 'asOf', 'ZQ9MARKER', '"mark"', '"funds"']) expect(stored, `"${mark}" is readable in the offline copy`).not.toContain(mark);
   });
 
   test('the published engine files are identical to engine/ at the commit the site was made from', async ({ request }) => {

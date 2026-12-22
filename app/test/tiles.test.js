@@ -1,64 +1,33 @@
-// Fund tiles (B, 18 Dec 2026, in place of the ticker pills): a fund is shown as a tile in its own color holding a
-// white mark, with its ticker written beside it. The colors and the marks are generic; which fund gets which is the
-// owner's data. No picture of a fund is ever asked of another site. Made-up funds throughout.
+// Fund tiles (B, 18 Dec 2026, in place of the ticker pills): a fund is shown as a tile in its group's color (22 Dec 2026)
+// holding a white mark, with its ticker written beside it. The marks are generic; which fund gets which is the owner's
+// data. No picture of a fund is ever asked of another site. Made-up funds throughout.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
-import { HUES, hueFor } from '../js/views/tile.js';
+import { tileColor } from '../js/views/tile.js';
+import { FILES } from '../js/sync.js';
 import { MARKS, MARK_NAMES, GROUP_MARK, PLAIN_MARK, markFor } from '../js/marks.js';
 import { checkFile, SCHEMAS } from '../js/schemas.js';
 import { demoFiles } from '../js/demo.js';
 
-const FILE = { funds: { AAA: { color: 'blue' }, BBB: { color: 'red' } } };
-
-test('a fund gets the color its data file gives it', () => {
-  assert.equal(hueFor('AAA', FILE), 'blue');
-  assert.equal(hueFor('BBB', FILE), 'red');
+// C2 (B, 22 Dec 2026): a tile takes its group's color, so Today, Dips and Portfolio name a group the same way. The thirteen
+// fund colors of 18 Dec 2026 and the file that gave them out are not read any more.
+test('a tile is its group\'s color, by the group\'s key; a fund in none of the three groups gets the plain one', () => {
+  assert.equal(tileColor('Core'), '--family-core');
+  assert.equal(tileColor('Growth'), '--family-growth');
+  assert.equal(tileColor('Theme'), '--family-theme');
+  for (const stray of [undefined, null, '', 'theme', 'toString']) assert.equal(tileColor(stray), '--fund-plain', String(stray));
 });
 
-test('a fund the file does not name, no file at all, or a color the app does not know gets the plain tile', () => {
-  assert.equal(hueFor('ZZTOP', FILE), null);
-  assert.equal(hueFor('AAA', null), null);
-  assert.equal(hueFor('AAA', undefined), null);
-  assert.equal(hueFor('AAA', { funds: { AAA: { color: 'plaid' } } }), null);
-  assert.equal(hueFor('toString', FILE), null);
+test('the app asks for no colors file, and the demo carries none', () => {
+  assert.ok(!FILES.some((f) => f.name === 'badges'));
+  assert.ok(!Object.hasOwn(SCHEMAS, 'badges'));
+  assert.ok(!Object.hasOwn(demoFiles('2027-02-02T09:00:00Z'), 'badges'));
 });
 
-test('the schema allows exactly the colors the app can draw', () => {
-  const fund = /** @type {any} */ (SCHEMAS.badges).properties.funds.additionalProperties.properties;
-  assert.deepEqual(Object.keys(fund), ['color']);
-  assert.deepEqual([...fund.color.enum].sort(), [...HUES].sort());
-  assert.equal(HUES.length, 13);
-});
-
-test('the colors file: funds by ticker, each with a known color, and nothing else', () => {
-  assert.doesNotThrow(() => checkFile('badges', FILE, 'badges.json'));
-  assert.doesNotThrow(() => checkFile('badges', { funds: {} }, 'badges.json'));
-  const KEY = 'pk_' + 'madeupkey0001';
-  const bad = [
-    {}, [], { funds: [] },
-    { funds: { AAA: {} } },                                             // no color
-    { funds: { AAA: { color: '#1C75D6' } } },                           // a color is a name from the list, never a value
-    { funds: { AAA: { color: 'blue', note: 'x' } } },
-    { funds: { 'not a ticker': { color: 'blue' } } },
-    // a fund's mark is not kept here: it is in the owner's fund details, with the phone's settings
-    { funds: { AAA: { color: 'blue', glyph: 'globe' } } },
-    { funds: { AAA: { color: 'blue', mark: 'globe' } } },
-    { funds: { AAA: { color: 'blue', text: 'AB' } } },
-    { funds: { AAA: { color: 'blue', domain: 'issuer.example' } } },
-    { logos: { key: KEY }, funds: {} },
-    { funds: {}, more: 1 },
-  ];
-  for (const file of bad) assert.throws(() => checkFile('badges', file, 'badges.json'), /badges\.json/, JSON.stringify(file));
-});
-
-test('the demo gives each of its funds a color and a mark of its own, and its files pass their schemas', () => {
+test('the demo gives each of its funds a mark of its own, and its settings pass their schema', () => {
   const demo = demoFiles('2027-02-02T09:00:00Z');
-  assert.doesNotThrow(() => checkFile('badges', demo.badges, 'badges.json'));
   assert.doesNotThrow(() => checkFile('prefs', demo.prefs, 'prefs.json'));
-  const hues = demo.plan.map((/** @type {{ ticker: string }} */ p) => hueFor(p.ticker, demo.badges));
-  assert.ok(hues.every((/** @type {string | null} */ x) => x !== null));
-  assert.equal(new Set(hues).size, hues.length);
   // the first six marks, one a fund
   const marks = demo.plan.map((/** @type {{ ticker: string, sleeve: string }} */ p) => markFor(p.ticker, demo.prefs.fundDetails, p.sleeve));
   assert.deepEqual(marks, MARK_NAMES.slice(0, 6));
@@ -101,7 +70,7 @@ test('a fund wears the mark chosen for it; with none chosen, or one the app cann
   assert.deepEqual(Object.keys(GROUP_MARK), ['Core', 'Growth', 'Theme']);
 });
 
-// Contrast and lightness, read from the tokens. WCAG AA for the white mark: 4.5:1 on every fund color.
+// Contrast and lightness, read from the tokens. WCAG AA for the white mark: 4.5:1 on every tile color.
 const css = readFileSync(new URL('../css/tokens.css', import.meta.url), 'utf8');
 /** @param {string} hex */
 const luminance = (hex) => {
@@ -109,19 +78,21 @@ const luminance = (hex) => {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 };
 
-test('every fund color is a token: one color, darker than brass, a white mark at 4.5:1 on it', () => {
+test('every tile color is a token: one color, the same in both schemes, darker than brass, a white mark at 4.5:1 on it', () => {
   const brass = luminance(/** @type {RegExpExecArray} */ (/--accent: (#[0-9A-F]{6});/.exec(css))[1]);
   assert.match(css, /--on-tile: #FFFFFF;/);
-  for (const hue of [...HUES, 'plain']) {
-    const m = new RegExp(`--fund-${hue}: (#[0-9A-F]{6});`).exec(css);
-    assert.ok(m, `no color for ${hue}`);
-    const l = luminance(m[1]);
-    assert.ok(1.05 / (l + 0.05) >= 4.5, `${hue} ${m[1]}: white on it is ${(1.05 / (l + 0.05)).toFixed(2)}:1`);
-    assert.ok(l < brass, `${hue} ${m[1]} is not darker than brass`);
-    // one lightness: every color sits in one narrow band
-    if (hue !== 'plain') assert.ok(l > 0.1 && l < 0.19, `${hue} ${m[1]} is out of the band`);
+  for (const name of ['--family-core', '--family-growth', '--family-theme', '--fund-plain']) {
+    const all = [...css.matchAll(new RegExp(`${name}: (#[0-9A-F]{6});`, 'g'))].map((m) => m[1]);
+    assert.equal(all.length, name === '--fund-plain' ? 1 : 2, `${name}: once for each scheme, and the plain one once`);
+    assert.equal(new Set(all).size, 1, `${name} differs between the schemes`);
+    const l = luminance(all[0]);
+    assert.ok(1.05 / (l + 0.05) >= 4.5, `${name} ${all[0]}: white on it is ${(1.05 / (l + 0.05)).toFixed(2)}:1`);
+    assert.ok(l < brass, `${name} ${all[0]} is not darker than brass`);
+    // one lightness: the three groups sit in one narrow band
+    if (name !== '--fund-plain') assert.ok(l > 0.1 && l < 0.19, `${name} ${all[0]} is out of the band`);
   }
-  assert.equal((css.match(/--fund-[a-z]+: #[0-9A-F]{6};/g) ?? []).length, HUES.length + 1, 'one for each color, and the plain one');
+  // no color of a fund's own is left
+  assert.deepEqual(css.match(/--fund-[a-z]+(?=: )/g), ['--fund-plain']);
   // the pill and its tokens are gone
   assert.doesNotMatch(css, /--pill-|--on-pill|--badge-|--logo-tile|--on-badge/);
 });
