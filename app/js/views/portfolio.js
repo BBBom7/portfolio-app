@@ -2,7 +2,7 @@
  * Portfolio (B, 18 Dec 2026, draft G in draft H's look): what is held, against the target. The value and the money
  * put in, with the mix now against the target as two bars of the families' colors; each family as a heading with its
  * share, target and gap, over a two-line card for each fund held (B, 22 Dec 2026); the S&P 500 as one row; and the projection as a card that
- * opens its own sheet. In the light scheme the value and the mix are the screen's one ink card.
+ * opens the planner. In the light scheme the value and the mix are the screen's one ink card.
  *
  * @module app/views/portfolio
  */
@@ -76,9 +76,10 @@ export const pinnedValue = (figures) => (figures && figures.funds.some((f) => f.
  * @param {(ticker: string) => void} o.onFund  opens a fund's own page
  * @param {SleeveLabel[] | null} [o.families]  the sleeves' keys and labels, in the order the result gives them
  * @param {PriceData | null} [o.prices]  for each fund's price now, and the S&P 500's row and sheet
+ * @param {() => void} o.onPlanner  opens the planner, from the projection's card
  * @returns {HTMLElement}
  */
-export function portfolioView({ result, asOf, figures, tile, onFund, families, prices = null }) {
+export function portfolioView({ result, asOf, figures, tile, onFund, families, prices = null, onPlanner }) {
   if (!result || !figures) return h('section', { 'data-view': 'portfolio' }, h('h2', { class: 'screen-title', text: 'Portfolio' }), h('p', { text: 'The data has not been loaded on this phone yet.' }));
   const series = figures.series, owned = figures.funds.some((f) => f.shares > 0);
   const clock = prices?.now ?? Date.now();
@@ -148,5 +149,5 @@ export function portfolioView({ result, asOf, figures, tile, onFund, families, p
       rule: 'mood',
     }), { class: 'row market-row', label: `S&P 500, ${usd(spxNow.price)}` }));
 
-  return h('section', { 'data-view': 'portfolio' }, valueCard, groups, spx, projectionCard(result));
+  return h('section', { 'data-view': 'portfolio' }, valueCard, groups, spx, projectionCard(result, onPlanner));
 }

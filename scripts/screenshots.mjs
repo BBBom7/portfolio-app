@@ -90,23 +90,21 @@ const DEMO = [
   { name: 'fund-day-held', view: 'fund', sheet: true, before: async (page) => { await scrollTo(page, 0); await hold(page, 'price', 0.33); } },
   { name: 'fund-details', view: 'fund', sheet: true, before: async (page) => { await hold(page, 'price', null); await page.locator('[data-row="details"]').click(); await page.getByRole('dialog').waitFor(); } },
   { name: 'fund-on-dips', hash: '#fund/DEMC', view: 'fund' },
-  // Portfolio (12c): its top, the value pinned in the bar after a scroll, and the projection's sheet: as it opens, with a
-  // year chosen on its picture, and with other options and its facts
+  // Portfolio (12c): its top, and the value pinned in the bar after a scroll
   { name: 'portfolio', hash: '#portfolio', view: 'portfolio' },
   { name: 'portfolio-scrolled', view: 'portfolio', sheet: true, before: async (page) => { await scrollTo(page, 420); await page.locator('.topbar[data-pinned]').waitFor(); } },
-  { name: 'projection', view: 'portfolio', sheet: true, before: async (page) => { await scrollTo(page, 0); await page.locator('[data-proj-card]').click(); await page.getByRole('dialog').waitFor(); await page.waitForTimeout(350); } },
-  { name: 'projection-year', view: 'portfolio', sheet: true, before: async (page) => {
-    const box = /** @type {{ x: number, y: number, width: number, height: number }} */ (await page.locator('[data-proj-plot]').boundingBox());
-    await page.mouse.click(box.x + box.width * 0.4, box.y + box.height / 2);
-  } },
-  { name: 'projection-options', view: 'portfolio', sheet: true, before: async (page) => {
-    for (const sel of ['[data-proj-years="30"]', '[data-proj-more]', '[data-proj-more]', '[data-proj-step="3"]']) await page.locator(sel).click();
-    await page.locator('.sheet-body').last().evaluate((el) => el.scrollTo(0, el.scrollHeight));
-    await page.waitForTimeout(200);
-  } },
   // the S&P 500's sheet, in the look of a fund's page
-  { name: 'spx', view: 'portfolio', sheet: true, before: async (page) => { await closeSheet(page); await page.locator('.market-row').click(); await page.getByRole('dialog').waitFor(); await page.waitForTimeout(350); } },
-  { name: 'dips', hash: '#dips', view: 'dips' },
+  { name: 'spx', view: 'portfolio', sheet: true, before: async (page) => { await page.locator('.market-row').click(); await page.getByRole('dialog').waitFor(); await page.waitForTimeout(350); } },
+  // the planner (24 Dec 2026): its three questions, a changed plan with its note and Reset, and a year held on its picture
+  { name: 'planner', hash: '#planner', view: 'planner' },
+  { name: 'planner-monthly', view: 'planner', before: async (page) => { await page.locator('[data-plan-find="monthly"]').click(); } },
+  { name: 'planner-time', view: 'planner', before: async (page) => { await page.locator('[data-plan-find="years"]').click(); } },
+  { name: 'planner-changed', view: 'planner', before: async (page) => { await page.locator('[data-plan-field="rate"]').click(); await page.locator('[data-plan-ruler]').press('ArrowRight'); } },
+  { name: 'planner-held', view: 'planner', sheet: true, before: async (page) => {
+    const box = /** @type {{ x: number, y: number, width: number, height: number }} */ (await page.locator('[data-plan-plot]').boundingBox());
+    await page.mouse.move(box.x + box.width * 0.5, box.y + box.height / 2); await page.mouse.down();
+  } },
+  { name: 'dips', hash: '#dips', view: 'dips', before: async (page) => { await page.mouse.up(); } },
   { name: 'activity', hash: '#activity', view: 'activity' },
   { name: 'info', hash: '#info', view: 'info' },
 ];

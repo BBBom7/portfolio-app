@@ -287,4 +287,48 @@
  * @property {Dip[]} dips
  */
 
+/**
+ * What the planner is asked. Amounts in dollars, `rate` and `step` in percent a year.
+ * @typedef {object} PlanInput
+ * @property {'value' | 'monthly' | 'years'} find  what to work out
+ * @property {number} start    the starting amount
+ * @property {number} put      the money put in so far, for "put in"
+ * @property {number} monthly  the monthly amount; not used when it is what is worked out
+ * @property {number} years    whole years; not used when time is what is worked out
+ * @property {number} rate     the yearly return
+ * @property {number} step     the yearly raise of the monthly amount
+ * @property {number} goal     the value to reach; not used when the value is what is worked out
+ */
+
+/**
+ * @typedef {object} PlanFacts
+ * @property {number} end
+ * @property {number} growth
+ * @property {number} growth_share
+ * @property {number} real
+ * @property {number} income
+ * @property {number} crash_year
+ * @property {number} crash_before
+ * @property {number} crash_after
+ * @property {number} fee_lost
+ * @property {number} extra100
+ * @property {number | null} delay  dollars of value, or dollars more a month; null when there is nothing to delay
+ */
+
+/**
+ * The planner's answer: dollars for a value or a monthly amount, months for a time, null when there is none.
+ * @typedef {object} Plan
+ * @property {PlanInput['find']} find
+ * @property {number | null} answer
+ * @property {number | null} low       the answer at the low return
+ * @property {number | null} high      the answer at the high return
+ * @property {number} low_rate
+ * @property {number} high_rate
+ * @property {number} months           until the end of the plan
+ * @property {number} monthly          the monthly amount given or worked out
+ * @property {number} put_in           money put in by then
+ * @property {ProjectionRow[]} rows    the three paths, for the picture
+ * @property {PlanFacts | null} facts  null when there is no answer
+ */
+
 export {};

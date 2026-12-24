@@ -129,13 +129,14 @@ test.describe('the top bar', () => {
     /** Every element on the page that is drawn and blurs what is behind it. */
     const glassy = () => page.evaluate(() => [...document.querySelectorAll('*')].filter((n) => { const s = getComputedStyle(n), b = s.backdropFilter || /** @type {any} */ (s).webkitBackdropFilter; return b && b !== 'none' && n.getClientRects().length > 0; }).map((n) => String(n.className)).sort());
     expect(await glassy()).toEqual(['glass bar-pill', 'glass bar-pin', 'tab-pill glass']);
-    // Portfolio: the value, pinned once it has gone (12c); the other three screens: the name only, with nothing floating
-    // over the page but the tab bar
+    // Portfolio: the value, pinned once it has gone (12c), and the way to the planner (24 Dec 2026); the other three
+    // screens: the name only, with nothing floating over the page but the tab bar
     await tab(page, 'Portfolio').click();
     await expect(page.locator('[data-view="portfolio"]')).toBeVisible();
-    await expect(page.locator('.topbar button')).toHaveCount(1);
+    await expect(page.locator('.topbar button')).toHaveCount(2);
     await expect(page.locator('.topbar [data-pin="value"]')).toHaveCount(1);
-    expect(await glassy()).toEqual(['glass bar-pin', 'tab-pill glass']);
+    await expect(page.locator('.topbar [data-open-planner]')).toHaveCount(1);
+    expect(await glassy()).toEqual(['glass bar-pill bar-add', 'glass bar-pin', 'tab-pill glass']);
     for (const name of ['Dips', 'Activity', 'Info']) {
       await tab(page, name).click();
       await expect(page.locator(`[data-view="${name.toLowerCase()}"]`)).toBeVisible();

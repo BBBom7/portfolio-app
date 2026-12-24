@@ -199,8 +199,9 @@ test.describe('figures', () => {
       if (name === 'Fund') await page.evaluate(() => { location.hash = '#fund/DEMA'; }); else await tab(page, name).click();
       await expect(page.locator(`[data-view="${name.toLowerCase()}"]`)).toBeVisible();
       if (name === 'Today') { await page.locator('[data-range="1W"]').click(); await expect(page.locator('[data-fact="move-range"]')).toBeVisible(); }
+      // the projection's card opens the planner, a page of its own with its own tests (24 Dec 2026)
       // the fund's yearly cost opens the fund's details, where it is entered: that sheet has its own test
-      const figures = page.locator('main').locator('.figure-button:not([data-fact="fund-cost"]), .family-head, [data-mix-open], [data-proj-card]');
+      const figures = page.locator('main').locator('.figure-button:not([data-fact="fund-cost"]), .family-head, [data-mix-open]');
       const count = await figures.count();
       expect(count, `${name} has no figure to open`).toBeGreaterThan(0);
       for (let i = 0; i < count; i++) {
@@ -219,7 +220,7 @@ test.describe('figures', () => {
         opened += 1;
       }
     }
-    expect(opened).toBeGreaterThan(30);
+    expect(opened).toBeGreaterThanOrEqual(30);   // one fewer than before the projection's card opened a page (24 Dec 2026)
   });
 
   test('the portfolio value shows what makes it up, and the month\'s total shows its purchases', async ({ page }) => {
@@ -685,7 +686,7 @@ test.describe('the Info screen', () => {
     for (const row of await view.locator('.nav-row').all()) await expect(row.locator('svg')).toHaveCount(1);
     await expect(view.locator('button:not(.nav-row)')).toHaveText(['Sync Now', 'Lock', 'Open the Demo']);
     await view.getByRole('button', { name: 'Rules' }).click();
-    await expect(page.getByRole('dialog', { name: 'Rules' }).locator('a.rule-link')).toHaveCount(11);
+    await expect(page.getByRole('dialog', { name: 'Rules' }).locator('a.rule-link')).toHaveCount(12);
     await page.keyboard.press('Escape');
     await view.getByRole('button', { name: 'Glossary' }).click();
     await expect(page.getByRole('dialog', { name: 'Glossary' }).locator('dt').first()).toHaveText('Buying window');

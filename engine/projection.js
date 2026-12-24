@@ -29,7 +29,18 @@ export function projection(summary, action, params) {
   const monthly = Number(p.proj_monthly) > 0 ? Number(p.proj_monthly) : Number(a.monthly_usd) || 0;
   const years = [10, 20, 30].includes(Number(p.proj_years)) ? Number(p.proj_years) : 20;
   const step = [0, 3, 5].includes(Number(p.proj_step)) ? Number(p.proj_step) : 0;
-  const rate = projRate(p.proj_rate);
+  return paths({ start, put: putStart, monthly, years, step, rate: projRate(p.proj_rate) });
+}
+
+/**
+ * The three paths, year by year: the low and high returns are 3 points either side of the middle one, and the low one is
+ * never a loss. The projection and the planner both draw from here.
+ *
+ * @param {{ start: number, put: number, monthly: number, years: number, step: number, rate: number }} p
+ *   `put` is the money put in before the first month; `step` and `rate` are in percent a year
+ * @returns {ProjectionRow[]}
+ */
+export function paths({ start, put: putStart, monthly, years, step, rate }) {
   /** @param {number} r yearly return as a fraction */
   const sim = (r) => {
     const out = [start];
@@ -41,7 +52,7 @@ export function projection(summary, action, params) {
     }
     return out;
   };
-  const lo = sim((rate - 3) / 100), mid = sim(rate / 100), hi = sim((rate + 3) / 100);
+  const lo = sim(Math.max(0, rate - 3) / 100), mid = sim(rate / 100), hi = sim((rate + 3) / 100);
   let put = putStart;
   /** @type {ProjectionRow[]} */
   const rows = [];

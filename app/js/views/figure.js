@@ -22,6 +22,7 @@ export const RULES = {
   projection: { n: 8, name: 'Projection', text: 'An illustration, not a forecast: three steady yearly returns, 3 points apart, 4%, 7% and 10% unless another middle return is chosen, with the monthly amount added each month.' },
   performance: { n: 9, name: 'Performance math', text: 'A change over a period compares the latest close with the open of the trading day nearest the start of the period.' },
   moves: { n: 12, name: 'Value moves', text: 'A move over a day, a week or a month is the change in value between two stored closes, or between the last close and the live prices, less what was paid in for purchases since the first of them.' },
+  planner: { n: 14, name: 'Investment planner', text: 'An illustration, not a forecast: the same return every year, compounded monthly, before taxes and order fees. A monthly amount is rounded up to the dollar, and a time to the month.' },
   prices: { n: 11, name: 'Prices and validation', text: 'Prices are London closes stored by the price jobs. A fund whose price is stale, held or marked by the cross-check sends no alert.' },
 };
 

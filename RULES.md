@@ -225,7 +225,7 @@ Each fact below is on the middle path, 7% unless another middle return was chose
 
 Example: $10,000 today and $500 a month for 20 years reaches about $300,900 on the 7% path. It passes $100,000 in year 10 and $250,000 in year 18.
 
-**On screen** (presentation only; decided December 18, 2026). Portfolio's projection card opens a sheet that runs this rule again with four options: 10, 20 or 30 years; the middle return, 5%, 7% or 10%; the monthly amount in $100 steps, from $100 to $10,000; and a step-up of the monthly amount of 0%, 3% or 5%. It opens on the monthly amount from rule 5, 20 years, 7% and no step-up, and stores nothing chosen. The card and the sheet say each path's return, so the step-up is not read as one. A tap or a drag on its picture chooses a year, and the headline shows that year's middle path with the low and high paths and the money put in. The year chosen and the picture's geometry are in [chart.js](app/js/chart.js) (`yearAt`, `bandPoint`; tests in [chart.test.js](app/test/chart.test.js)); the sheet is tested in [projection.spec.js](e2e/projection.spec.js): "each option runs the engine again".
+**On screen** (presentation only; decided December 18, 2026, and changed December 24, 2026). Portfolio's projection card shows the three paths over 20 years with each path's return, and opens the investment planner (rule 14), which took the place of the projection's own sheet.
 
 Tests: "twenty years by default"; "grows at 4%, 7% and 10% a year, compounded monthly"; "put in adds twelve monthly amounts a year; real removes 2.5% inflation a year"; "money still to invest this month is counted from the start, unless the month is done"; "the yearly step-up raises the monthly amount each year"; "only 10, 20 or 30 years and step-ups of 0, 3 or 5% are accepted"; "growth, income, milestones, crash check, fee drag and the value of an extra $100 a month"; "a middle return of 5% or 10% moves all three paths, 3 points apart; anything else is 7%"; "projection facts follow the middle return they are given, and are the 7% facts without one".
 
@@ -382,12 +382,35 @@ Code: [job/alerts.js](job/alerts.js), [job/webpush.js](job/webpush.js), [job/wee
 
 Tests: "plan", "deliver", "next state" and "the log" in [alerts.test.mjs](job/test/alerts.test.mjs); the runs in [run-alerts.test.mjs](job/test/run-alerts.test.mjs); the encryption and signature tests in [webpush.test.mjs](job/test/webpush.test.mjs); "golden" in [golden-alert.test.mjs](job/test/golden-alert.test.mjs).
 
+## 14. Investment planner
+
+Module: [planner.js](engine/planner.js). Tests: [planner.test.js](engine/test/planner.test.js). Decided December 24, 2026.
+
+Steady monthly investing, asked one of three ways. An illustration, not a forecast, and not advice.
+
+- Money grows as in rule 8: a steady yearly return, compounded monthly, with the monthly amount added at the end of each month and raised by the yearly raise at the start of each year after the first. For every choice the two share, the planner's figures are the projection's.
+- **Value** = the value after the years given.
+- **Monthly amount** = (goal − what the starting amount grows to) ÷ what $1 a month grows to, rounded up to the next whole dollar. With a yearly raise it is the first year's amount. It is $0 when the starting amount reaches the goal by itself.
+- **Time** = the first month the value reaches the goal: none when it is already there, and "50+ years" when it is not reached in 50 years.
+- Each answer is also given at a return 3 points lower, never below 0%, and 3 points higher.
+- **Put in** = the money invested so far plus every monthly amount until then. When the starting amount is typed, that amount takes the place of the money invested so far.
+- Not counted: taxes, order fees, and the difference between a steady return and a real market's ups and downs.
+
+**What it means**, on the return chosen: growth = value − put in, and its share of the value; today's money = value ÷ 1.025 for each year; income = 4% of the value a year ÷ 12; an extra $100 a month = what it grows to; a start one year later = the value it costs, or how much more a month the goal then needs; a 35% fall = the value halfway, then 35% lower; fees = the value less the same plan at 1.85 points less a year.
+
+Example: $10,000 today, a goal of $500,000 in 20 years and 7% a year. The $10,000 grows to $40,387 and $1 a month to $520.93, so the goal needs ($500,000 − $40,387) ÷ $520.93 = $882.30, which is $883 a month.
+
+**On screen.** "Planner" at the top of Portfolio, or the projection's card, opens it as a page. It opens on the portfolio's value now with any amount still to invest this month, the monthly amount from rule 5, 20 years, 7% a year, no raise, and as its goal the first of $100,000, $250,000, $500,000, $1 million, $2 million, $5 million and $10 million above what that reaches in 20 years. A tile chooses the figure the ruler turns, and a tap on the chosen tile types it; a figure typed past the ruler's ends leaves the ruler without its needle. Limits: $0 to $100,000 a month, 1 to 50 years, 0% to 15% a year, a raise of 0% to 25%, a goal of $1,000 to $100 million and a start of up to $100 million. What is changed is kept while the app is open, "Reset" puts it back, and nothing is stored. The words and limits are tested in [planner.test.js](app/test/planner.test.js) and the page in [planner.spec.js](e2e/planner.spec.js).
+
+Tests: "a value after some months is the annuity formula, the monthly amount added at each month's end"; "the yearly raise lifts the monthly amount at the start of each year after the first"; "\"value\" gives the projection's own figures for every choice the two share"; "\"monthly\" is the smallest whole-dollar amount that reaches the goal in the years given"; "with a raise, \"monthly\" is the first year's amount"; "a goal the starting amount reaches by itself needs nothing a month"; "\"years\" is the first month the middle path reaches the goal"; "a goal already reached takes no time, and one not reached in 50 years has no answer"; "the low path is never below no growth at all"; "what it means: growth, today's money, income, a fall halfway and fees"; "a start one year later costs value, or a larger amount each month".
+
 ## Change log
 
 Rule changes since the carry-over, each with the date it was decided.
 
 | Decided | Rule | Change |
 | --- | --- | --- |
+| December 24, 2026 | 14. Investment planner | **New rule** (B: "a systematic investment planner in the app so i can calculate"). A value, a monthly amount for a goal, or the time a goal takes, with any figure typed. Before: the projection's sheet gave a value only, from fixed choices of years, return and raise; the planner takes its place. Rule 8, the card, the jobs and the oracle parity are unchanged. |
 | December 18, 2026 | 8. Projection | **Middle return** (B: "is it really only 3-5%? ... i expected more"). The projection sheet may run the middle path at 5%, 7% or 10% a year, with the low and high paths 3 points either side, and every fact follows it. Before: always 4%, 7% and 10%. With no middle return given it is unchanged, so the app's card, the jobs and the oracle parity are the same. The sheet now says each path's return, because the 0%, 3% and 5% step-up of the monthly amount was read as the return. |
 | December 17, 2026 | Display only; 12. Value moves | **Live value** (B). Today and Portfolio show the value, today's move and the gain overall at the owner's live prices that traded after the latest stored close, and say which prices: "Live at 19:13" or "Close on 16 Dec". Today shows the two as tiles; the month's move is behind the value. Live times are on the phone's clock. Before: every figure was at the last stored close, the gain overall was one tap away on Today, and live times were the exchange's clock. No order, dip, alert or summary changes. |
 | December 11, 2026 | 7. Dip watch | **Extra-buy cap.** The suggested extra can no longer take a fund past twice its target weight, and no extra is suggested under $150. Before: no cap. |

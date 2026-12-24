@@ -68,6 +68,12 @@ export const fundCapsule = (tile, ticker, price) => glass('div', { class: 'bar-p
 /** "Add Purchase" on a fund's page; after a scroll it folds to its plus. @param {() => void} onAdd */
 export const addButton = (onAdd) => glass('button', { type: 'button', class: 'bar-pill bar-add', 'data-add-purchase': '', 'aria-label': 'Add Purchase', onclick: onAdd }, icon('plus', 18), h('span', { text: 'Add Purchase' }));
 
+/** The planner's button at the right of Portfolio's bar. @param {() => void} onOpen */
+export const plannerPill = (onOpen) => glass('button', { type: 'button', class: 'bar-pill bar-add', 'data-open-planner': '', 'aria-label': 'Planner', onclick: onOpen }, icon('planner', 18), h('span', { text: 'Planner' }));
+
+/** Back to the owner's own figures, on the planner once something was changed. @param {() => void} onReset */
+export const resetButton = (onReset) => glass('button', { type: 'button', class: 'bar-pill bar-text', 'data-plan-reset': '', onclick: onReset }, h('span', { text: 'Reset' }));
+
 /**
  * Puts the bar's parts in place.
  * @param {HTMLElement} bar

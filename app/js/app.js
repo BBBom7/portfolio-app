@@ -40,8 +40,9 @@ import { infoView } from './views/info.js';
 import { ordersView } from './views/tickets.js';
 import { tile } from './views/tile.js';
 import { fundView } from './views/fund.js';
+import { plannerView, openingChoice, isChanged } from './views/planner.js';
 import { detailsForm } from './views/details.js';
-import { fillBar, watchBar, noticePill, gainCapsule, valueCapsule, backButton, fundCapsule, addButton } from './views/topbar.js';
+import { fillBar, watchBar, noticePill, gainCapsule, valueCapsule, backButton, fundCapsule, addButton, plannerPill, resetButton } from './views/topbar.js';
 import { explain } from './views/figure.js';
 import { detailsInUse } from './figures.js';
 import { markFor } from './marks.js';
@@ -61,6 +62,7 @@ import { openSheet, closeSheets, sheets } from './views/sheet.js';
 /** @import { Tab } from './views/tabbar.js' */
 /** @import { TodayChoice } from './views/today.js' */
 /** @import { FundChoice } from './views/fund.js' */
+/** @import { PlannerChoice } from './views/planner.js' */
 /** @import { FundDetail } from './figures.js' */
 
 const DEMO_FLAG = 'capitalos-demo';
@@ -96,6 +98,7 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
  * @property {'dark' | 'light' | 'auto'} appearance  the chosen appearance: the file's, or a choice still waiting to be sent
  * @property {Record<string, FundDetail>} details  each fund's mark and yearly cost: the file's, with the changes still waiting to be sent
  * @property {{ busy: boolean, again: boolean, at: string | null, offline: boolean, error: string | null, problems: string[] }} sync
+ * @property {PlannerChoice} [planner]  what is chosen on the planner, kept while the app is open
  * @property {string | null} alertError  why the last tap on Turn On Alerts did not work
  * @property {{ prices: Record<string, LivePrice>, error: string | null, at: number, busy: boolean }} live  the owner's live prices, when a sheet is set
  */
@@ -168,6 +171,12 @@ export function createApp(root) {
     fundFrom = { route: route(), y: window.scrollY };
     fundChoice.range = '3M';
     location.hash = `#fund/${ticker}`;
+  }
+
+  /** Opens the planner, remembering the screen it is opened from. */
+  function goPlanner() {
+    fundFrom = { route: route(), y: window.scrollY };
+    location.hash = '#planner';
   }
 
   /** Back from a fund's page: to the screen it was opened from, where that screen was left. */
@@ -283,7 +292,10 @@ export function createApp(root) {
     const at = route(), asOf = s.files.prices?.asOf ?? null, tiles = tileOf(s);
     const prices = s.files.prices ? { funds: s.files.prices.funds ?? {}, spx: s.files.prices.spx ?? null, live: s.live.prices, buys: buysOf(s), now: now().getTime(), holidays: HOLIDAYS } : null;
     if (at === 'portfolio') {
-      return portfolioView({ result: s.result, asOf, figures: s.figures, tile: tiles, onFund: openFund, families: s.files.sleeves ?? null, prices });
+      return portfolioView({ result: s.result, asOf, figures: s.figures, tile: tiles, onFund: openFund, families: s.files.sleeves ?? null, prices, onPlanner: goPlanner });
+    }
+    if (at === 'planner') {
+      return plannerView({ result: s.result, choice: s.planner ??= openingChoice(), onChanged: (changed) => { const reset = /** @type {HTMLElement | null} */ (root.querySelector('[data-plan-reset]')); if (reset) reset.hidden = !changed; } });
     }
     if (at === 'dips') {
       return dipsView({ result: s.result, asOf, status: s.files.status ?? null, tile: tiles, onBought: (ticker) => { s.draft = { ticker, how: 'bonus' }; location.hash = '#purchase/new'; } });
@@ -352,10 +364,12 @@ export function createApp(root) {
     if (all || !main.querySelector('form')) fill(main, view(s));
     // A fund's own page is a full page: no name over it and no tab bar under it.
     const fund = main.querySelector(':scope > [data-view="fund"][data-fund]')?.getAttribute('data-fund') ?? null;
-    shell.dataset.page = fund ? 'fund' : 'tabs';
-    under.hidden = nav.hidden = fund !== null;
+    // The planner is a full page too, named beside its back button.
+    const plan = main.querySelector(':scope > [data-view="planner"]') !== null;
+    shell.dataset.page = fund || plan ? 'fund' : 'tabs';
+    under.hidden = nav.hidden = fund !== null || plan;
     fill(header,
-      h('div', { class: 'name' }, !fund && wordmark(), s.demo && h('span', { class: 'mark', 'data-demo': '', text: 'Demo data' }), s.sync.busy && h('span', { class: 'mark', text: 'Syncing' })));
+      h('div', { class: 'name' }, !fund && !plan && wordmark(), plan && h('h2', { class: 'page-name', text: 'Investment planner' }), s.demo && h('span', { class: 'mark', 'data-demo': '', text: 'Demo data' }), s.sync.busy && h('span', { class: 'mark', text: 'Syncing' })));
     // The bar's floating parts. On Today: the buying notice (B, 18 Dec 2026), which opens the orders sheet, and the
     // overall gain once the headline has gone. On a fund's page: Back, the fund once its own headline has gone, and
     // Add Purchase, which opens the purchase form with this fund chosen.
@@ -369,13 +383,17 @@ export function createApp(root) {
         left: [backButton(leaveFund), fundCapsule(tileOf(s)(fund, 28), fund, price ? usd(price.price) : '')],
         right: s.files.plan ? addButton(() => { s.draft = { ticker: fund }; location.hash = '#purchase/new'; }) : null,
       });
+    } else if (plan) {
+      const reset = resetButton(() => { s.planner = { ...openingChoice(), find: s.planner?.find ?? 'value', field: s.planner?.field ?? 'monthly' }; draw(); });
+      reset.hidden = !s.planner || !isChanged(s.planner);
+      fillBar(bar, { left: [backButton(leaveFund)], right: reset });
     } else {
       fillBar(bar, {
         left: [
           pinned && s.figures && gainCapsule(pinned, (opener) => { if (s.figures) explain(overallBehind(s.figures, { buys: buysOf(s), tile: tileOf(s), onFund: openFund }), opener); }),
           onPortfolio && worth !== null && valueCapsule(worth, (opener) => { if (s.figures) explain(valueBehind(s.figures, priceStamp(s.figures, s.live.prices, now(), s.files.prices?.asOf ?? null).text), opener); }),
         ],
-        right: notice && noticePill(notice, (opener) => seeOrders(s, opener)),
+        right: onPortfolio && s.result ? plannerPill(goPlanner) : notice && noticePill(notice, (opener) => seeOrders(s, opener)),
       });
     }
     fill(list, notices(s).map((n) => h('li', { class: n.calm ? 'calm' : null }, icon(n.calm ? 'clock' : 'notice', 18), h('span', { text: n.text }))));
@@ -749,7 +767,7 @@ export function createApp(root) {
       closeSheets(); draw();
       // Back from a fund's page returns to where the screen it was opened from was left; any other change of screen
       // starts at its top.
-      const at = route(), onFund = at.startsWith('fund/');
+      const at = route(), onFund = at.startsWith('fund/') || at === 'planner';
       window.scrollTo(0, fundFrom && !onFund && at === fundFrom.route ? fundFrom.y : 0);
       if (!onFund) fundFrom = null;
     });

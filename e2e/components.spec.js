@@ -113,7 +113,7 @@ test.describe('charts', () => {
   });
 
   // Portfolio's value line left with draft G (18 Dec 2026): Today's gain line tells the same story. The projection stays,
-  // as a card that opens its own sheet.
+  // as a card that opens the planner (24 Dec 2026).
   test('the projection card is a band around a line, with the money put in dashed and the three outcomes the engine\'s', async ({ page }) => {
     await open(page);
     const card = page.locator('[data-case="projection"] [data-proj-card]'), band = card.locator('svg.projection');

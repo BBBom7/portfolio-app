@@ -22,6 +22,10 @@ const LINES = /** @type {const} */ ({
   notice: [['path', { d: 'M12 4.2l8.3 14.3H3.7z' }], ['path', { d: 'M12 10.2v3.8M12 16.6h.01' }]],
   clock: [['circle', { cx: 12, cy: 12, r: 8.25 }], ['path', { d: 'M12 7.5V12l3 2' }]],
   plus: [['path', { d: 'M12 5.5v13M5.5 12h13' }]],
+  // the chosen figure on the planner: a tap types it
+  pencil: [['path', { d: 'M5 19l.9-3.9L15.6 5.4a1.6 1.6 0 0 1 2.3 0l.7.7a1.6 1.6 0 0 1 0 2.3L8.9 18.1z' }]],
+  // the planner: a line that climbs to a mark
+  planner: [['path', { d: 'M4 18.5c5.5 0 9.5-3 12.4-9.2' }], ['circle', { cx: 17.8, cy: 6.4, r: 2.4 }]],
 });
 
 /** @typedef {keyof typeof LINES} IconName */

@@ -21,6 +21,7 @@ import { dips } from './dips.js';
 import { projection, projFacts } from './projection.js';
 
 export { positions, summary, sleeves, temp, action, buyPlan, orderTotal, dips, projection, projFacts };
+export { planner } from './planner.js';
 export { periodChange, isTradingDay } from './performance.js';
 export { buildAlert, buildReminder, DISCLAIMER } from './alert-text.js';
 export { valueSeries, moves, mondayOf } from './moves.js';
